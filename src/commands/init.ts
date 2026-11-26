@@ -33,9 +33,10 @@ Options:
   const environmentsDir = path.join(assetsDir, 'environments');
   const suitesDir = path.join(assetsDir, 'suites');
   const knowledgeDir = path.join(forgeDir, 'knowledge');
+  const skillsDir = path.join(forgeDir, 'skills');
 
   // Create directory structure
-  for (const dir of [forgeDir, assetsDir, collectionsDir, environmentsDir, suitesDir, knowledgeDir]) {
+  for (const dir of [forgeDir, assetsDir, collectionsDir, environmentsDir, suitesDir, knowledgeDir, skillsDir]) {
     fs.mkdirSync(dir, { recursive: true });
   }
 
@@ -70,6 +71,12 @@ Options:
   const knowledgeReadme = path.join(knowledgeDir, 'README.md');
   if (!fs.existsSync(knowledgeReadme)) {
     fs.writeFileSync(knowledgeReadme, '# Business Knowledge\n\nDrop markdown files here to provide business context for AI agents.\n', 'utf-8');
+  }
+
+  // Create skills README
+  const skillsReadme = path.join(skillsDir, 'README.md');
+  if (!fs.existsSync(skillsReadme)) {
+    fs.writeFileSync(skillsReadme, '# AI Agent Skills\n\nDrop markdown skill files here. Skills are reusable AI workflow templates.\nSee .http-forge/AGENTS.md for the skill format.\n', 'utf-8');
   }
 
   console.log(`HTTP Forge workspace initialized at: ${workspace}`);

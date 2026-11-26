@@ -195,6 +195,27 @@ http-forge mock --collection "Payments API" --port 3001
 
 Serves mock JSON responses for each request in the collection. Useful for frontend development and testing before the backend is ready.
 
+### `init` command
+
+Scaffold a new HTTP Forge workspace:
+
+```bash
+http-forge init [--template default|examples|openapi] [--examples]
+```
+
+Creates `.http-forge/` directory structure with AGENTS.md, environments, collections, suites, and knowledge folders.
+
+### `skills` command
+
+List and run AI agent skills:
+
+```bash
+http-forge skills list
+http-forge skills run <name>
+```
+
+Skills are reusable AI workflow templates stored in `.http-forge/skills/`.
+
 #### Path-based dispatch
 
 You can also pass a workspace-relative **file path** instead of a type + name pair. HTTP Forge detects the run type from the target file:

@@ -36,7 +36,8 @@ import {
   handleSuggestEnv,
   handleInit,
   handleGenerateFromHar,
-  handleMockServer
+  handleMockServer,
+  handleSkills
 } from './commands';
 
 import * as fs from 'fs';
@@ -176,6 +177,14 @@ export async function main(): Promise<void> {
           break;
         }
         await handleMockServer(subArgs);
+        break;
+
+      case 'skills':
+        if (isHelpFlag(subArgs[0])) {
+          await handleSkills(['--help']);
+          break;
+        }
+        await handleSkills(subArgs);
         break;
 
       case 'generate-from-har':

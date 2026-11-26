@@ -5,6 +5,17 @@ All notable changes to @http-forge/cli will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 1.1.0 - 2026-11-25
+
+### Added
+
+- **AI Features**: `http-forge init` scaffolding, `http-forge skills list/run`, `http-forge mock --ai` for AI-generated mock responses, `http-forge generate-from-har` for HAR-to-collection conversion, `--agent` CLI output mode for LLM-friendly structured output, `--suite-folder` for running suites by folder.
+- **Default skills**: 5 default AI skills shipped with templates.
+
+### Changed
+
+- Upgraded `@http-forge/core` to `^1.1.0`, inheriting AI debugging, collection enhancement, agent skills MCP tools, and test suite folder management.
+
 ## 1.0.9 - 2026-11-25
 
 ### Changed
