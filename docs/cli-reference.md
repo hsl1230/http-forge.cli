@@ -185,6 +185,24 @@ If a folder name itself contains `/`, separate folder levels with ` / ` in the u
 
 `--env` is a short form of `--environment`. Both default to `$HTTP_FORGE_ENV` when not set.
 
+#### Suite storage and external content
+
+Suites live in `{suite-id}/suite.json` (legacy flat `{suite-id}.suite.json` files
+still load). A suite may store scripts and blocks inline or as external files
+beside it:
+
+```
+assets/suites/{suite-id}/
+├── suite.json
+├── scripts/setup.js
+└── blocks/auth-flow.block.json
+```
+
+`run suite`, `--suites`, `--all-suites`, `--suite-folder`, and path-based dispatch
+all resolve external `scripts/*.js` and `blocks/*.block.json` at execution time.
+Nested external blocks inside an external block are resolved too, and each suite
+in a multi-suite run resolves content relative to its own directory.
+
 ### `mock` command
 
 Start a local mock server from a collection:
@@ -505,7 +523,7 @@ http-forge generate-collection --from-discovery --path ./backend --collection "M
 
 ### `generate-suite`
 
-Scan a backend project, create a request per discovered endpoint in a target collection, and generate a **runnable test suite** (`.suite.json`) — one request node per endpoint, each asserting the discovered status code. Generated suites are tagged `ai_generated: true` + `derived_from: <endpointId>` (the Phase 2b drift hook).
+Scan a backend project, create a request per discovered endpoint in a target collection, and generate a **runnable test suite** (persisted as `{suite-id}/suite.json`) — one request node per endpoint, each asserting the discovered status code. Generated suites are tagged `ai_generated: true` + `derived_from: <endpointId>` (the Phase 2b drift hook).
 
 ```bash
 # Preview the suite without creating anything

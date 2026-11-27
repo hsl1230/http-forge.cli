@@ -164,6 +164,23 @@ npm run build
 | `http-forge schedule ...` | Generate scheduled CI workflow/cron config |
 | `http-forge copy-as ...` | Export request as curl/fetch/python snippet |
 
+## Test suite storage
+
+Suites live in `{suite-id}/suite.json` under `assets/suites/`. A suite can keep
+scripts and blocks inline or as external files beside it:
+
+```
+assets/suites/{suite-id}/
+├── suite.json
+├── scripts/setup.js
+└── blocks/auth-flow.block.json
+```
+
+`http-forge run suite ...` and path-based dispatch (e.g.
+`http-forge run paths/to/{suite-id}/suite.json`) resolve external
+`scripts/`/`blocks/` content, including when running multiple suites or a suite
+folder. Legacy flat `{suite-id}.suite.json` files still load.
+
 ## Design an API from a Natural-Language Intent
 
 `http-forge architect` designs a complete REST API from a plain-English intent — endpoints, DTOs, and auth — then generates the full test suite, runnable flow, docs, and a round-trip OpenAPI export in one flow:

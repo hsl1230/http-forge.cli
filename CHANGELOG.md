@@ -5,7 +5,7 @@ All notable changes to @http-forge/cli will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## 1.1.0 - 2026-11-25
+## 1.1.0 - 2026-11-27
 
 ### Added
 
@@ -15,6 +15,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - Upgraded `@http-forge/core` to `^1.1.0`, inheriting AI debugging, collection enhancement, agent skills MCP tools, and test suite folder management.
+- Suite execution now resolves directory-format suites (`{suite-id}/suite.json`) and external `scripts/`/`blocks/` content, including multi-suite runs. Legacy flat `{suite-id}.suite.json` files still load.
+- `run suite` and path-based dispatch (`http-forge run path/to/{suite-id}/suite.json`) work with both suite formats.
+
+### Fixed
+
+- Saving or deleting one suite no longer affects other suites on disk.
+- Nested external scripts and blocks inside an external block are resolved at execution time instead of being skipped.
 
 ## 1.0.9 - 2026-11-25
 
