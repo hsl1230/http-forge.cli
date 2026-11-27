@@ -236,14 +236,20 @@ Skills are reusable AI workflow templates stored in `.http-forge/skills/`.
 
 #### Path-based dispatch
 
-You can also pass a workspace-relative **file path** instead of a type + name pair. HTTP Forge detects the run type from the target file:
+You can also pass a workspace-relative **directory or marker file** instead of a type + name pair. HTTP Forge detects the run type from the target:
 
 ```bash
+# Run by pointing at the suite directory (contains suite.json)
+http-forge run suites/regression --env prod
+
+# Run a specific suite file directly
+http-forge run suites/regression/suite.json --env prod --exit-code
+
+# Legacy flat suite file
+http-forge run suites/regression.suite.json --env prod --exit-code
+
 # Run by pointing at the collection directory (contains collection.json)
 http-forge run collections/auth-flow --env staging
-
-# Run a specific suite file
-http-forge run suites/regression.json --env prod --exit-code
 
 # Run a folder — collection is resolved automatically from the ancestor collection.json
 http-forge run collections/auth-flow/Login --env dev
@@ -255,6 +261,7 @@ http-forge run collections/auth-flow/Login/get-token --env dev
 | Target file found | Equivalent command |
 |---|---|
 | `suite.json` | `run suite <name>` |
+| `{suite-id}.suite.json` (legacy) | `run suite <name>` |
 | `collection.json` | `run collection <name>` |
 | `folder.json` (or directory inside a collection) | `run folder <path>` |
 | `request.json` | `run request <name>` |
@@ -805,6 +812,9 @@ http-forge list folders --collection my-api --folder Auth
 ```
 
 **Subcommands:** `collections` | `suites` | `environments` | `requests` | `folders`
+
+`list suites` resolves external `blocks/*.block.json` content when counting
+requests, so suites that keep blocks external still report accurate counts.
 
 **Options:**
 - `--workspace <path>` — Workspace folder (default: `$HTTP_FORGE_WORKSPACE` or cwd)

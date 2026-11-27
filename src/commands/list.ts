@@ -9,7 +9,7 @@
  * All subcommands support --workspace, --output json|table, and --json.
  */
 
-import { createNodeContainer, flattenRequests, resolveCollectionRef } from '@http-forge/core';
+import { createNodeContainer, flattenRequests, materializeExternalContent, resolveCollectionRef, resolveSuiteDirectory } from '@http-forge/core';
 import { outputListResult } from '../output/format';
 
 function countSuiteRequestNodes(suite: any): number {
@@ -112,13 +112,22 @@ Options:
 
     } else if (subcommand === 'suites') {
       const suites = await container.testSuite.getAllSuites();
-      const result = suites.map((s) => ({
-        id: s.id,
-        name: s.name,
-        description: s.description ?? '',
-        requestCount: countSuiteRequestNodes(s),
-        iterations: s.config?.iterations ?? 1,
-      }));
+      const suitesDir = container.config.getSuitesPath();
+      const result = suites.map((s) => {
+        // Resolve external blocks so the request count includes their children.
+        const nodes = materializeExternalContent(
+          (s.nodes ?? []) as any[],
+          resolveSuiteDirectory(suitesDir, s),
+          s.scripts
+        );
+        return {
+          id: s.id,
+          name: s.name,
+          description: s.description ?? '',
+          requestCount: countSuiteRequestNodes({ nodes }),
+          iterations: s.config?.iterations ?? 1,
+        };
+      });
       outputListResult(result, outputFormat, ['id', 'name', 'requestCount', 'iterations', 'description']);
 
     } else if (subcommand === 'environments') {

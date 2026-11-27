@@ -330,10 +330,33 @@ function hasFlag(args: string[], flag: string): boolean {
  */
 async function handleRunPath(relPath: string, remainingArgs: string[]): Promise<void> {
   const workspace = extractWorkspace(remainingArgs);
-  const absPath = path.isAbsolute(relPath) ? relPath : path.join(workspace, relPath);
+  let absPath = path.isAbsolute(relPath) ? relPath : path.join(workspace, relPath);
 
-  if (!fs.existsSync(absPath) || !fs.statSync(absPath).isDirectory()) {
-    console.error(`Error: "${relPath}" is not a directory relative to workspace "${workspace}"`);
+  if (!fs.existsSync(absPath)) {
+    console.error(`Error: "${relPath}" does not exist relative to workspace "${workspace}"`);
+    process.exit(2);
+  }
+
+  // Allow dropping a marker file path directly (e.g. `.../{suite-id}/suite.json`
+  // or a legacy `.../{suite-id}.suite.json`) as well as the containing directory.
+  const stat = fs.statSync(absPath);
+  if (stat.isFile()) {
+    const base = path.basename(absPath);
+    if (base === 'suite.json' || base.endsWith('.suite.json')) {
+      const suite = JSON.parse(fs.readFileSync(absPath, 'utf-8'));
+      const ref = suite.id ?? suite.name;
+      if (!ref) { console.error('Error: suite file has no id or name'); process.exit(2); }
+      await handleRunSuite(['--suite', ref, ...remainingArgs]);
+      return;
+    }
+    if (['collection.json', 'folder.json', 'request.json'].includes(base)) {
+      absPath = path.dirname(absPath);
+    } else {
+      console.error(`Error: "${relPath}" is not a supported run target file`);
+      process.exit(2);
+    }
+  } else if (!stat.isDirectory()) {
+    console.error(`Error: "${relPath}" is not a directory or run target file`);
     process.exit(2);
   }
 
@@ -456,9 +479,11 @@ Types:
   request <name|slug|id>      Run a single request (also needs --collection)
   folder <path|slug|id>       Run requests under a folder (also needs --collection)
 
-Path-based (workspace-relative directory):
+Path-based (workspace-relative directory or marker file):
   <path>                      Auto-detect type from collection.json / folder.json /
-                              request.json / suite.json in that directory
+                              request.json / suite.json in that directory, or pass
+                              .../suite.json, .../{suite-id}.suite.json,
+                              .../collection.json, .../folder.json, or .../request.json
 
 Options:
   --env <name>         Environment to activate (default: $HTTP_FORGE_ENV)
@@ -483,6 +508,7 @@ Examples:
   http-forge run folder "Auth/Login" --collection "Auth" --env dev
   http-forge run collections/my-api --env staging
   http-forge run suites/smoke-tests --env prod --exit-code
+  http-forge run suites/smoke-tests/suite.json --env prod
   http-forge run collections/my-api/folders/auth --env dev
   http-forge run collections/my-api/requests/login
 `);

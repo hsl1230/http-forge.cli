@@ -16,7 +16,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Upgraded `@http-forge/core` to `^1.1.0`, inheriting AI debugging, collection enhancement, agent skills MCP tools, and test suite folder management.
 - Suite execution now resolves directory-format suites (`{suite-id}/suite.json`) and external `scripts/`/`blocks/` content, including multi-suite runs. Legacy flat `{suite-id}.suite.json` files still load.
-- `run suite` and path-based dispatch (`http-forge run path/to/{suite-id}/suite.json`) work with both suite formats.
+- `run suite` and path-based dispatch work with both suite formats. Path dispatch accepts a directory or a marker file directly — `.../{suite-id}/suite.json`, legacy `.../{suite-id}.suite.json`, `collection.json`, `folder.json`, or `request.json`.
+- `list suites` resolves external blocks when counting requests, so suites with external block children report the correct request count.
 
 ### Fixed
 
