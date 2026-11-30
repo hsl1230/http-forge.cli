@@ -165,6 +165,15 @@ http-forge run collection "Auth Flow" --env staging
 # Run a test suite by name or id
 http-forge run suite "Regression" --env prod --stop-on-error --exit-code
 
+# Run multiple test suites as a single combined report
+http-forge run suite --suites "Login Flow,Token Refresh,Logout" --env prod
+
+# Run all test suites
+http-forge run suite --all-suites --env prod
+
+# Run all suites in a folder
+http-forge run suite --suite-folder "initialization" --env prod
+
 # Run a single request (needs --collection)
 http-forge run request "Login" --collection "Auth" --env dev
 
@@ -176,16 +185,71 @@ If a folder name itself contains `/`, separate folder levels with ` / ` in the u
 
 `--env` is a short form of `--environment`. Both default to `$HTTP_FORGE_ENV` when not set.
 
-#### Path-based dispatch
+#### Suite storage and external content
 
-You can also pass a workspace-relative **file path** instead of a type + name pair. HTTP Forge detects the run type from the target file:
+Suites live in `{suite-id}/suite.json` (legacy flat `{suite-id}.suite.json` files
+still load). A suite may store scripts and blocks inline or as external files
+beside it:
+
+```
+assets/suites/{suite-id}/
+├── suite.json
+├── scripts/setup.js
+└── blocks/auth-flow.block.json
+```
+
+`run suite`, `--suites`, `--all-suites`, `--suite-folder`, and path-based dispatch
+all resolve external `scripts/*.js` and `blocks/*.block.json` at execution time.
+Nested external blocks inside an external block are resolved too, and each suite
+in a multi-suite run resolves content relative to its own directory.
+
+### `mock` command
+
+Start a local mock server from a collection:
 
 ```bash
+http-forge mock --collection "Payments API" --port 3001
+```
+
+Serves mock JSON responses for each request in the collection. Useful for frontend development and testing before the backend is ready.
+
+### `init` command
+
+Scaffold a new HTTP Forge workspace:
+
+```bash
+http-forge init [--template default|examples|openapi] [--examples]
+```
+
+Creates `.http-forge/` directory structure with AGENTS.md, environments, collections, suites, and knowledge folders.
+
+### `skills` command
+
+List and run AI agent skills:
+
+```bash
+http-forge skills list
+http-forge skills run <name>
+```
+
+Skills are reusable AI workflow templates stored in `.http-forge/skills/`.
+
+#### Path-based dispatch
+
+You can also pass a workspace-relative **directory or marker file** instead of a type + name pair. HTTP Forge detects the run type from the target:
+
+```bash
+# Run by pointing at the suite directory (contains suite.json)
+http-forge run suites/regression --env prod
+
+# Run a specific suite file directly
+http-forge run suites/regression/suite.json --env prod --exit-code
+
+# Legacy flat suite file
+http-forge run suites/regression.suite.json --env prod --exit-code
+
 # Run by pointing at the collection directory (contains collection.json)
 http-forge run collections/auth-flow --env staging
-
-# Run a specific suite file
-http-forge run suites/regression.json --env prod --exit-code
 
 # Run a folder — collection is resolved automatically from the ancestor collection.json
 http-forge run collections/auth-flow/Login --env dev
@@ -197,6 +261,7 @@ http-forge run collections/auth-flow/Login/get-token --env dev
 | Target file found | Equivalent command |
 |---|---|
 | `suite.json` | `run suite <name>` |
+| `{suite-id}.suite.json` (legacy) | `run suite <name>` |
 | `collection.json` | `run collection <name>` |
 | `folder.json` (or directory inside a collection) | `run folder <path>` |
 | `request.json` | `run request <name>` |
@@ -465,7 +530,7 @@ http-forge generate-collection --from-discovery --path ./backend --collection "M
 
 ### `generate-suite`
 
-Scan a backend project, create a request per discovered endpoint in a target collection, and generate a **runnable test suite** (`.suite.json`) — one request node per endpoint, each asserting the discovered status code. Generated suites are tagged `ai_generated: true` + `derived_from: <endpointId>` (the Phase 2b drift hook).
+Scan a backend project, create a request per discovered endpoint in a target collection, and generate a **runnable test suite** (persisted as `{suite-id}/suite.json`) — one request node per endpoint, each asserting the discovered status code. Generated suites are tagged `ai_generated: true` + `derived_from: <endpointId>` (the Phase 2b drift hook).
 
 ```bash
 # Preview the suite without creating anything
@@ -747,6 +812,9 @@ http-forge list folders --collection my-api --folder Auth
 ```
 
 **Subcommands:** `collections` | `suites` | `environments` | `requests` | `folders`
+
+`list suites` resolves external `blocks/*.block.json` content when counting
+requests, so suites that keep blocks external still report accurate counts.
 
 **Options:**
 - `--workspace <path>` — Workspace folder (default: `$HTTP_FORGE_WORKSPACE` or cwd)

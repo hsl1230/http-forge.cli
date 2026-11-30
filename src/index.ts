@@ -33,7 +33,11 @@ import {
   handleRunGroup,
   handleReview,
   handleSchedule,
-  handleSuggestEnv
+  handleSuggestEnv,
+  handleInit,
+  handleGenerateFromHar,
+  handleMockServer,
+  handleSkills
 } from './commands';
 
 import * as fs from 'fs';
@@ -157,6 +161,38 @@ export async function main(): Promise<void> {
           break;
         }
         await handleArchitect(subArgs);
+        break;
+
+      case 'init':
+        if (isHelpFlag(subArgs[0])) {
+          await handleInit(['--help']);
+          break;
+        }
+        await handleInit(subArgs);
+        break;
+
+      case 'mock':
+        if (isHelpFlag(subArgs[0])) {
+          await handleMockServer(['--help']);
+          break;
+        }
+        await handleMockServer(subArgs);
+        break;
+
+      case 'skills':
+        if (isHelpFlag(subArgs[0])) {
+          await handleSkills(['--help']);
+          break;
+        }
+        await handleSkills(subArgs);
+        break;
+
+      case 'generate-from-har':
+        if (isHelpFlag(subArgs[0])) {
+          await handleGenerateFromHar(['--help']);
+          break;
+        }
+        await handleGenerateFromHar(subArgs);
         break;
 
       case 'discover':

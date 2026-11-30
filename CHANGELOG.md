@@ -5,6 +5,38 @@ All notable changes to @http-forge/cli will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 1.1.1 - 2026-11-28
+
+### Changed
+
+- Upgraded `@http-forge/core` to `^1.1.1`, inheriting collection version pin persistence, external→inline path-like script fixes, request-node pre-script mutation application, folder-suite run-summary lookup, and external ref normalization hardening.
+
+## 1.1.0 - 2026-11-27
+
+### Added
+
+- **AI Features**: `http-forge init` scaffolding, `http-forge skills list/run`, `http-forge mock --ai` for AI-generated mock responses, `http-forge generate-from-har` for HAR-to-collection conversion, `--agent` CLI output mode for LLM-friendly structured output, `--suite-folder` for running suites by folder.
+- **Default skills**: 5 default AI skills shipped with templates.
+
+### Changed
+
+- Upgraded `@http-forge/core` to `^1.1.0`, inheriting AI debugging, collection enhancement, agent skills MCP tools, and test suite folder management.
+- Suite execution now resolves directory-format suites (`{suite-id}/suite.json`) and external `scripts/`/`blocks/` content, including multi-suite runs. Legacy flat `{suite-id}.suite.json` files still load.
+- `run suite` and path-based dispatch work with both suite formats. Path dispatch accepts a directory or a marker file directly — `.../{suite-id}/suite.json`, legacy `.../{suite-id}.suite.json`, `collection.json`, `folder.json`, or `request.json`.
+- `list suites` resolves external blocks when counting requests, so suites with external block children report the correct request count.
+
+### Fixed
+
+- Saving or deleting one suite no longer affects other suites on disk.
+- Nested external scripts and blocks inside an external block are resolved at execution time instead of being skipped.
+
+## 1.0.9 - 2026-11-25
+
+### Changed
+
+- Upgraded `@http-forge/core` to `^1.0.9`, inheriting test suite folder management, drag-and-drop, and composite suite execution.
+
+
 ## 1.0.8 - 2026-11-23
 
 ### Changed

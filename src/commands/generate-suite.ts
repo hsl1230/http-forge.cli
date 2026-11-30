@@ -1,7 +1,7 @@
 /**
  * generate-suite command — scan a backend project and generate a runnable test
- * suite (`.suite.json`) from the discovered endpoints, creating the underlying
- * requests in a target collection.
+ * suite (`{suite-id}/suite.json`) from the discovered endpoints, creating the
+ * underlying requests in a target collection.
  *
  *   http-forge generate-suite --path ./backend --collection "My API"
  *   http-forge generate-suite --path ./backend --collection "My API" --base-url https://api.example.com
@@ -11,6 +11,7 @@
  * CLI adapter: arg parsing + output formatting only.
  */
 
+import * as path from 'path';
 import type { KeyValueEntry } from '@http-forge/core';
 import {
     ApiDiscoveryService,
@@ -197,7 +198,12 @@ export async function handleGenerateSuite(args: string[]): Promise<void> {
       } else {
         console.log(`  created ${created.length} request(s)`);
       }
-      console.log(`  saved to: ${workspace}/.http-forge/suites/`);
+      const suiteDir = path.join(
+        container.config.getSuitesPath(),
+        ...(suite.folderPath ? suite.folderPath.split('/') : []),
+        suite.id
+      );
+      console.log(`  saved to: ${suiteDir}/suite.json`);
       if (runAfter) {
         const summary = (runResult as { summary?: { passed?: number; failed?: number; total?: number } })?.summary;
         if (summary) {
@@ -215,8 +221,8 @@ function printUsage(): void {
 Usage: http-forge generate-suite --collection <ref> [options]
 
 Scan a backend project from source code and generate a runnable test suite
-(.suite.json) from the discovered endpoints. Requests are created in the target
-collection first; generated suites are tagged ai_generated:true.
+({suite-id}/suite.json) from the discovered endpoints. Requests are created in
+the target collection first; generated suites are tagged ai_generated:true.
 
 Options:
   --path <path>           Project root to scan (default: $HTTP_FORGE_WORKSPACE or cwd)

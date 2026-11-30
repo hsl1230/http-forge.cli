@@ -14,7 +14,7 @@
  *   http-forge run collections/my-api/requests/login
  */
 
-import { createNodeContainer, runCollection, runFolder, runRequest, runSuite } from '@http-forge/core';
+import { createNodeContainer, runCollection, runFolder, runRequest, runSuite, runSuites } from '@http-forge/core';
 import * as fs from 'fs';
 import * as path from 'path';
 import {
@@ -24,6 +24,7 @@ import {
   mergeProcessEnv,
   outputResult,
   parseArgs,
+  formatAgentOutput,
 } from '../output/format';
 
 // ────────────────────────────────────────────────────────
@@ -177,28 +178,102 @@ export async function handleRunSuite(args: string[]): Promise<void> {
   mergeProcessEnv(opts);
   const restore = installStdoutGuard();
 
-  if (!opts.suite) {
-    console.error('Error: --suite is required');
+  const runMultiple = opts.suites || opts.allSuites || opts.suiteFolder;
+  if (!runMultiple && !opts.suite) {
+    console.error('Error: --suite, --suites, --all-suites, or --suite-folder is required');
     process.exit(2);
   }
 
   try {
-    const suiteId = await resolveSuiteId(opts.workspace, opts.suite);
-    const result = await runSuite({
-      workspaceFolder: opts.workspace,
-      suiteId,
-      environment: opts.environment,
-      variables: opts.variables,
-      iterations: opts.iterations,
-      concurrency: opts.concurrency,
-      stopOnError: opts.stopOnError,
-      delay: opts.delay,
-      requestFilter: opts.requestFilter,
-      include: opts.include,
-      reporters: opts.reporters.map((r) => r.name),
-    });
-    outputResult(result, opts.output);
-    finalizeCiReports(result, opts);
+    let suiteIds: string[] = [];
+    if (opts.allSuites) {
+      const container = createNodeContainer(opts.workspace);
+      try {
+        const suites = await container.testSuite.getAllSuites();
+        suiteIds = suites.filter(s => !s.isTemporary).map(s => s.id);
+      } finally {
+        container.dispose();
+      }
+    } else if (opts.suiteFolder) {
+      const container = createNodeContainer(opts.workspace);
+      try {
+        const folder = opts.suiteFolder;
+        const prefix = folder ? `${folder}/` : '';
+        const suites = await container.testSuite.getAllSuites();
+        suiteIds = suites
+          .filter(s => !s.isTemporary && (s.folderPath === folder || (s.folderPath || '').startsWith(prefix)))
+          .map(s => s.id);
+      } finally {
+        container.dispose();
+      }
+    } else if (opts.suites) {
+      const refs = opts.suites.split(',').map(s => s.trim()).filter(Boolean);
+      const container = createNodeContainer(opts.workspace);
+      try {
+        const suites = await container.testSuite.getAllSuites();
+        suiteIds = refs.map(ref => {
+            if (suites.find(s => s.id === ref)) return ref;
+            const byName = suites.find(s => s.name === ref);
+            if (byName) return byName.id;
+            const byNameCI = suites.find(s => s.name.toLowerCase() === ref.toLowerCase());
+            if (byNameCI) return byNameCI.id;
+            return ref;
+        });
+      } finally {
+        container.dispose();
+      }
+    } else {
+      const suiteId = await resolveSuiteId(opts.workspace, opts.suite!);
+      suiteIds = [suiteId];
+    }
+
+    if (suiteIds.length === 0) {
+      console.error('Error: no suites found');
+      process.exit(2);
+    }
+
+    if (suiteIds.length === 1) {
+      const result = await runSuite({
+        workspaceFolder: opts.workspace,
+        suiteId: suiteIds[0],
+        environment: opts.environment,
+        variables: opts.variables,
+        iterations: opts.iterations,
+        concurrency: opts.concurrency,
+        stopOnError: opts.stopOnError,
+        delay: opts.delay,
+        requestFilter: opts.requestFilter,
+        include: opts.include,
+        reporters: opts.reporters.map((r) => r.name),
+      });
+      if (opts.agent) {
+        console.log(formatAgentOutput(result));
+      } else {
+        outputResult(result, opts.output);
+      }
+      finalizeCiReports(result, opts);
+    } else {
+      const result = await runSuites({
+        workspaceFolder: opts.workspace,
+        suiteIds,
+        name: opts.suites ? `Suites: ${opts.suites}` : opts.suiteFolder ? `Folder: ${opts.suiteFolder}` : 'All Test Suites',
+        environment: opts.environment,
+        variables: opts.variables,
+        iterations: opts.iterations,
+        concurrency: opts.concurrency,
+        stopOnError: opts.stopOnError,
+        delay: opts.delay,
+        requestFilter: opts.requestFilter,
+        include: opts.include,
+        reporters: opts.reporters.map((r) => r.name),
+      });
+      if (opts.agent) {
+        console.log(formatAgentOutput(result));
+      } else {
+        outputResult(result, opts.output);
+      }
+      finalizeCiReports(result, opts);
+    }
   } catch (err) {
     console.error('Error:', (err as Error).message);
     process.exit(2);
@@ -255,10 +330,33 @@ function hasFlag(args: string[], flag: string): boolean {
  */
 async function handleRunPath(relPath: string, remainingArgs: string[]): Promise<void> {
   const workspace = extractWorkspace(remainingArgs);
-  const absPath = path.isAbsolute(relPath) ? relPath : path.join(workspace, relPath);
+  let absPath = path.isAbsolute(relPath) ? relPath : path.join(workspace, relPath);
 
-  if (!fs.existsSync(absPath) || !fs.statSync(absPath).isDirectory()) {
-    console.error(`Error: "${relPath}" is not a directory relative to workspace "${workspace}"`);
+  if (!fs.existsSync(absPath)) {
+    console.error(`Error: "${relPath}" does not exist relative to workspace "${workspace}"`);
+    process.exit(2);
+  }
+
+  // Allow dropping a marker file path directly (e.g. `.../{suite-id}/suite.json`
+  // or a legacy `.../{suite-id}.suite.json`) as well as the containing directory.
+  const stat = fs.statSync(absPath);
+  if (stat.isFile()) {
+    const base = path.basename(absPath);
+    if (base === 'suite.json' || base.endsWith('.suite.json')) {
+      const suite = JSON.parse(fs.readFileSync(absPath, 'utf-8'));
+      const ref = suite.id ?? suite.name;
+      if (!ref) { console.error('Error: suite file has no id or name'); process.exit(2); }
+      await handleRunSuite(['--suite', ref, ...remainingArgs]);
+      return;
+    }
+    if (['collection.json', 'folder.json', 'request.json'].includes(base)) {
+      absPath = path.dirname(absPath);
+    } else {
+      console.error(`Error: "${relPath}" is not a supported run target file`);
+      process.exit(2);
+    }
+  } else if (!stat.isDirectory()) {
+    console.error(`Error: "${relPath}" is not a directory or run target file`);
     process.exit(2);
   }
 
@@ -331,7 +429,7 @@ async function handleRunPath(relPath: string, remainingArgs: string[]): Promise<
 function extractFirstPositional(args: string[]): [string | undefined, string[]] {
   const flagsWithValues = new Set([
     '--workspace', '--env', '--environment', '--collection', '--request', '--suite',
-    '--folder', '--output', '--var', '--include', '--reporter', '--out',
+    '--folder', '--suite-folder', '--output', '--var', '--include', '--reporter', '--out',
     '--delay', '--iterations', '--concurrency', '--request-filter',
   ]);
 
@@ -381,9 +479,11 @@ Types:
   request <name|slug|id>      Run a single request (also needs --collection)
   folder <path|slug|id>       Run requests under a folder (also needs --collection)
 
-Path-based (workspace-relative directory):
+Path-based (workspace-relative directory or marker file):
   <path>                      Auto-detect type from collection.json / folder.json /
-                              request.json / suite.json in that directory
+                              request.json / suite.json in that directory, or pass
+                              .../suite.json, .../{suite-id}.suite.json,
+                              .../collection.json, .../folder.json, or .../request.json
 
 Options:
   --env <name>         Environment to activate (default: $HTTP_FORGE_ENV)
@@ -399,6 +499,7 @@ Options:
   --include <field>    Extra output fields
   --output json|table  Display format (default: json)
   --json               Short for --output json
+  --agent              LLM-friendly structured output with next steps
 
 Examples:
   http-forge run collection "Auth Flow" --env staging
@@ -407,6 +508,7 @@ Examples:
   http-forge run folder "Auth/Login" --collection "Auth" --env dev
   http-forge run collections/my-api --env staging
   http-forge run suites/smoke-tests --env prod --exit-code
+  http-forge run suites/smoke-tests/suite.json --env prod
   http-forge run collections/my-api/folders/auth --env dev
   http-forge run collections/my-api/requests/login
 `);
