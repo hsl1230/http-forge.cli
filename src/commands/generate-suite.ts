@@ -23,6 +23,7 @@ import {
     NestDiscoveryProvider,
     SpringDiscoveryProvider,
     createNodeContainer,
+    buildStatusAssertionScript,
     generateFlowFromEndpoints,
     generateSuiteFromEndpoints,
     runSuite,
@@ -125,6 +126,7 @@ export async function handleGenerateSuite(args: string[]): Promise<void> {
           body: ep.requestBody?.type === 'json'
             ? { type: 'raw' as const, format: 'json' as const, content: '{}' }
             : undefined,
+          scripts: { postResponse: buildStatusAssertionScript(ep, assertBodySchema) },
           description: `Discovered from ${ep.source?.filePath} (${ep.framework}, ${ep.confidence}).`,
         };
         const req = await container.collection.createRequest(opts);

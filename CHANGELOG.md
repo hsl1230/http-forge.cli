@@ -10,6 +10,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - Upgraded `@http-forge/core` to `^1.1.1`, inheriting collection version pin persistence, external→inline path-like script fixes, request-node pre-script mutation application, folder-suite run-summary lookup, and external ref normalization hardening.
+- `run suite` executes embedded suite request copies and request-level scripts, so customized requests run the same way they are edited. `pm.setNextRequest(...)` flow control, data-driven iterations, and abort handling are shared with the VS Code runner.
+- Removed request-node `preRequestScript`/`postResponseScript` fields; generated status assertions are written to the request's own post-response script, while workflow capture uses `script` nodes.
+
+### Fixed
+
+- Suite runs now report `aborted`/`error` status consistently in persisted run manifests.
 
 ## 1.1.0 - 2026-11-27
 
