@@ -81,7 +81,8 @@ export async function handleArchitect(args: string[]): Promise<void> {
           {} as any
         )
       ),
-      provider
+      provider,
+      container.collection
     );
 
     if (outputFormat === 'table') process.stderr.write('Designing API from intent...\n');
