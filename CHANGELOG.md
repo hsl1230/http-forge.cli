@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Stable, deterministic IDs for dynamically generated composite test suites so run history is reusable.
 - `ensure-workspace --apply` overwrites `AGENTS.md`, `llms.txt`, and `http-forge-globals.d.ts`, and merges missing items into `jsconfig.json` and `lib/package.json`.
+- Run output and `--agent` summaries include warned counts from `pm.test.warn()` results.
 
 ### Changed
 

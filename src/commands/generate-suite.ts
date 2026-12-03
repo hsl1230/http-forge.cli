@@ -207,9 +207,9 @@ export async function handleGenerateSuite(args: string[]): Promise<void> {
       );
       console.log(`  saved to: ${suiteDir}/suite.json`);
       if (runAfter) {
-        const summary = (runResult as { summary?: { passed?: number; failed?: number; total?: number } })?.summary;
+        const summary = (runResult as { summary?: { passed?: number; warned?: number; failed?: number; total?: number } })?.summary;
         if (summary) {
-          console.log(`\n  run result: ${summary.passed}/${summary.total} passed${summary.failed ? `, ${summary.failed} failed` : ''}`);
+          console.log(`\n  run result: ${summary.passed}/${summary.total} passed${summary.warned ? `, ${summary.warned} warned` : ''}${summary.failed ? `, ${summary.failed} failed` : ''}`);
         }
       }
     }
