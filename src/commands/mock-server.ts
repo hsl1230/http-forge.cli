@@ -1,7 +1,7 @@
 import * as http from 'http';
 import * as fs from 'fs';
 import * as path from 'path';
-import { ConfigService, CollectionService, createEnvAiProvider } from '@http-forge/core';
+import { createEnvAiProvider, createNodeContainer } from '@http-forge/core';
 
 export async function handleMockServer(args: string[]): Promise<void> {
   let workspace = process.cwd();
@@ -36,8 +36,8 @@ Options:
     process.exit(2);
   }
 
-  const configService = new ConfigService(workspace);
-  const collectionService = new CollectionService(configService);
+  const container = createNodeContainer(workspace);
+  const collectionService = container.collection;
   const collection = collectionService.getCollectionByName(collectionRef) || collectionService.getCollection(collectionRef);
 
   if (!collection) {

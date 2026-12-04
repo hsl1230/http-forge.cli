@@ -1,6 +1,6 @@
 import * as fs from 'fs';
 import * as path from 'path';
-import { CollectionService, ConfigService } from '@http-forge/core';
+import { createNodeContainer } from '@http-forge/core';
 
 export async function handleGenerateFromHar(args: string[]): Promise<void> {
   let workspace = process.cwd();
@@ -60,8 +60,8 @@ Options:
 
   console.log(`Found ${entries.length} entries, ${unique.length} unique requests.`);
 
-  const configService = new ConfigService(workspace);
-  const collectionService = new CollectionService(configService);
+  const container = createNodeContainer(workspace);
+  const collectionService = container.collection;
 
   const collection = await collectionService.createCollection(collectionName);
   for (const req of unique) {
