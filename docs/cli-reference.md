@@ -515,7 +515,9 @@ http-forge inventory list --inventory .http-forge/inventory.json --output table
 - `--openapi <file|url>` — Include an OpenAPI 3.x spec
 - `--har <file>` — Include a HAR 1.2 capture
 - `--curl <command>` — Include an inline cURL request
-- `--name <name>` — Collection name for OpenAPI/HAR/cURL sources
+- `--graphql <file>` — Include GraphQL operations from a document
+- `--graphql-endpoint <url>` — GraphQL endpoint URL (default: `/graphql`)
+- `--name <name>` — Collection name for OpenAPI/HAR/cURL/GraphQL sources
 - `--out <file>` — Write the inventory JSON snapshot
 
 **Inventory-file options:**
@@ -541,6 +543,7 @@ http-forge docs --collection payments --out ./public/docs
 - `--out <dir>` — Output directory (default: `.http-forge/docs/<collection>`)
 - `--title <title>` — Page title (default: collection name)
 - `--generated-at <iso>` — Optional generation timestamp shown in the footer
+- `--check` — Verify generated docs are current without writing (exit 1 on drift; use in CI)
 - `--workspace <path>` — Workspace folder (default: `$HTTP_FORGE_WORKSPACE` or cwd)
 
 ---

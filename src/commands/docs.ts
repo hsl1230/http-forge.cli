@@ -22,11 +22,13 @@ interface DocsArgs {
   out?: string;
   title?: string;
   generatedAt?: string;
+  check: boolean;
 }
 
 function parseArgs(args: string[]): DocsArgs {
   const parsed: DocsArgs = {
     workspace: process.env.HTTP_FORGE_WORKSPACE ?? process.cwd(),
+    check: false,
   };
 
   for (let i = 0; i < args.length; i++) {
@@ -41,6 +43,8 @@ function parseArgs(args: string[]): DocsArgs {
       parsed.title = args[++i];
     } else if (arg === '--generated-at' && i + 1 < args.length) {
       parsed.generatedAt = args[++i];
+    } else if (arg === '--check') {
+      parsed.check = true;
     }
   }
 
@@ -82,6 +86,28 @@ export async function handleDocs(args: string[]): Promise<void> {
       parsed.out ?? path.join('.http-forge', 'docs', slug(collection.name)),
     );
 
+    if (parsed.check) {
+      const stale: string[] = [];
+      for (const file of bundle.files) {
+        const target = path.join(outDir, file.path);
+        if (!fs.existsSync(target)) {
+          stale.push(`missing: ${target}`);
+          continue;
+        }
+        if (fs.readFileSync(target, 'utf-8') !== file.content) {
+          stale.push(`out of date: ${target}`);
+        }
+      }
+      if (stale.length > 0) {
+        for (const entry of stale) console.error(entry);
+        console.error(`Docs check failed: ${stale.length} file(s) need regeneration. Run without --check.`);
+        process.exitCode = 1;
+      } else {
+        console.log(`Docs are up to date: ${outDir}`);
+      }
+      return;
+    }
+
     for (const file of bundle.files) {
       const target = path.join(outDir, file.path);
       fs.mkdirSync(path.dirname(target), { recursive: true });
@@ -109,12 +135,14 @@ Options:
   --out <dir>           Output directory (default: .http-forge/docs/<collection>)
   --title <title>       Page title (default: collection name)
   --generated-at <iso>  Optional generation timestamp shown in the footer
+  --check               Verify generated docs are current without writing (CI)
   --workspace <path>    Workspace folder (default: \$HTTP_FORGE_WORKSPACE or cwd)
   -h, --help            Show this help
 
 Examples:
   http-forge docs --collection "Payments API"
   http-forge docs --collection payments --out ./public/docs
+  http-forge docs --collection payments --out ./public/docs --check
 
 `);
 }

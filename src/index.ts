@@ -499,7 +499,9 @@ COMMANDS:
       --openapi <file|url> Include an OpenAPI spec
       --har <file>        Include a HAR 1.2 capture
       --curl <command>    Include an inline cURL request
-      --name <name>       Collection name for OpenAPI/HAR/cURL sources
+      --graphql <file>    Include GraphQL operations from a document
+      --graphql-endpoint <url> GraphQL endpoint URL (default: /graphql)
+      --name <name>       Collection name for OpenAPI/HAR/cURL/GraphQL sources
       --out <file>        Write the inventory JSON snapshot
     List options:
       --inventory <file>  Inventory JSON file (default: .http-forge/inventory.json)
@@ -513,6 +515,7 @@ COMMANDS:
       --out <dir>         Output directory (default: .http-forge/docs/<collection>)
       --title <title>     Page title (default: collection name)
       --generated-at <iso> Optional generation timestamp
+      --check             Verify docs are current without writing (CI)
       --workspace <path>  Workspace folder (default: $HTTP_FORGE_WORKSPACE or cwd)
 
   generate-suite          Generate a runnable test suite from discovered endpoints

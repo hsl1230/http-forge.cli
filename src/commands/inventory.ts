@@ -14,6 +14,8 @@ import {
   ApiInventoryService,
   CollectionInventoryAdapter,
   CurlInventoryAdapter,
+  extractGraphQLOperations,
+  GraphQLInventoryAdapter,
   HarInventoryAdapter,
   ManualInventoryAdapter,
   OpenApiInventoryAdapter,
@@ -51,6 +53,8 @@ interface InventoryArgs {
   openApi?: string;
   har?: string;
   curl?: string;
+  graphql?: string;
+  graphqlEndpoint?: string;
   name?: string;
   inventoryPath?: string;
   out?: string;
@@ -79,6 +83,10 @@ function parseArgs(args: string[]): InventoryArgs {
       parsed.har = args[++i];
     } else if (arg === '--curl' && i + 1 < args.length) {
       parsed.curl = args[++i];
+    } else if (arg === '--graphql' && i + 1 < args.length) {
+      parsed.graphql = args[++i];
+    } else if (arg === '--graphql-endpoint' && i + 1 < args.length) {
+      parsed.graphqlEndpoint = args[++i];
     } else if ((arg === '--name' || arg === '-n') && i + 1 < args.length) {
       parsed.name = args[++i];
     } else if ((arg === '--inventory' || arg === '--from') && i + 1 < args.length) {
@@ -128,12 +136,13 @@ function printInventory(inventory: ApiInventory, output: 'json' | 'table'): void
     inventory.endpoints.map((endpoint) => ({
       method: endpoint.method,
       path: endpoint.resolvedPath ?? endpoint.pathExpression,
+      operation: endpoint.tags?.find((tag) => tag.startsWith('operation:'))?.slice('operation:'.length) ?? '',
       confidence: endpoint.confidence,
       source: endpoint.sourceKind ?? 'source-code',
       framework: endpoint.framework,
     })),
     'table',
-    ['method', 'path', 'confidence', 'source', 'framework'],
+    ['method', 'path', 'operation', 'confidence', 'source', 'framework'],
   );
 }
 
@@ -152,6 +161,7 @@ async function buildInventory(parsed: InventoryArgs): Promise<ApiInventory> {
         new OpenApiInventoryAdapter(container.resolve<IOpenApiImporter>(ServiceIdentifiers.OpenApiImporter)),
         new HarInventoryAdapter(),
         new CurlInventoryAdapter(),
+        new GraphQLInventoryAdapter({ extractOperations: extractGraphQLOperations }),
         new ManualInventoryAdapter(),
       ],
     });
@@ -200,6 +210,19 @@ async function buildInventory(parsed: InventoryArgs): Promise<ApiInventory> {
         kind: 'curl',
         command: parsed.curl,
         collectionName: parsed.name,
+      });
+    }
+    if (parsed.graphql) {
+      const document = fs.readFileSync(path.resolve(parsed.graphql), 'utf-8');
+      sources.push({
+        kind: 'graphql',
+        document,
+        endpointUrl: parsed.graphqlEndpoint,
+        sourceRef: {
+          kind: 'graphql',
+          uri: path.resolve(parsed.graphql),
+          label: parsed.name,
+        },
       });
     }
 
@@ -266,7 +289,9 @@ Build/add options:
   --openapi <file|url>      Include an OpenAPI spec
   --har <file>              Include a HAR 1.2 capture
   --curl <command>          Include an inline cURL request
-  --name <name>             Collection name for OpenAPI/HAR/cURL sources
+  --graphql <file>          Include GraphQL operations from a document
+  --graphql-endpoint <url>  GraphQL endpoint URL (default: /graphql)
+  --name <name>             Collection name for OpenAPI/HAR/cURL/GraphQL sources
   --out <file>              Write the inventory JSON snapshot
 
 Inventory file options:
