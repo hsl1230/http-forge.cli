@@ -14,6 +14,7 @@ Command-line interface for executing HTTP Forge collections, test suites, and MC
   - [discover](#discover)
   - [inventory](#inventory)
   - [docs](#docs)
+  - [view](#view)
   - [architect](#architect)
   - [generate-suite](#generate-suite)
   - [generate-workflow](#generate-workflow)
@@ -545,6 +546,42 @@ http-forge docs --collection payments --out ./public/docs
 - `--generated-at <iso>` — Optional generation timestamp shown in the footer
 - `--check` — Verify generated docs are current without writing (exit 1 on drift; use in CI)
 - `--workspace <path>` — Workspace folder (default: `$HTTP_FORGE_WORKSPACE` or cwd)
+
+---
+
+### `view`
+
+Serve a collection as a **local web viewer and request workbench**. The
+documentation pages come from the same static bundle as `docs`; `/runner.html`
+adds:
+
+- environment selection (loaded from the workspace);
+- a filterable request list;
+- editable query parameters, headers, body, and variable overrides;
+- explicit request execution through the core runtime;
+- structured response views for status/timing/assertions, response headers,
+  body, and raw JSON.
+
+Edits are in-memory overrides for the current run only. Nothing is written back
+to the collection, and the server binds to loopback by default.
+
+```bash
+http-forge view --collection "Payments API"
+http-forge view --collection payments --port 8080 --env staging --open
+```
+
+**Options:**
+- `--collection <ref>` — Collection id, slug, or name (required)
+- `--workspace <path>` — Workspace folder (default: `$HTTP_FORGE_WORKSPACE` or cwd)
+- `--host <host>` — Bind host (default: `127.0.0.1`)
+- `--port, -p <port>` — Bind port (default: `4173`; `0` picks a free port)
+- `--env <name>` — Environment used by the runner
+- `--open` — Open the viewer in the default browser
+
+The viewer exposes `/`, `/runner.html`, `/health`, `/api/workspace`,
+`/api/requests`, `/api/request?id=<requestId>`, and `POST /api/run`. Binding to a
+non-loopback host prints a security warning because the runner can execute
+requests for anyone who can reach it.
 
 ---
 

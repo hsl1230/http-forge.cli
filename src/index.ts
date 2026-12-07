@@ -36,6 +36,7 @@ import {
   handleReview,
   handleSchedule,
   handleSuggestEnv,
+  handleView,
   handleInit,
   handleGenerateFromHar,
   handleMockServer,
@@ -219,6 +220,14 @@ export async function main(): Promise<void> {
           break;
         }
         await handleDocs(subArgs);
+        break;
+
+      case 'view':
+        if (isHelpFlag(subArgs[0])) {
+          await handleView(['--help']);
+          break;
+        }
+        await handleView(subArgs);
         break;
 
       case 'generate-suite':
@@ -516,6 +525,15 @@ COMMANDS:
       --title <title>     Page title (default: collection name)
       --generated-at <iso> Optional generation timestamp
       --check             Verify docs are current without writing (CI)
+      --workspace <path>  Workspace folder (default: $HTTP_FORGE_WORKSPACE or cwd)
+
+  view                    Serve a collection as a local web viewer + runner
+    Options:
+      --collection <ref>  Collection id, slug, or name (required)
+      --host <host>       Bind host (default: 127.0.0.1)
+      --port, -p <port>   Bind port (default: 4173; 0 picks a free port)
+      --env <name>        Environment used by the runner
+      --open              Open the viewer in the default browser
       --workspace <path>  Workspace folder (default: $HTTP_FORGE_WORKSPACE or cwd)
 
   generate-suite          Generate a runnable test suite from discovered endpoints

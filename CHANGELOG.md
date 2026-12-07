@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `http-forge inventory build|add|list` for source-agnostic API inventory from source code, imported collections, OpenAPI specs, HAR captures, and inline cURL commands, with deterministic merge/dedupe, snapshot merging, and optional JSON snapshots.
 - `http-forge docs` for generating static HTML documentation bundles from collections, with `--check` for CI drift detection.
 - `http-forge inventory --graphql <file>` and `--graphql-endpoint <url>` for GraphQL operation inventory.
+- `http-forge view` local web viewer + request workbench: environment selection, editable query/header/body/variable overrides, explicit request execution, and structured response views (status, headers, body, assertions, raw JSON). Loopback by default with `--env`, `--port`, `--host`, and `--open`.
 
 ### Changed
 

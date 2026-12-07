@@ -162,6 +162,7 @@ npm run build
 | `http-forge generate-collection` | Alias for `import collection` (supports `--from-discovery`) |
 | `http-forge inventory <build\|add\|list>` | Build, merge, or inspect a source-agnostic API inventory |
 | `http-forge docs ...` | Generate static HTML documentation for a collection |
+| `http-forge view ...` | Serve a local read-only web viewer + request runner |
 | `http-forge generate ...` | Generate typed TypeScript API clients from collections |
 | `http-forge architect ...` | Design a complete REST API from a natural-language intent |
 | `http-forge qa ...` | One-shot API quality gate: discover, generate, run, report |
