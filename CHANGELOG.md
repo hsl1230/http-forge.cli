@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## 1.1.5 - 2026-12-04
 
+### Added
+
+- `http-forge inventory build|add|list` for source-agnostic API inventory from source code, imported collections, OpenAPI specs, HAR captures, and inline cURL commands, with deterministic merge/dedupe, snapshot merging, and optional JSON snapshots.
+- `http-forge docs` for generating static HTML documentation bundles from collections.
+
 ### Changed
 
 - Version bump to 1.1.5.

@@ -14,7 +14,9 @@ import {
   handleArchitect,
   handleCopyAs,
   handleDiscover,
+  handleDocs,
   handleDrift,
+  handleInventory,
   handleEnv,
   handleEnvImport,
   handleGenerate,
@@ -201,6 +203,22 @@ export async function main(): Promise<void> {
           break;
         }
         await handleDiscover(subArgs);
+        break;
+
+      case 'inventory':
+        if (isHelpFlag(subArgs[0])) {
+          await handleInventory(['--help']);
+          break;
+        }
+        await handleInventory(subArgs);
+        break;
+
+      case 'docs':
+        if (isHelpFlag(subArgs[0])) {
+          await handleDocs(['--help']);
+          break;
+        }
+        await handleDocs(subArgs);
         break;
 
       case 'generate-suite':
@@ -473,6 +491,29 @@ COMMANDS:
       --framework <name>  Restrict to one framework (express, nestjs, fastify,
                           lambda, spring, fastapi; default: all)
       --output <fmt>      Output format: json or table (default: json)
+
+  inventory <build|add|list> Build or inspect a source-agnostic API inventory
+    Build/add options:
+      --path <path>       Source-code project root (default: workspace)
+      --collection <ref>  Include an existing collection (id, slug, or name)
+      --openapi <file|url> Include an OpenAPI spec
+      --har <file>        Include a HAR 1.2 capture
+      --curl <command>    Include an inline cURL request
+      --name <name>       Collection name for OpenAPI/HAR/cURL sources
+      --out <file>        Write the inventory JSON snapshot
+    List options:
+      --inventory <file>  Inventory JSON file (default: .http-forge/inventory.json)
+    Common options:
+      --workspace <path>  Workspace folder (default: $HTTP_FORGE_WORKSPACE or cwd)
+      --output <fmt>      Output format: json or table (default: json)
+
+  docs                    Generate static HTML documentation for a collection
+    Options:
+      --collection <ref>  Collection id, slug, or name (required)
+      --out <dir>         Output directory (default: .http-forge/docs/<collection>)
+      --title <title>     Page title (default: collection name)
+      --generated-at <iso> Optional generation timestamp
+      --workspace <path>  Workspace folder (default: $HTTP_FORGE_WORKSPACE or cwd)
 
   generate-suite          Generate a runnable test suite from discovered endpoints
     Options:

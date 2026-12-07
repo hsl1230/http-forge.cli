@@ -12,6 +12,8 @@ Command-line interface for executing HTTP Forge collections, test suites, and MC
   - [generate](#generate)
   - [suggest-env](#suggest-env)
   - [discover](#discover)
+  - [inventory](#inventory)
+  - [docs](#docs)
   - [architect](#architect)
   - [generate-suite](#generate-suite)
   - [generate-workflow](#generate-workflow)
@@ -475,6 +477,71 @@ http-forge discover --path ./backend --output table
 - `--generate-collection <ref>` — After scanning, create requests in the given collection (no suite)
 - `--base-url <url>` — Base URL to prefix discovered paths (with `--generate-collection`)
 - `--dry-run` — Preview without creating requests (with `--generate-collection`)
+
+---
+
+### `inventory`
+
+Build or inspect a **source-agnostic API inventory**. One deterministic endpoint
+shape is merged from source code, imported collections, OpenAPI specs, HAR
+captures, inline cURL commands, and manual annotations. Duplicate endpoints are
+collapsed by method + normalized path; provenance is preserved for every source.
+
+```bash
+# Source code only
+http-forge inventory build --path ./backend
+
+# Combine source code, an OpenAPI spec, and a HAR capture
+http-forge inventory build --path ./backend --openapi ./openapi.yaml --har ./capture.har
+
+# Include an existing collection and write a snapshot
+http-forge inventory build --collection "Legacy API" --out .http-forge/inventory.json
+
+# Merge an OpenAPI source into an existing snapshot
+http-forge inventory add --openapi ./openapi.yaml
+
+# Inspect a saved snapshot
+http-forge inventory list --inventory .http-forge/inventory.json --output table
+```
+
+**Actions:**
+- `build` — Build and print an inventory
+- `add` — Merge new sources into an existing inventory snapshot (default `.http-forge/inventory.json`)
+- `list` — Read a saved inventory JSON file
+
+**Build/add options:**
+- `--path <path>` — Source-code project root (default: workspace)
+- `--collection <ref>` — Include an existing collection (id, slug, or name)
+- `--openapi <file|url>` — Include an OpenAPI 3.x spec
+- `--har <file>` — Include a HAR 1.2 capture
+- `--curl <command>` — Include an inline cURL request
+- `--name <name>` — Collection name for OpenAPI/HAR/cURL sources
+- `--out <file>` — Write the inventory JSON snapshot
+
+**Inventory-file options:**
+- `--inventory <file>` — Existing inventory to merge (`add`) or read (`list`) (default: `.http-forge/inventory.json`)
+- `--workspace <path>` — Workspace folder (default: `$HTTP_FORGE_WORKSPACE` or cwd)
+- `--output json|table` — Output format (default: `json`)
+
+---
+
+### `docs`
+
+Generate a **static HTML documentation bundle** for a collection. The bundle is
+self-contained (no server, database, or VS Code required) and can be published
+to any static host or shared as an artifact.
+
+```bash
+http-forge docs --collection "Payments API"
+http-forge docs --collection payments --out ./public/docs
+```
+
+**Options:**
+- `--collection <ref>` — Collection id, slug, or name (required)
+- `--out <dir>` — Output directory (default: `.http-forge/docs/<collection>`)
+- `--title <title>` — Page title (default: collection name)
+- `--generated-at <iso>` — Optional generation timestamp shown in the footer
+- `--workspace <path>` — Workspace folder (default: `$HTTP_FORGE_WORKSPACE` or cwd)
 
 ---
 
