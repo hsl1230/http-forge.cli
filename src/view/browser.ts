@@ -1,0 +1,15 @@
+import { spawn } from 'node:child_process';
+
+export function openBrowser(url: string): void {
+  const command = process.platform === 'darwin'
+    ? 'open'
+    : process.platform === 'win32'
+      ? 'cmd'
+      : 'xdg-open';
+  const args = process.platform === 'win32' ? ['/c', 'start', '', url] : [url];
+  try {
+    spawn(command, args, { detached: true, stdio: 'ignore' }).unref();
+  } catch {
+    // Opening a browser is best-effort; the URL is printed regardless.
+  }
+}

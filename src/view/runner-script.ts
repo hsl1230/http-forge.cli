@@ -1,0 +1,1302 @@
+export const RUNNER_SCRIPT = `
+const state = {
+  workspace: null,
+  tree: null,
+  collectionId: null,
+  requests: [],
+  selectedId: null,
+  selectedNode: null,
+  selectedSuiteId: null,
+  selectedEnvironment: null,
+  expanded: new Set(),
+  detail: null,
+  tab: 'params',
+  responseTab: 'body',
+  response: null,
+};
+const $ = (id) => document.getElementById(id);
+const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (ch) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+const METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'];
+let variableKeys = [];
+const PM_API = [
+  { label: 'pm.test', insertText: "pm.test('name', () => {\\n  \\n});", detail: 'assertion block' },
+  { label: 'pm.expect', insertText: 'pm.expect(', detail: 'assertion expression' },
+  { label: 'pm.response', insertText: 'pm.response', detail: 'response object' },
+  { label: 'pm.response.to.have.status', insertText: 'pm.response.to.have.status(200)', detail: 'status assertion' },
+  { label: 'pm.response.json()', insertText: 'pm.response.json()', detail: 'parsed response body' },
+  { label: 'pm.response.text()', insertText: 'pm.response.text()', detail: 'raw response body' },
+  { label: 'pm.response.headers.get', insertText: "pm.response.headers.get('Content-Type')", detail: 'response header' },
+  { label: 'pm.environment.get', insertText: "pm.environment.get('name')", detail: 'environment value' },
+  { label: 'pm.environment.set', insertText: "pm.environment.set('name', value)", detail: 'set environment value' },
+  { label: 'pm.variables.get', insertText: "pm.variables.get('name')", detail: 'local variable' },
+  { label: 'pm.variables.set', insertText: "pm.variables.set('name', value)", detail: 'set local variable' },
+  { label: 'pm.collectionVariables.get', insertText: "pm.collectionVariables.get('name')", detail: 'collection variable' },
+  { label: 'pm.globals.get', insertText: "pm.globals.get('name')", detail: 'global variable' },
+  { label: 'pm.request', insertText: 'pm.request', detail: 'request object' },
+  { label: 'pm.sendRequest', insertText: "pm.sendRequest({ url: '', method: 'GET' }, (error, response) => {\\n  \\n});", detail: 'send an auxiliary request' },
+  { label: 'pm.execution.setNextRequest', insertText: "pm.execution.setNextRequest('request name')", detail: 'flow control' },
+  { label: 'console.log', insertText: 'console.log()', detail: 'log' },
+  { label: 'JSON.parse', insertText: 'JSON.parse()', detail: 'parse JSON' },
+  { label: 'JSON.stringify', insertText: 'JSON.stringify()', detail: 'stringify JSON' },
+  { label: 'Object.keys', insertText: 'Object.keys()', detail: 'object keys' },
+  { label: 'Array.isArray', insertText: 'Array.isArray()', detail: 'array check' },
+  { label: 'require', insertText: "require('')", detail: 'load a module' },
+];
+
+async function api(url, options) {
+  const response = await fetch(url, options);
+  const data = await response.json().catch(() => ({ error: response.statusText }));
+  if (!response.ok) throw new Error(data.error || response.statusText);
+  return data;
+}
+
+function badge(text, kind) { return '<span class="badge ' + kind + '">' + esc(text) + '</span>'; }
+
+function renderList() {
+  const query = $('search').value.trim().toLowerCase();
+  const list = $('request-list');
+  list.innerHTML = '';
+  for (const request of state.requests) {
+    if (query && !(request.name + ' ' + request.url + ' ' + request.method).toLowerCase().includes(query)) continue;
+    const item = document.createElement('li');
+    item.className = request.id === state.selectedId ? 'active' : '';
+    item.innerHTML = '<span class="method">' + esc(request.method) + '</span> <span class="name">' + esc(request.name) + '</span>' +
+      '<div class="path">' + esc(request.url) + '</div>';
+    item.addEventListener('click', () => selectRequest(request.id));
+    list.appendChild(item);
+  }
+  if (!list.children.length) list.innerHTML = '<li class="muted">No matching requests</li>';
+}
+
+function kvRow(container, key, value, lists) {
+  const row = document.createElement('div');
+  row.className = 'kv-row';
+  const keyInput = document.createElement('input');
+  keyInput.className = 'kv-key';
+  keyInput.placeholder = 'name';
+  keyInput.value = key || '';
+  if (lists && lists.keyList) keyInput.setAttribute('list', lists.keyList);
+  if (lists && lists.keyProvider) attachCompletion(keyInput, lists.keyProvider);
+  const valueInput = document.createElement('input');
+  valueInput.className = 'kv-value';
+  valueInput.placeholder = 'value';
+  valueInput.value = value || '';
+  if (lists && lists.valueList) valueInput.setAttribute('list', lists.valueList);
+  if (lists && lists.valueProvider) attachCompletion(valueInput, lists.valueProvider);
+  const remove = document.createElement('button');
+  remove.textContent = '×';
+  remove.className = 'secondary';
+  remove.title = 'Remove';
+  remove.addEventListener('click', () => row.remove());
+  row.append(keyInput, valueInput, remove);
+  container.appendChild(row);
+}
+
+function kvEditor(container, rows, lists) {
+  container.innerHTML = '';
+  if (!rows || !rows.length) kvRow(container, '', '', lists);
+  for (const row of rows || []) kvRow(container, row.key, row.value, lists);
+  const add = document.createElement('button');
+  add.textContent = '+ Add';
+  add.className = 'secondary';
+  add.addEventListener('click', () => kvRow(container, '', '', lists));
+  container.appendChild(add);
+}
+
+function hint(box, text) {
+  const paragraph = document.createElement('p');
+  paragraph.className = 'muted';
+  paragraph.textContent = text;
+  box.appendChild(paragraph);
+}
+
+function settingRow(box, key, label, type, value, hintText) {
+  const row = document.createElement('label');
+  row.className = 'setting-row';
+  const name = document.createElement('span');
+  name.textContent = label;
+  const input = document.createElement('input');
+  input.id = 'setting-' + key;
+  input.type = type;
+  if (type === 'checkbox') input.checked = value === true;
+  else input.value = value === undefined || value === null ? '' : String(value);
+  row.append(name, input);
+  if (hintText) {
+    const hintTextNode = document.createElement('span');
+    hintTextNode.className = 'hint';
+    hintTextNode.textContent = hintText;
+    row.appendChild(hintTextNode);
+  }
+  box.appendChild(row);
+}
+
+function fieldInput(box, id, label, value, type) {
+  const row = document.createElement('label');
+  row.className = 'setting-row';
+  const name = document.createElement('span');
+  name.textContent = label;
+  const input = document.createElement('input');
+  input.id = id;
+  input.type = type || 'text';
+  input.value = value === undefined || value === null ? '' : String(value);
+  row.append(name, input);
+  box.appendChild(row);
+}
+
+function fieldSelect(box, id, label, options, value) {
+  const row = document.createElement('label');
+  row.className = 'setting-row';
+  const name = document.createElement('span');
+  name.textContent = label;
+  const select = document.createElement('select');
+  select.id = id;
+  for (const optionValue of options) {
+    const option = document.createElement('option');
+    option.value = optionValue;
+    option.textContent = optionValue;
+    select.appendChild(option);
+  }
+  select.value = value || options[0];
+  row.append(name, select);
+  box.appendChild(row);
+}
+
+function collectKv(container) {
+  const out = {};
+  container.querySelectorAll('.kv-row').forEach((row) => {
+    const key = row.querySelector('.kv-key').value.trim();
+    const value = row.querySelector('.kv-value').value;
+    if (key) out[key] = value;
+  });
+  return out;
+}
+
+function collectKvEntries(container) {
+  const out = [];
+  container.querySelectorAll('.kv-row').forEach((row) => {
+    const key = row.querySelector('.kv-key').value.trim();
+    if (!key) return;
+    out.push({ key, value: row.querySelector('.kv-value').value, enabled: true });
+  });
+  return out;
+}
+
+function parseJsonSafe(text) {
+  try { return JSON.parse(text); } catch (error) { return undefined; }
+}
+
+function collectJsonKeys(value, out) {
+  out = out || new Set();
+  if (Array.isArray(value)) value.forEach((entry) => collectJsonKeys(entry, out));
+  else if (value && typeof value === 'object') {
+    for (const key of Object.keys(value)) {
+      out.add(key);
+      collectJsonKeys(value[key], out);
+    }
+  }
+  return out;
+}
+
+function getCompletionContext(text, pos) {
+  const before = text.slice(0, pos);
+  const open = before.lastIndexOf('{{');
+  const close = before.lastIndexOf('}}');
+  if (open > close && pos - open <= 80) {
+    return { kind: 'variable', start: open + 2, end: pos, token: before.slice(open + 2) };
+  }
+  const match = before.match(/[A-Za-z0-9_$.]*$/);
+  const token = match ? match[0] : '';
+  return { kind: 'word', start: pos - token.length, end: pos, token };
+}
+
+function jsonKeyContext(text, pos) {
+  const before = text.slice(0, pos);
+  const quote = before.lastIndexOf('"');
+  if (quote === -1) return null;
+  const quoteCount = before.split('"').length - 1;
+  if (quoteCount % 2 === 0) return null;
+  const prior = before.slice(0, quote).trimEnd();
+  if (!prior.endsWith('{') && !prior.endsWith(',')) return null;
+  return { start: quote + 1, end: pos, token: before.slice(quote + 1) };
+}
+
+function variableCompletions(token) {
+  const lower = token.toLowerCase();
+  return variableKeys
+    .filter((key) => key.toLowerCase().startsWith(lower))
+    .map((key) => ({ label: key, insertText: key, detail: 'variable' }));
+}
+
+function bodyCompletionProvider(detail) {
+  const originalKeys = detail.body ? collectJsonKeys(parseJsonSafe(detail.body.content)) : new Set();
+  const isGraphql = detail.body && detail.body.type === 'graphql';
+
+  return (text, pos, force) => {
+    const context = getCompletionContext(text, pos);
+    if (context.kind === 'variable') {
+      const items = variableCompletions(context.token);
+      return items.length ? { start: context.start, end: context.end, items } : null;
+    }
+
+    const keyContext = jsonKeyContext(text, pos);
+    if (keyContext) {
+      const items = [...originalKeys]
+        .filter((key) => key.startsWith(keyContext.token))
+        .map((key) => ({ label: key, insertText: key, detail: 'JSON key' }));
+      if (items.length) return { start: keyContext.start, end: keyContext.end, items };
+    }
+
+    const snippets = [
+      { label: '{}', insertText: '{}', detail: 'object' },
+      { label: '[]', insertText: '[]', detail: 'array' },
+      { label: 'true', insertText: 'true', detail: 'boolean' },
+      { label: 'false', insertText: 'false', detail: 'boolean' },
+      { label: 'null', insertText: 'null', detail: 'null' },
+      { label: '"key": "value"', insertText: '"key": "value"', detail: 'property' },
+    ];
+    if (isGraphql) {
+      snippets.push(
+        { label: 'query', insertText: "query Name {\\n  \\n}", detail: 'GraphQL query' },
+        { label: 'mutation', insertText: "mutation Name {\\n  \\n}", detail: 'GraphQL mutation' },
+        { label: 'subscription', insertText: "subscription Name {\\n  \\n}", detail: 'GraphQL subscription' },
+        { label: 'fragment', insertText: 'fragment Name on Type {\\n  \\n}', detail: 'GraphQL fragment' },
+        { label: '$variables', insertText: '{"variables": {}}', detail: 'GraphQL variables' },
+      );
+    }
+
+    const token = context.token.toLowerCase();
+    if (!token && !force) return null;
+    const items = snippets.filter((item) => item.label.toLowerCase().startsWith(token));
+    return items.length ? { start: context.start, end: context.end, items } : null;
+  };
+}
+
+function scriptCompletionProvider(text, pos, force) {
+  const context = getCompletionContext(text, pos);
+  if (context.kind === 'variable') {
+    const items = variableCompletions(context.token);
+    return items.length ? { start: context.start, end: context.end, items } : null;
+  }
+  if (!context.token && !force) return null;
+  const token = context.token.toLowerCase();
+  const items = PM_API.filter((item) => {
+    const label = item.label.toLowerCase();
+    return label.startsWith(token) || label.includes(token);
+  });
+  return items.length ? { start: context.start, end: context.end, items } : null;
+}
+
+function inputCompletionProvider(kind) {
+  return (text, pos, force) => {
+    const context = getCompletionContext(text, pos);
+    if (context.kind === 'variable') {
+      const items = variableCompletions(context.token);
+      return items.length ? { start: context.start, end: context.end, items } : null;
+    }
+    if (!context.token && !force) return null;
+
+    let values = [];
+    if (kind === 'url') values = ['http://', 'https://', '{{baseUrl}}', '/'];
+    else if (kind === 'query-key') values = ['page', 'limit', 'offset', 'sort', 'order', 'filter', 'q', 'search', 'include', 'fields'];
+    else if (kind === 'query-value') values = ['true', 'false', '1', '10', '100'];
+    else if (kind === 'header-key') values = ['Accept', 'Authorization', 'Cache-Control', 'Content-Type', 'Cookie', 'Origin', 'Referer', 'User-Agent', 'X-Api-Key', 'X-Request-Id', 'If-None-Match', 'Accept-Encoding'];
+    else if (kind === 'header-value') values = ['application/json', 'application/xml', 'text/plain', 'application/x-www-form-urlencoded', 'multipart/form-data', 'Bearer ', 'Basic ', 'no-cache', 'gzip'];
+    else if (kind === 'variable') values = variableKeys;
+
+    const token = context.token.toLowerCase();
+    const items = values
+      .filter((value) => value.toLowerCase().startsWith(token))
+      .map((value) => ({ label: value, insertText: value, detail: kind }));
+    return items.length ? { start: context.start, end: context.end, items } : null;
+  };
+}
+
+const completionState = { textarea: null, items: [], index: 0, start: 0, end: 0 };
+
+function hideCompletion() {
+  const popup = $('completion-popup');
+  if (popup) {
+    popup.hidden = true;
+    popup.innerHTML = '';
+  }
+  completionState.textarea = null;
+  completionState.items = [];
+}
+
+function renderCompletion() {
+  const popup = $('completion-popup');
+  const textarea = completionState.textarea;
+  if (!popup || !textarea) return;
+  popup.innerHTML = '';
+  completionState.items.forEach((item, index) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = index === completionState.index ? 'active' : '';
+    button.innerHTML = '<strong>' + esc(item.label) + '</strong>' +
+      (item.detail ? '<span class="detail">' + esc(item.detail) + '</span>' : '');
+    button.addEventListener('mousedown', (event) => {
+      event.preventDefault();
+      insertCompletion(item);
+    });
+    popup.appendChild(button);
+  });
+  const rect = textarea.getBoundingClientRect();
+  popup.style.left = Math.max(8, rect.left + window.scrollX) + 'px';
+  popup.style.top = (rect.bottom + 260 > window.innerHeight
+    ? Math.max(8, rect.top + window.scrollY - 260)
+    : rect.bottom + window.scrollY + 4) + 'px';
+  popup.style.width = Math.min(Math.max(260, rect.width * 0.7), 720) + 'px';
+  popup.hidden = false;
+}
+
+function insertCompletion(item) {
+  const textarea = completionState.textarea;
+  if (!textarea) return;
+  const before = textarea.value.slice(0, completionState.start);
+  const after = textarea.value.slice(completionState.end);
+  textarea.value = before + item.insertText + after;
+  const caret = completionState.start + item.insertText.length;
+  textarea.focus();
+  textarea.setSelectionRange(caret, caret);
+  hideCompletion();
+}
+
+function updateCompletion(textarea, provider, force) {
+  const output = provider(textarea.value, textarea.selectionStart, force);
+  if (!output || !output.items.length) {
+    hideCompletion();
+    return;
+  }
+  completionState.textarea = textarea;
+  completionState.items = output.items.slice(0, 60);
+  completionState.index = 0;
+  completionState.start = output.start;
+  completionState.end = output.end;
+  renderCompletion();
+}
+
+function attachCompletion(textarea, provider) {
+  textarea.addEventListener('input', () => updateCompletion(textarea, provider, false));
+  textarea.addEventListener('keydown', (event) => {
+    if ((event.ctrlKey || event.metaKey) && event.key === ' ') {
+      event.preventDefault();
+      updateCompletion(textarea, provider, true);
+      return;
+    }
+    if (completionState.textarea !== textarea) return;
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      const delta = event.key === 'ArrowDown' ? 1 : -1;
+      completionState.index = (completionState.index + delta + completionState.items.length) % completionState.items.length;
+      renderCompletion();
+    } else if (event.key === 'Enter' || event.key === 'Tab') {
+      if (completionState.items.length) {
+        event.preventDefault();
+        insertCompletion(completionState.items[completionState.index]);
+      }
+    } else if (event.key === 'Escape') {
+      hideCompletion();
+    }
+  });
+  if (textarea.tagName === 'INPUT') {
+    textarea.addEventListener('focus', () => updateCompletion(textarea, provider, true));
+  }
+  textarea.addEventListener('blur', () => setTimeout(hideCompletion, 150));
+}
+
+function renderRequest() {
+  const detail = state.detail;
+  if (!detail) return;
+  const method = String(detail.method || 'GET').toUpperCase();
+  $('method-editor').value = METHODS.includes(method) ? method : 'GET';
+  $('url-editor').value = detail.url;
+  const authType = detail.auth ? detail.auth.type : undefined;
+  $('request-meta').textContent = [
+    detail.folderPath,
+    authType && authType !== 'none' && authType !== 'inherit' ? 'auth: ' + authType : '',
+  ].filter(Boolean).join(' · ');
+  document.querySelectorAll('#request-tabs button').forEach((button) => {
+    button.classList.toggle('active', button.dataset.tab === state.tab);
+  });
+
+  const editor = $('editor');
+  editor.innerHTML = '';
+  const pane = (name, build) => {
+    const box = document.createElement('div');
+    box.className = 'pane';
+    box.dataset.pane = name;
+    box.style.display = state.tab === name ? 'block' : 'none';
+    build(box);
+    editor.appendChild(box);
+  };
+
+  pane('params', (box) => {
+    hint(box, 'Query parameters for this run. Empty names are ignored.');
+    const kv = document.createElement('div'); kv.id = 'query-editor'; kv.className = 'kv';
+    box.appendChild(kv); kvEditor(kv, detail.query, {
+      keyProvider: inputCompletionProvider('query-key'),
+      valueProvider: inputCompletionProvider('query-value'),
+    });
+
+    const pathTitle = document.createElement('h3');
+    pathTitle.textContent = 'Path Variables';
+    box.appendChild(pathTitle);
+    const pathKv = document.createElement('div'); pathKv.id = 'variables-editor'; pathKv.className = 'kv';
+    box.appendChild(pathKv);
+    const paramValue = (value) => value && typeof value === 'object' && 'value' in value
+      ? String(value.value ?? '')
+      : String(value ?? '');
+    kvEditor(pathKv, Object.entries(detail.params || {}).map(([key, value]) => ({ key, value: paramValue(value) })), {
+      keyProvider: inputCompletionProvider('variable'),
+      valueProvider: inputCompletionProvider('variable'),
+    });
+  });
+  pane('headers', (box) => {
+    hint(box, 'Override or add request headers for this run. Existing headers are kept unless overridden.');
+    const kv = document.createElement('div'); kv.id = 'headers-editor'; kv.className = 'kv';
+    box.appendChild(kv); kvEditor(kv, detail.headers, {
+      keyProvider: inputCompletionProvider('header-key'),
+      valueProvider: inputCompletionProvider('header-value'),
+    });
+  });
+  pane('body', (box) => {
+    const label = document.createElement('p');
+    label.className = 'muted';
+    label.textContent = detail.body
+      ? 'Body override (' + detail.body.type + (detail.body.format ? '/' + detail.body.format : '') + '). Edit the content sent for this run.'
+      : 'This request has no saved body. You can still send a raw body override.';
+    const textarea = document.createElement('textarea');
+    textarea.id = 'body-editor';
+    textarea.placeholder = detail.body ? '' : 'Optional raw body override…';
+    textarea.value = detail.body?.content || '';
+    attachCompletion(textarea, bodyCompletionProvider(detail));
+    box.append(label, textarea);
+  });
+  pane('auth', (box) => {
+    hint(box, 'Request authorization. Changes are saved with the request.');
+    const auth = detail.auth || { type: 'inherit' };
+    const typeRow = document.createElement('label');
+    typeRow.className = 'setting-row';
+    const typeLabel = document.createElement('span');
+    typeLabel.textContent = 'Type';
+    const typeSelect = document.createElement('select');
+    typeSelect.id = 'auth-type';
+    for (const value of ['inherit', 'none', 'bearer', 'basic', 'apikey', 'oauth2']) {
+      const option = document.createElement('option');
+      option.value = value;
+      option.textContent = value;
+      typeSelect.appendChild(option);
+    }
+    typeSelect.value = auth.type || 'inherit';
+    typeRow.append(typeLabel, typeSelect);
+    box.appendChild(typeRow);
+
+    const fields = document.createElement('div');
+    box.appendChild(fields);
+    const renderAuthFields = () => {
+      fields.innerHTML = '';
+      const type = typeSelect.value;
+      if (type === 'bearer') {
+        fieldInput(fields, 'auth-bearer', 'Token', auth.bearerToken || '');
+      } else if (type === 'basic') {
+        fieldInput(fields, 'auth-basic-user', 'Username', auth.basicAuth?.username || '');
+        fieldInput(fields, 'auth-basic-pass', 'Password', auth.basicAuth?.password || '', 'password');
+      } else if (type === 'apikey') {
+        fieldInput(fields, 'auth-apikey-key', 'Key name', auth.apikey?.key || '');
+        fieldInput(fields, 'auth-apikey-value', 'Key value', auth.apikey?.value || '');
+        fieldSelect(fields, 'auth-apikey-in', 'Add to', ['header', 'query'], auth.apikey?.in || 'header');
+      } else if (type === 'oauth2') {
+        hint(fields, 'OAuth 2.0 configuration is preserved. Token acquisition is handled by the HTTP Forge extension.');
+      } else {
+        hint(fields, 'No additional fields for this authorization type.');
+      }
+    };
+    typeSelect.addEventListener('change', renderAuthFields);
+    renderAuthFields();
+  });
+
+  pane('scripts', (box) => {
+    hint(box, 'Scripts run through the core pipeline. Completion: type or press Ctrl+Space.');
+    const preLabel = document.createElement('div');
+    preLabel.className = 'script-label';
+    preLabel.textContent = 'Pre-request script';
+    const pre = document.createElement('textarea');
+    pre.id = 'pre-script-editor';
+    pre.value = detail.scripts?.preRequest || '';
+    attachCompletion(pre, scriptCompletionProvider);
+    const postLabel = document.createElement('div');
+    postLabel.className = 'script-label';
+    postLabel.textContent = 'Post-response script';
+    const post = document.createElement('textarea');
+    post.id = 'post-script-editor';
+    post.value = detail.scripts?.postResponse || '';
+    attachCompletion(post, scriptCompletionProvider);
+    box.append(preLabel, pre, postLabel, post);
+  });
+
+  pane('settings', (box) => {
+    hint(box, 'Per-run request settings. These merge over the saved request settings.');
+    const settings = detail.settings || {};
+    settingRow(box, 'timeout', 'Timeout (ms)', 'number', settings.timeout, '0 or empty uses the runtime default.');
+    settingRow(box, 'maxRedirects', 'Max redirects', 'number', settings.maxRedirects);
+    settingRow(box, 'followRedirects', 'Follow redirects', 'checkbox', settings.followRedirects);
+    settingRow(box, 'followOriginalMethod', 'Follow original method', 'checkbox', settings.followOriginalMethod);
+    settingRow(box, 'followAuthHeader', 'Follow auth header', 'checkbox', settings.followAuthHeader);
+    settingRow(box, 'strictSSL', 'Strict SSL', 'checkbox', settings.strictSSL);
+    settingRow(box, 'decompress', 'Decompress response', 'checkbox', settings.decompress);
+    settingRow(box, 'includeCookies', 'Include cookies', 'checkbox', settings.includeCookies);
+  });
+}
+
+function renderResponse() {
+  const summary = $('response-summary');
+  const box = $('response-content');
+  const response = state.response;
+  if (!response) { summary.textContent = 'No response yet.'; box.innerHTML = ''; return; }
+  if (response.error) {
+    summary.innerHTML = badge('error', 'error');
+    box.innerHTML = '<pre>' + esc(response.error) + '</pre>';
+    return;
+  }
+
+  summary.innerHTML = [
+    badge(response.status, response.ok ? 'ok' : 'error'),
+    '<span class="muted">' + esc(response.duration || '') + '</span>',
+    response.allPassed === undefined ? '' : badge(response.allPassed ? 'assertions passed' : 'assertions failed', response.allPassed ? 'ok' : (response.warned ? 'warn' : 'error')),
+    response.warned ? badge('warned', 'warn') : '',
+  ].filter(Boolean).join(' ');
+
+  document.querySelectorAll('#response-tabs button').forEach((button) => {
+    button.classList.toggle('active', button.dataset.tab === state.responseTab);
+  });
+
+  if (state.responseTab === 'headers') {
+    const headers = response.headers || {};
+    box.innerHTML = Object.keys(headers).length
+      ? '<table><thead><tr><th>Header</th><th>Value</th></tr></thead><tbody>' +
+        Object.entries(headers).map(([key, value]) => '<tr><td><code>' + esc(key) + '</code></td><td>' + esc(value) + '</td></tr>').join('') +
+        '</tbody></table>'
+      : '<p class="muted">No response headers.</p>';
+  } else if (state.responseTab === 'cookies') {
+    const cookies = response.cookies || [];
+    box.innerHTML = cookies.length
+      ? '<table><thead><tr><th>Name</th><th>Value</th><th>Domain</th><th>Path</th></tr></thead><tbody>' +
+        cookies.map((cookie) => '<tr><td><code>' + esc(cookie.name) + '</code></td><td>' + esc(cookie.value) + '</td><td>' + esc(cookie.domain || '') + '</td><td>' + esc(cookie.path || '') + '</td></tr>').join('') +
+        '</tbody></table>'
+      : '<p class="muted">No cookies in the response.</p>';
+  } else if (state.responseTab === 'tests') {
+    const assertions = response.assertions || [];
+    box.innerHTML = assertions.length
+      ? '<table><thead><tr><th>Assertion</th><th>Status</th><th>Message</th></tr></thead><tbody>' +
+        assertions.map((a) => '<tr><td>' + esc(a.name) + '</td><td>' + badge(a.status || (a.passed ? 'passed' : 'failed'), a.passed ? 'ok' : 'error') + '</td><td>' + esc(a.message || '') + '</td></tr>').join('') +
+        '</tbody></table>'
+      : '<p class="muted">No assertions were reported.</p>';
+  } else if (state.responseTab === 'console') {
+    const lines = response.consoleOutput || [];
+    box.innerHTML = lines.length
+      ? '<pre>' + esc(lines.join('\\n')) + '</pre>'
+      : '<p class="muted">No console output.</p>';
+  } else if (state.responseTab === 'raw') {
+    box.innerHTML = '<pre>' + esc(JSON.stringify(response, null, 2)) + '</pre>';
+  } else {
+    const body = response.body;
+    const text = typeof body === 'string' ? body : JSON.stringify(body, null, 2);
+    box.innerHTML = '<pre>' + esc(text === undefined ? '' : text) + '</pre>';
+  }
+}
+
+async function selectRequest(id) {
+  state.selectedId = id;
+  state.detail = await api('/api/request?collectionId=' + encodeURIComponent(state.collectionId) + '&id=' + encodeURIComponent(id));
+  state.response = null;
+  state.tab = 'params';
+  state.responseTab = 'body';
+  renderList();
+  renderRequest();
+  renderResponse();
+}
+
+function collectSettings() {
+  const out = {};
+  const numberValue = (key) => {
+    const input = $('setting-' + key);
+    if (!input || input.value === '') return undefined;
+    const value = Number(input.value);
+    return Number.isFinite(value) ? value : undefined;
+  };
+  const timeout = numberValue('timeout');
+  if (timeout !== undefined) out.timeout = timeout;
+  const maxRedirects = numberValue('maxRedirects');
+  if (maxRedirects !== undefined) out.maxRedirects = maxRedirects;
+  for (const key of ['followRedirects', 'followOriginalMethod', 'followAuthHeader', 'strictSSL', 'decompress', 'includeCookies']) {
+    const input = $('setting-' + key);
+    if (input) out[key] = input.checked;
+  }
+  return out;
+}
+
+async function runSelected() {
+  if (!state.selectedId) return;
+  const payload = {
+    collectionId: state.collectionId,
+    requestId: state.selectedId,
+    environment: $('environment').value || undefined,
+    method: $('method-editor').value,
+    url: $('url-editor').value,
+    headers: collectKv($('headers-editor') || document.createElement('div')),
+    query: collectKv($('query-editor') || document.createElement('div')),
+    variables: collectKv($('variables-editor') || document.createElement('div')),
+    scripts: {
+      preRequest: ($('pre-script-editor') || {}).value || '',
+      postResponse: ($('post-script-editor') || {}).value || '',
+    },
+    settings: collectSettings(),
+  };
+  const bodyEditor = $('body-editor');
+  if (bodyEditor) payload.body = bodyEditor.value;
+  const runButton = $('run');
+  runButton.disabled = true;
+  runButton.textContent = 'Running…';
+  try {
+    state.response = await api('/api/run', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    state.responseTab = 'body';
+  } catch (error) {
+    state.response = { error: String(error && error.message ? error.message : error) };
+  } finally {
+    runButton.disabled = false;
+    runButton.textContent = 'Run request';
+    renderResponse();
+  }
+}
+
+function nodeMatches(node, query) {
+  if (!query) return true;
+  if (String(node.name || '').toLowerCase().includes(query)) return true;
+  return Array.isArray(node.children) && node.children.some((child) => nodeMatches(child, query));
+}
+
+function treeRow(label, options) {
+  const row = document.createElement('div');
+  row.className = 'tree-row' + (options.selected ? ' selected' : '');
+  row.style.paddingLeft = ((options.level || 0) * 12) + 'px';
+  const twisty = document.createElement('span');
+  twisty.className = 'tree-twisty';
+  twisty.textContent = options.hasChildren ? (options.expanded ? '▾' : '▸') : '';
+  if (options.hasChildren) {
+    twisty.addEventListener('click', (event) => {
+      event.stopPropagation();
+      options.onToggle();
+    });
+  }
+  const icon = document.createElement('span');
+  icon.textContent = options.icon || '';
+  const text = document.createElement('span');
+  text.className = 'tree-label';
+  text.textContent = label;
+  row.append(twisty, icon, text);
+  if (options.badge) {
+    const badge = document.createElement('span');
+    badge.className = 'tree-badge';
+    badge.textContent = options.badge;
+    row.appendChild(badge);
+  }
+  row.addEventListener('click', options.onClick);
+  return row;
+}
+
+function renderCollectionNodes(nodes, parent, collectionId, level, query) {
+  for (const node of nodes || []) {
+    if (!nodeMatches(node, query)) continue;
+    const li = document.createElement('li');
+    const children = Array.isArray(node.children) ? node.children : [];
+    const key = 'col:' + collectionId + ':' + node.type + ':' + (node.id || node.name);
+    const expanded = state.expanded.has(key) || Boolean(query);
+    const selected = state.selectedNode
+      && state.selectedNode.type === node.type
+      && state.selectedNode.id === node.id
+      && state.selectedNode.collectionId === collectionId;
+    const row = treeRow(node.name, {
+      level,
+      hasChildren: children.length > 0,
+      expanded,
+      icon: node.type === 'collection' ? '🗂' : node.type === 'folder' ? '📁' : '',
+      badge: node.type === 'request' ? node.method : (children.length ? String(children.length) : ''),
+      selected,
+      onToggle: () => {
+        if (state.expanded.has(key)) state.expanded.delete(key);
+        else state.expanded.add(key);
+        renderCollectionTree();
+      },
+      onClick: () => { selectTreeNode(node, collectionId).catch(showError); },
+    });
+    li.appendChild(row);
+    if (children.length && expanded) {
+      const ul = document.createElement('ul');
+      renderCollectionNodes(children, ul, collectionId, level + 1, query);
+      li.appendChild(ul);
+    }
+    parent.appendChild(li);
+  }
+}
+
+function renderCollectionTree() {
+  const root = $('collection-tree');
+  if (!root) return;
+  root.innerHTML = '';
+  const query = $('search').value.trim().toLowerCase();
+  if (!state.tree || !state.tree.collections.length) {
+    root.innerHTML = '<li class="tree-empty">No collections</li>';
+    return;
+  }
+  for (const collection of state.tree.collections) {
+    if (!nodeMatches(collection, query)) continue;
+    const li = document.createElement('li');
+    const key = 'col-root:' + collection.id;
+    const expanded = state.expanded.has(key) || Boolean(query);
+    const selected = state.selectedNode
+      && state.selectedNode.collectionId === collection.id
+      && state.selectedNode.type === 'collection';
+    li.appendChild(treeRow(collection.name, {
+      level: 0,
+      hasChildren: collection.children.length > 0,
+      expanded,
+      icon: '🗂',
+      badge: String(collection.children.length),
+      selected,
+      onToggle: () => {
+        if (state.expanded.has(key)) state.expanded.delete(key);
+        else state.expanded.add(key);
+        renderCollectionTree();
+      },
+      onClick: () => { selectTreeNode({ type: 'collection', id: collection.id, name: collection.name }, collection.id).catch(showError); },
+    }));
+    if (expanded) {
+      const ul = document.createElement('ul');
+      renderCollectionNodes(collection.children, ul, collection.id, 1, query);
+      li.appendChild(ul);
+    }
+    root.appendChild(li);
+  }
+}
+
+function renderSuiteNodes(nodes, parent, level, query) {
+  for (const node of nodes || []) {
+    if (!nodeMatches(node, query)) continue;
+    const li = document.createElement('li');
+    const children = Array.isArray(node.children) ? node.children : [];
+    const key = 'suite:' + node.type + ':' + (node.path || node.id || node.name);
+    const expanded = state.expanded.has(key) || Boolean(query);
+    const selected = state.selectedNode
+      && state.selectedNode.type === node.type
+      && state.selectedNode.id === (node.id || node.path);
+    li.appendChild(treeRow(node.name, {
+      level,
+      hasChildren: children.length > 0,
+      expanded,
+      icon: node.type === 'suite-folder' ? '📁' : '🧪',
+      badge: node.type === 'suite' ? String(node.nodeCount ?? '') : (children.length ? String(children.length) : ''),
+      selected,
+      onToggle: () => {
+        if (state.expanded.has(key)) state.expanded.delete(key);
+        else state.expanded.add(key);
+        renderSuiteTree();
+      },
+      onClick: () => {
+        if (node.type === 'suite') {
+          state.selectedSuiteId = node.id;
+          state.selectedNode = { type: 'suite', id: node.id, name: node.name };
+          renderSuiteTree();
+          renderCollectionTree();
+        }
+      },
+    }));
+    if (children.length && expanded) {
+      const ul = document.createElement('ul');
+      renderSuiteNodes(children, ul, level + 1, query);
+      li.appendChild(ul);
+    }
+    parent.appendChild(li);
+  }
+}
+
+function renderSuiteTree() {
+  const root = $('suite-tree');
+  if (!root) return;
+  root.innerHTML = '';
+  const query = $('search').value.trim().toLowerCase();
+  if (!state.tree || !state.tree.suites.length) {
+    root.innerHTML = '<li class="tree-empty">No test suites</li>';
+    return;
+  }
+  renderSuiteNodes(state.tree.suites, root, 0, query);
+}
+
+function renderEnvironmentTree() {
+  const root = $('environment-tree');
+  if (!root) return;
+  root.innerHTML = '';
+  const environments = state.tree ? state.tree.environments : [];
+  if (!environments.length) {
+    root.innerHTML = '<li class="tree-empty">No environments</li>';
+    return;
+  }
+  for (const environment of environments) {
+    const li = document.createElement('li');
+    li.appendChild(treeRow(environment.name, {
+      level: 0,
+      hasChildren: false,
+      expanded: false,
+      icon: '🌐',
+      badge: environment.active ? 'active' : '',
+      selected: state.selectedEnvironment === environment.name,
+      onToggle: () => undefined,
+      onClick: () => { selectEnvironment(environment.name).catch(showError); },
+    }));
+    root.appendChild(li);
+  }
+}
+
+function syncEnvironmentSelect() {
+  const select = $('environment');
+  if (!select || !state.tree) return;
+  select.innerHTML = '';
+  for (const environment of state.tree.environments) {
+    const option = document.createElement('option');
+    option.value = environment.name;
+    option.textContent = environment.name;
+    select.appendChild(option);
+  }
+  if (!select.options.length) {
+    const option = document.createElement('option');
+    option.value = '';
+    option.textContent = '(no environments)';
+    select.appendChild(option);
+  }
+  if (state.tree.selectedEnvironment) select.value = state.tree.selectedEnvironment;
+}
+
+async function loadTree(preferredCollectionId) {
+  state.tree = await api('/api/tree');
+  if (preferredCollectionId) state.collectionId = preferredCollectionId;
+  if (!state.collectionId && state.tree.collections[0]) state.collectionId = state.tree.collections[0].id;
+  if (!state.tree.collections.some((collection) => collection.id === state.collectionId)) {
+    state.collectionId = state.tree.collections[0] ? state.tree.collections[0].id : null;
+  }
+  state.selectedEnvironment = state.tree.selectedEnvironment;
+  state.workspace = {
+    ...(state.workspace || {}),
+    collections: state.tree.collections.map((collection) => ({ id: collection.id, name: collection.name })),
+    environments: state.tree.environments.map((environment) => environment.name),
+    selectedEnvironment: state.tree.selectedEnvironment,
+  };
+  syncEnvironmentSelect();
+  renderCollectionTree();
+  renderSuiteTree();
+  renderEnvironmentTree();
+  const current = state.tree.collections.find((collection) => collection.id === state.collectionId);
+  $('collection-name').textContent = current ? current.name : '';
+}
+
+async function selectTreeNode(node, collectionId) {
+  state.selectedNode = {
+    type: node.type,
+    id: node.id,
+    name: node.name,
+    collectionId,
+    ...(node.type === 'folder' ? { folderPath: node.path } : {}),
+    ...(node.type === 'request' ? { requestId: node.id, folderPath: node.folderPath } : {}),
+  };
+  state.selectedSuiteId = null;
+  const changed = state.collectionId !== collectionId;
+  state.collectionId = collectionId;
+  if (changed) await loadRequests(node.type === 'folder' ? node.path : undefined);
+  else if (node.type === 'folder') await loadRequests(node.path);
+  if (node.type === 'request') await selectRequest(node.id);
+  renderCollectionTree();
+  renderSuiteTree();
+}
+
+async function selectEnvironment(name) {
+  await api('/api/environments/' + encodeURIComponent(name) + '/select', { method: 'POST' });
+  state.selectedEnvironment = name;
+  if (state.tree) state.tree.selectedEnvironment = name;
+  $('environment').value = name;
+  renderEnvironmentTree();
+}
+
+function showError(error) {
+  $('run-output').textContent = String(error && error.message ? error.message : error);
+}
+
+async function loadRequests() {
+  if (!state.collectionId) {
+    state.requests = [];
+    state.selectedId = null;
+    state.detail = null;
+    state.response = null;
+    renderList();
+    renderRequest();
+    renderResponse();
+    return;
+  }
+  state.requests = await api('/api/requests?collectionId=' + encodeURIComponent(state.collectionId));
+  state.selectedId = null;
+  state.detail = null;
+  state.response = null;
+  renderList();
+  renderRequest();
+  renderResponse();
+  if (state.requests[0]) await selectRequest(state.requests[0].id);
+}
+
+async function saveSelected() {
+  if (!state.selectedId || !state.detail) return;
+  const bodyEditor = $('body-editor');
+  const payload = {
+    method: $('method-editor').value,
+    url: $('url-editor').value,
+    headers: collectKvEntries($('headers-editor') || document.createElement('div')),
+    query: collectKvEntries($('query-editor') || document.createElement('div')),
+    params: collectKv($('variables-editor') || document.createElement('div')),
+    scripts: {
+      preRequest: ($('pre-script-editor') || {}).value || '',
+      postResponse: ($('post-script-editor') || {}).value || '',
+    },
+    settings: collectSettings(),
+  };
+  const authType = $('auth-type')?.value;
+  if (authType) {
+    const auth = { type: authType };
+    if (authType === 'bearer') auth.bearerToken = $('auth-bearer')?.value || '';
+    else if (authType === 'basic') auth.basicAuth = {
+      username: $('auth-basic-user')?.value || '',
+      password: $('auth-basic-pass')?.value || '',
+    };
+    else if (authType === 'apikey') auth.apikey = {
+      key: $('auth-apikey-key')?.value || '',
+      value: $('auth-apikey-value')?.value || '',
+      in: $('auth-apikey-in')?.value === 'query' ? 'query' : 'header',
+    };
+    else if (authType === 'oauth2') auth.oauth2 = (state.detail.auth && state.detail.auth.oauth2) || { grantType: 'authorization_code' };
+    payload.auth = auth;
+  }
+  if (bodyEditor) {
+    payload.body = {
+      type: (state.detail.body && state.detail.body.type) || 'raw',
+      format: (state.detail.body && state.detail.body.format) || 'json',
+      content: bodyEditor.value,
+    };
+  }
+  await api(
+    '/api/collections/' + encodeURIComponent(state.collectionId) +
+    '/requests/' + encodeURIComponent(state.selectedId),
+    {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    },
+  );
+  state.detail = await api(
+    '/api/request?collectionId=' + encodeURIComponent(state.collectionId) +
+    '&id=' + encodeURIComponent(state.selectedId),
+  );
+  renderRequest();
+  $('save-status').textContent = 'Saved';
+  setTimeout(() => { $('save-status').textContent = 'Ctrl/Cmd+Enter to run'; }, 1500);
+}
+
+function selectedCollectionId() {
+  return state.selectedNode?.collectionId || state.collectionId;
+}
+
+async function createCollection() {
+  const name = window.prompt('Collection name');
+  if (!name || !name.trim()) return;
+  const created = await api('/api/collections', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: name.trim() }),
+  });
+  state.collectionId = created.id;
+  state.selectedNode = { type: 'collection', id: created.id, name: created.name, collectionId: created.id };
+  await loadTree(created.id);
+  await loadRequests();
+}
+
+async function renameItem() {
+  const node = state.selectedNode;
+  if (!node) {
+    setRunOutput('Select a collection, folder, or request first.');
+    return;
+  }
+  const name = window.prompt('New name', node.name || '');
+  if (!name || !name.trim()) return;
+  if (node.type === 'collection') {
+    await api('/api/collections/' + encodeURIComponent(node.collectionId), {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: name.trim() }),
+    });
+  } else if (node.type === 'folder') {
+    await api(
+      '/api/collections/' + encodeURIComponent(node.collectionId) +
+      '/folders/' + encodeURIComponent(node.id),
+      {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: name.trim() }),
+      },
+    );
+  } else if (node.type === 'request') {
+    await api(
+      '/api/collections/' + encodeURIComponent(node.collectionId) +
+      '/requests/' + encodeURIComponent(node.id),
+      {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: name.trim() }),
+      },
+    );
+  } else {
+    return;
+  }
+  await loadTree(node.collectionId);
+  await loadRequests();
+}
+
+async function deleteItem() {
+  const node = state.selectedNode;
+  if (!node) {
+    setRunOutput('Select a collection, folder, or request first.');
+    return;
+  }
+  if (node.type === 'collection') {
+    if (!window.confirm('Delete collection "' + node.name + '" and all of its requests?')) return;
+    await api('/api/collections/' + encodeURIComponent(node.collectionId), { method: 'DELETE' });
+    state.collectionId = null;
+    state.selectedNode = null;
+    await loadTree();
+    await loadRequests();
+    return;
+  }
+  if (node.type === 'folder') {
+    if (!window.confirm('Delete folder "' + node.name + '"?')) return;
+    await api(
+      '/api/collections/' + encodeURIComponent(node.collectionId) +
+      '/folders/' + encodeURIComponent(node.id),
+      { method: 'DELETE' },
+    );
+  } else if (node.type === 'request') {
+    if (!window.confirm('Delete request "' + node.name + '"?')) return;
+    await api(
+      '/api/collections/' + encodeURIComponent(node.collectionId) +
+      '/requests/' + encodeURIComponent(node.id),
+      { method: 'DELETE' },
+    );
+  } else {
+    return;
+  }
+  state.selectedNode = null;
+  await loadTree(node.collectionId);
+  await loadRequests();
+}
+
+async function createFolder() {
+  const collectionId = selectedCollectionId();
+  if (!collectionId) return;
+  const name = window.prompt('Folder name');
+  if (!name || !name.trim()) return;
+  const parentId = state.selectedNode?.type === 'folder' ? state.selectedNode.id : undefined;
+  await api('/api/collections/' + encodeURIComponent(collectionId) + '/folders', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: name.trim(), ...(parentId ? { parentId } : {}) }),
+  });
+  await loadTree(collectionId);
+  await loadRequests();
+}
+
+async function createRequest() {
+  const collectionId = selectedCollectionId();
+  if (!collectionId) return;
+  const name = window.prompt('Request name', 'New Request');
+  if (!name || !name.trim()) return;
+  const parentId = state.selectedNode?.type === 'folder' ? state.selectedNode.id : undefined;
+  const created = await api('/api/collections/' + encodeURIComponent(collectionId) + '/requests', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: name.trim(), ...(parentId ? { parentId } : {}) }),
+  });
+  await loadTree(collectionId);
+  await loadRequests();
+  await selectRequest(created.id);
+}
+
+async function createSuite() {
+  const name = window.prompt('Test suite name');
+  if (!name || !name.trim()) return;
+  await api('/api/suites', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: name.trim() }),
+  });
+  await loadTree();
+}
+
+async function renameSuite() {
+  if (!state.selectedSuiteId) {
+    setRunOutput('Select a test suite first.');
+    return;
+  }
+  const name = window.prompt('New suite name', state.selectedNode?.name || '');
+  if (!name || !name.trim()) return;
+  await api('/api/suites/' + encodeURIComponent(state.selectedSuiteId), {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: name.trim() }),
+  });
+  await loadTree();
+}
+
+async function deleteSuite() {
+  if (!state.selectedSuiteId) {
+    setRunOutput('Select a test suite first.');
+    return;
+  }
+  if (!window.confirm('Delete this test suite?')) return;
+  await api('/api/suites/' + encodeURIComponent(state.selectedSuiteId), { method: 'DELETE' });
+  state.selectedSuiteId = null;
+  state.selectedNode = null;
+  await loadTree();
+}
+
+async function createEnvironment() {
+  const name = window.prompt('Environment name');
+  if (!name || !name.trim()) return;
+  await api('/api/environments', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: name.trim() }),
+  });
+  await loadTree();
+  await selectEnvironment(name.trim());
+}
+
+async function deleteEnvironment() {
+  const name = state.selectedEnvironment || $('environment').value;
+  if (!name || !window.confirm('Delete environment "' + name + '"?')) return;
+  await api('/api/environments/' + encodeURIComponent(name), { method: 'DELETE' });
+  state.selectedEnvironment = null;
+  await loadTree();
+}
+
+function setRunOutput(value) {
+  $('run-output').textContent = typeof value === 'string' ? value : JSON.stringify(value, null, 2);
+}
+
+async function runSelectedSuite() {
+  const suiteId = state.selectedSuiteId;
+  if (!suiteId) {
+    setRunOutput('Select a test suite in the tree first.');
+    return;
+  }
+  $('run-suite').disabled = true;
+  setRunOutput('Running suite…');
+  try {
+    setRunOutput(await api('/api/run/suite', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ suiteId, environment: $('environment').value || undefined }),
+    }));
+  } catch (error) {
+    setRunOutput(String(error && error.message ? error.message : error));
+  } finally {
+    $('run-suite').disabled = false;
+  }
+}
+
+async function runSelectedCollection() {
+  if (!state.collectionId) return;
+  $('run-collection').disabled = true;
+  setRunOutput('Running collection…');
+  try {
+    setRunOutput(await api('/api/run/collection', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ collectionId: state.collectionId, environment: $('environment').value || undefined }),
+    }));
+  } catch (error) {
+    setRunOutput(String(error && error.message ? error.message : error));
+  } finally {
+    $('run-collection').disabled = false;
+  }
+}
+
+async function init() {
+  state.workspace = window.__FORGE_VIEWER__;
+  $('collection-name').textContent = state.workspace.collectionName;
+
+  const methodEditor = $('method-editor');
+  for (const method of METHODS) {
+    const option = document.createElement('option');
+    option.value = method; option.textContent = method;
+    methodEditor.appendChild(option);
+  }
+  attachCompletion($('url-editor'), inputCompletionProvider('url'));
+
+  const variablePayload = await api('/api/variables').catch(() => ({ variables: [] }));
+  variableKeys = variablePayload.variables || [];
+
+  await loadTree();
+  await loadRequests();
+
+  $('search').addEventListener('input', () => {
+    renderCollectionTree();
+    renderSuiteTree();
+  });
+  $('environment').addEventListener('change', () => { selectEnvironment($('environment').value).catch(showError); });
+  $('run').addEventListener('click', runSelected);
+  $('save').addEventListener('click', saveSelected);
+  $('reset').addEventListener('click', () => { if (state.selectedId) selectRequest(state.selectedId); });
+  $('new-collection').addEventListener('click', createCollection);
+  $('new-folder').addEventListener('click', createFolder);
+  $('new-request').addEventListener('click', createRequest);
+  $('rename-item').addEventListener('click', renameItem);
+  $('delete-item').addEventListener('click', deleteItem);
+  $('new-suite').addEventListener('click', createSuite);
+  $('rename-suite').addEventListener('click', renameSuite);
+  $('delete-suite').addEventListener('click', deleteSuite);
+  $('new-environment').addEventListener('click', createEnvironment);
+  $('delete-environment').addEventListener('click', deleteEnvironment);
+  $('refresh-collections').addEventListener('click', () => loadTree().catch(showError));
+  $('refresh-suites').addEventListener('click', () => loadTree().catch(showError));
+  $('refresh-environments').addEventListener('click', () => loadTree().catch(showError));
+  $('run-suite').addEventListener('click', runSelectedSuite);
+  $('run-collection').addEventListener('click', runSelectedCollection);
+  document.querySelectorAll('#request-tabs button').forEach((button) => {
+    button.addEventListener('click', () => {
+      state.tab = button.dataset.tab;
+      document.querySelectorAll('#request-tabs button').forEach((candidate) => {
+        candidate.classList.toggle('active', candidate.dataset.tab === state.tab);
+      });
+      document.querySelectorAll('#editor .pane').forEach((pane) => {
+        pane.style.display = pane.dataset.pane === state.tab ? 'block' : 'none';
+      });
+    });
+  });
+  document.querySelectorAll('#response-tabs button').forEach((button) => {
+    button.addEventListener('click', () => { state.responseTab = button.dataset.tab; renderResponse(); });
+  });
+  document.addEventListener('keydown', (event) => {
+    if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') { event.preventDefault(); runSelected(); }
+  });
+}
+
+init().catch((error) => {
+  document.body.innerHTML = '<pre style="padding:1rem;color:#b91c1c">' + esc(String(error)) + '</pre>';
+});
+`;

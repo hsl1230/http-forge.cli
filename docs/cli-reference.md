@@ -581,13 +581,17 @@ Serve a collection as a **local web viewer and request workbench**. The
 documentation pages come from the same static bundle as `docs`; `/runner.html`
 adds:
 
-- environment selection (loaded from the workspace);
-- a filterable request list;
+- extension-style collapsible trees for Collections, Test Suites, and Environments;
+- multi-collection switching and environment selection (loaded from the workspace);
+- collection/folder/request create, rename, and delete actions;
+- a filterable workspace tree;
+- request saving back to the collection;
 - editable method, URL, query parameters, headers, body, variables, pre-request
   and post-response scripts, and request settings;
 - completion for header names/values, query names, environment variable names,
   JSON body keys, and common `pm` script APIs (`Ctrl/Cmd+Space` in textareas);
 - explicit request execution through the core runtime;
+- test-suite and collection runs with JSON run output;
 - structured response views for status/timing/assertions, response headers,
   body, console output, and raw JSON.
 

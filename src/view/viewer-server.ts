@@ -1,0 +1,569 @@
+/**
+ * Local HTTP viewer server for a resolved HTTP Forge collection.
+ *
+ * Owns the Node HTTP transport and route table; browser assets, request
+ * mapping, and tree projection live in their own modules.
+ */
+
+import {
+  createNodeContainer,
+  flattenRequests,
+  generateCollectionDocs,
+  resolveCollectionRef,
+  runCollection,
+  runRequest,
+  runSuite,
+  type Collection,
+  type CollectionRequestItem,
+  type RequestAuth,
+} from '@http-forge/core';
+import * as http from 'node:http';
+import { URL } from 'node:url';
+import { openBrowser } from './browser';
+import { readBody, readJsonObject, sendJson } from './http-helpers';
+import {
+  HTTP_METHODS,
+  toKeyValueEntries,
+  toParamRecord,
+  toRequestBody,
+  toScripts,
+  toSettings,
+  toStringRecord,
+  toUnknownRecord,
+} from './request-mappers';
+import { renderRunnerPage, withViewerChrome } from './runner-page';
+import type { RunnerRequest, ViewArgs, ViewerWorkspace } from './types';
+import { buildSuiteTree, mapCollectionItems } from './workspace-tree';
+
+function openBrowserOnListen(url: string, shouldOpen: boolean): void {
+  if (shouldOpen) openBrowser(url);
+}
+
+export async function startViewer(parsed: ViewArgs): Promise<void> {
+  if (!parsed.collectionRef) throw new Error('collectionRef is required');
+
+  const container = createNodeContainer(parsed.workspace);
+  let collection: Collection;
+  let environments: string[] = [];
+  let selectedEnvironment: string | undefined;
+  const variableKeys = new Set<string>();
+  try {
+    const collections = container.collection.getAllCollections();
+    ({ collection } = resolveCollectionRef(collections, parsed.collectionRef));
+    environments = container.environmentConfig.getEnvironmentNames();
+    selectedEnvironment = parsed.environment
+      ?? (environments.includes(container.environmentConfig.getSelectedEnvironment())
+        ? container.environmentConfig.getSelectedEnvironment()
+        : environments[0]);
+    for (const environment of container.environmentConfig.getAllEnvironments()) {
+      for (const key of Object.keys(environment.variables ?? {})) variableKeys.add(key);
+    }
+    for (const key of Object.keys(collection.variables ?? {})) variableKeys.add(key);
+  } catch (error) {
+    container.dispose();
+    throw error;
+  }
+
+  const bundle = generateCollectionDocs(collection);
+  const files = new Map(bundle.files.map((file) => [file.path, file.content]));
+
+  const requestSummaries = (target: Collection): RunnerRequest[] =>
+    flattenRequests(target).map(({ request, folderPath }) => ({
+      id: request.id,
+      name: request.name,
+      method: request.method,
+      url: request.url,
+      folderPath,
+    }));
+  const resolveCollection = (id?: string | null): Collection | undefined =>
+    id ? container.collection.getCollectionById(id) : collection;
+  const collectionList = () => container.collection.getAllCollections().map((candidate) => ({
+    id: candidate.id,
+    name: candidate.name,
+    requestCount: flattenRequests(candidate).length,
+  }));
+
+  const workspaceTree = async () => ({
+    collections: container.collection.getAllCollections().map((candidate) => ({
+      id: candidate.id,
+      name: candidate.name,
+      type: 'collection',
+      children: mapCollectionItems(candidate.items),
+    })),
+    suites: buildSuiteTree(await container.testSuite.getAllSuites()),
+    // Names/active only: environment values may contain secrets.
+    environments: container.environmentConfig.getAllEnvironments()
+      .map((environment) => ({
+        name: environment.name,
+        active: environment.name === selectedEnvironment,
+      }))
+      .sort((a, b) => a.name.localeCompare(b.name)),
+    selectedEnvironment,
+  });
+
+  const workspace: ViewerWorkspace = {
+    collectionId: collection.id,
+    collectionName: collection.name,
+    collections: collectionList(),
+    environments,
+    selectedEnvironment,
+  };
+  files.set('runner.html', renderRunnerPage(collection.name, workspace));
+
+  const server = http.createServer(async (req, res) => {
+    const url = new URL(req.url ?? '/', 'http://localhost');
+    const pathname = decodeURIComponent(url.pathname);
+
+    // DNS-rebinding guard: accept only loopback (or the explicitly bound host).
+    const hostHeader = (req.headers.host ?? '').replace(/:\d+$/, '');
+    const allowedHosts = new Set(['127.0.0.1', 'localhost', '::1', '[::1]', parsed.host]);
+    if (!['0.0.0.0', '::'].includes(parsed.host) && !allowedHosts.has(hostHeader)) {
+      sendJson(res, 403, { error: `Host not allowed: ${hostHeader}` });
+      return;
+    }
+
+    try {
+      if (pathname === '/health') {
+        sendJson(res, 200, {
+          status: 'ok',
+          collection: collection.name,
+          requests: flattenRequests(collection).length,
+          environments: environments.length,
+        });
+        return;
+      }
+
+      if (pathname === '/api/workspace') {
+        sendJson(res, 200, { ...workspace, collections: collectionList() });
+        return;
+      }
+
+      if (pathname === '/api/tree') {
+        sendJson(res, 200, await workspaceTree());
+        return;
+      }
+
+      if (pathname === '/api/variables') {
+        // Names only: never expose environment values (they may hold secrets).
+        sendJson(res, 200, { variables: [...variableKeys].sort() });
+        return;
+      }
+
+      if (pathname === '/api/requests') {
+        const target = resolveCollection(url.searchParams.get('collectionId'));
+        if (!target) {
+          sendJson(res, 404, { error: 'Collection not found' });
+          return;
+        }
+        sendJson(res, 200, requestSummaries(target));
+        return;
+      }
+
+      if (pathname === '/api/request') {
+        const id = url.searchParams.get('id') ?? '';
+        const target = resolveCollection(url.searchParams.get('collectionId'));
+        if (!target) {
+          sendJson(res, 404, { error: 'Collection not found' });
+          return;
+        }
+        const summary = requestSummaries(target).find((request) => request.id === id);
+        if (!summary) {
+          sendJson(res, 404, { error: `Unknown request id: ${id}` });
+          return;
+        }
+        const detail = container.collection.getRequestDetail(target.id, id);
+        const request = detail ?? flattenRequests(target).find(({ request: candidate }) => candidate.id === id)?.request;
+        if (!request) {
+          sendJson(res, 404, { error: `Request detail not found: ${id}` });
+          return;
+        }
+        const body = request.body;
+        sendJson(res, 200, {
+          ...summary,
+          auth: request.auth ?? { type: 'inherit' },
+          headers: (request.headers ?? []).filter((header) => header.enabled !== false).map(({ key, value }) => ({ key, value })),
+          query: (request.query ?? []).filter((entry) => entry.enabled !== false).map(({ key, value }) => ({ key, value })),
+          params: toParamRecord(request.params),
+          scripts: {
+            preRequest: request.scripts?.preRequest ?? '',
+            postResponse: request.scripts?.postResponse ?? '',
+          },
+          settings: request.settings ?? {},
+          body: body
+            ? {
+                type: body.type,
+                format: body.format,
+                content: typeof body.content === 'string'
+                  ? body.content
+                  : JSON.stringify(body.content ?? '', null, 2),
+              }
+            : null,
+        });
+        return;
+      }
+
+      if (pathname === '/api/run' && req.method === 'POST') {
+        const raw = await readBody(req);
+        const payload = JSON.parse(raw || '{}') as {
+          collectionId?: unknown;
+          requestId?: unknown;
+          environment?: unknown;
+          headers?: unknown;
+          query?: unknown;
+          variables?: unknown;
+          body?: unknown;
+          method?: unknown;
+          url?: unknown;
+          scripts?: unknown;
+          settings?: unknown;
+        };
+        const target = resolveCollection(typeof payload.collectionId === 'string' ? payload.collectionId : undefined);
+        if (!target) {
+          sendJson(res, 404, { error: 'Collection not found' });
+          return;
+        }
+        if (
+          typeof payload.requestId !== 'string'
+          || !requestSummaries(target).some((request) => request.id === payload.requestId)
+        ) {
+          sendJson(res, 400, { error: 'Unknown requestId' });
+          return;
+        }
+        const method = typeof payload.method === 'string' ? payload.method.toUpperCase() : undefined;
+        if (method !== undefined && !HTTP_METHODS.includes(method as typeof HTTP_METHODS[number])) {
+          sendJson(res, 400, { error: `Unsupported method "${method}"` });
+          return;
+        }
+        const urlOverride = typeof payload.url === 'string' && payload.url.trim()
+          ? payload.url.trim()
+          : undefined;
+        if (environments.length === 0) {
+          sendJson(res, 400, {
+            error: 'No environments are configured. Add one under .http-forge/assets/environments and reopen the viewer.',
+          });
+          return;
+        }
+        const environment = typeof payload.environment === 'string' && payload.environment
+          ? payload.environment
+          : selectedEnvironment;
+        if (!environment || !environments.includes(environment)) {
+          sendJson(res, 400, {
+            error: `Unknown environment "${String(environment)}". Available: ${environments.join(', ')}`,
+          });
+          return;
+        }
+        const scriptsOverride = toScripts(payload.scripts);
+        const settingsOverride = toSettings(payload.settings);
+        const result = await runRequest({
+          workspaceFolder: parsed.workspace,
+          collectionId: target.id,
+          requestId: payload.requestId,
+          environment,
+          headers: toStringRecord(payload.headers),
+          query: toStringRecord(payload.query),
+          variables: toUnknownRecord(payload.variables),
+          ...(typeof payload.body === 'string' && payload.body.length > 0 ? { body: payload.body } : {}),
+          ...(method ? { method } : {}),
+          ...(urlOverride ? { url: urlOverride } : {}),
+          ...(scriptsOverride ? { scripts: scriptsOverride } : {}),
+          ...(settingsOverride ? { settings: settingsOverride } : {}),
+          include: ['headers', 'cookies', 'tests', 'consoleOutput'],
+        });
+        sendJson(res, 200, result);
+        return;
+      }
+
+      if (pathname === '/api/suites' && req.method === 'GET') {
+        const suites = await container.testSuite.getAllSuites();
+        sendJson(res, 200, suites.map((suite) => ({
+          id: suite.id,
+          name: suite.name,
+          folderPath: suite.folderPath ?? '',
+          nodeCount: suite.nodes?.length ?? 0,
+        })));
+        return;
+      }
+
+      if (pathname === '/api/run/suite' && req.method === 'POST') {
+        const body = await readJsonObject(req);
+        const suiteId = String(body.suiteId ?? '').trim();
+        if (!suiteId) {
+          sendJson(res, 400, { error: 'suiteId is required' });
+          return;
+        }
+        if (environments.length === 0) {
+          sendJson(res, 400, { error: 'No environments are configured.' });
+          return;
+        }
+        const environment = typeof body.environment === 'string' && body.environment
+          ? body.environment
+          : selectedEnvironment;
+        const result = await runSuite({
+          workspaceFolder: parsed.workspace,
+          suiteId,
+          environment,
+          include: ['perRequest'],
+        });
+        sendJson(res, 200, result);
+        return;
+      }
+
+      if (pathname === '/api/run/collection' && req.method === 'POST') {
+        const body = await readJsonObject(req);
+        const collectionId = typeof body.collectionId === 'string' ? body.collectionId : collection.id;
+        if (environments.length === 0) {
+          sendJson(res, 400, { error: 'No environments are configured.' });
+          return;
+        }
+        const environment = typeof body.environment === 'string' && body.environment
+          ? body.environment
+          : selectedEnvironment;
+        const result = await runCollection({
+          workspaceFolder: parsed.workspace,
+          collectionId,
+          environment,
+          include: ['perRequest'],
+        });
+        sendJson(res, 200, result);
+        return;
+      }
+
+      // ── Collection / folder / request management ────────────────────────
+      const segments = pathname.split('/').filter(Boolean);
+      if (segments[0] === 'api' && segments[1] === 'collections') {
+        const collectionId = segments[2];
+
+        if (segments.length === 2) {
+          if (req.method === 'GET') {
+            sendJson(res, 200, collectionList());
+            return;
+          }
+          if (req.method === 'POST') {
+            const body = await readJsonObject(req);
+            const name = String(body.name ?? '').trim();
+            if (!name) {
+              sendJson(res, 400, { error: 'name is required' });
+              return;
+            }
+            const created = await container.collection.createCollection(name);
+            sendJson(res, 201, { id: created.id, name: created.name });
+            return;
+          }
+        }
+
+        if (collectionId) {
+          if (segments.length === 3) {
+            if (req.method === 'PATCH') {
+              const body = await readJsonObject(req);
+              const name = String(body.name ?? '').trim();
+              if (!name) {
+                sendJson(res, 400, { error: 'name is required' });
+                return;
+              }
+              sendJson(res, 200, { updated: await container.collection.renameCollection(collectionId, name) });
+              return;
+            }
+            if (req.method === 'DELETE') {
+              sendJson(res, 200, { deleted: await container.collection.deleteCollection(collectionId) });
+              return;
+            }
+          }
+
+          if (segments.length === 4 && segments[3] === 'requests' && req.method === 'POST') {
+            const body = await readJsonObject(req);
+            const created = await container.collection.createRequest({
+              collectionId,
+              ...(typeof body.parentId === 'string' ? { parentId: body.parentId } : {}),
+              name: String(body.name ?? 'New Request').trim() || 'New Request',
+              method: 'GET',
+              url: '',
+            });
+            sendJson(res, 201, created);
+            return;
+          }
+
+          if (segments.length === 5 && segments[3] === 'requests') {
+            const requestId = segments[4];
+            if (req.method === 'PATCH') {
+              const body = await readJsonObject(req);
+              const updates: Partial<CollectionRequestItem> = {};
+              if (typeof body.name === 'string') updates.name = body.name;
+              if (typeof body.method === 'string') updates.method = body.method;
+              if (typeof body.url === 'string') updates.url = body.url;
+              const headers = toKeyValueEntries(body.headers);
+              if (headers) updates.headers = headers;
+              const query = toKeyValueEntries(body.query);
+              if (query) updates.query = query;
+              const requestBody = toRequestBody(body.body);
+              if (requestBody) updates.body = requestBody;
+              const scripts = toScripts(body.scripts);
+              if (scripts) updates.scripts = scripts;
+              const settings = toSettings(body.settings);
+              if (settings) updates.settings = settings;
+              const params = toStringRecord(body.params);
+              if (params) updates.params = params;
+              if (body.auth && typeof body.auth === 'object' && !Array.isArray(body.auth)) {
+                const auth = body.auth as Record<string, unknown>;
+                if (
+                  typeof auth.type === 'string'
+                  && ['none', 'inherit', 'basic', 'bearer', 'apikey', 'oauth2'].includes(auth.type)
+                ) {
+                  updates.auth = auth as RequestAuth;
+                }
+              }
+              sendJson(res, 200, { updated: await container.collection.updateRequest(collectionId, requestId, updates) });
+              return;
+            }
+            if (req.method === 'DELETE') {
+              sendJson(res, 200, { deleted: await container.collection.deleteRequest(collectionId, requestId) });
+              return;
+            }
+          }
+
+          if (segments.length === 4 && segments[3] === 'folders' && req.method === 'POST') {
+            const body = await readJsonObject(req);
+            const created = await container.collection.createFolder({
+              collectionId,
+              ...(typeof body.parentId === 'string' ? { parentId: body.parentId } : {}),
+              name: String(body.name ?? 'New Folder').trim() || 'New Folder',
+            });
+            sendJson(res, 201, created);
+            return;
+          }
+
+          if (segments.length === 5 && segments[3] === 'folders') {
+            const folderId = segments[4];
+            if (req.method === 'PATCH') {
+              const body = await readJsonObject(req);
+              const name = String(body.name ?? '').trim();
+              if (!name) {
+                sendJson(res, 400, { error: 'name is required' });
+                return;
+              }
+              sendJson(res, 200, { updated: await container.collection.renameFolder(collectionId, folderId, name) });
+              return;
+            }
+            if (req.method === 'DELETE') {
+              sendJson(res, 200, { deleted: await container.collection.deleteFolder(collectionId, folderId) });
+              return;
+            }
+          }
+        }
+      }
+
+      if (segments[0] === 'api' && segments[1] === 'suites') {
+        if (segments.length === 2 && req.method === 'POST') {
+          const body = await readJsonObject(req);
+          const name = String(body.name ?? '').trim();
+          if (!name) {
+            sendJson(res, 400, { error: 'name is required' });
+            return;
+          }
+          const suite = await container.testSuite.createSuite(name);
+          sendJson(res, 201, { id: suite.id, name: suite.name });
+          return;
+        }
+        if (segments.length === 3) {
+          const suiteId = segments[2];
+          if (req.method === 'PATCH') {
+            const suite = await container.testSuite.getSuite(suiteId);
+            if (!suite) {
+              sendJson(res, 404, { error: 'Suite not found' });
+              return;
+            }
+            const body = await readJsonObject(req);
+            if (typeof body.name === 'string' && body.name.trim()) suite.name = body.name.trim();
+            if (typeof body.folderPath === 'string') suite.folderPath = body.folderPath;
+            await container.testSuite.updateSuite(suite);
+            sendJson(res, 200, { updated: true, id: suite.id, name: suite.name });
+            return;
+          }
+          if (req.method === 'DELETE') {
+            sendJson(res, 200, { deleted: await container.testSuite.deleteSuite(suiteId) });
+            return;
+          }
+        }
+      }
+
+      if (segments[0] === 'api' && segments[1] === 'environments') {
+        if (segments.length === 2 && req.method === 'POST') {
+          const body = await readJsonObject(req);
+          const name = String(body.name ?? '').trim();
+          if (!name) {
+            sendJson(res, 400, { error: 'name is required' });
+            return;
+          }
+          await container.environmentConfig.createEnvironment(name);
+          sendJson(res, 201, { name });
+          return;
+        }
+        if (segments.length === 3 && req.method === 'DELETE') {
+          const target = container.environmentConfig.getAllEnvironments()
+            .find((environment) => environment.name === segments[2]);
+          if (!target) {
+            sendJson(res, 404, { error: 'Environment not found' });
+            return;
+          }
+          await container.environmentConfig.deleteEnvironment(target.id);
+          sendJson(res, 200, { deleted: true, name: target.name });
+          return;
+        }
+        if (segments.length === 4 && segments[3] === 'select' && req.method === 'POST') {
+          await container.environmentConfig.setSelectedEnvironment(segments[2]);
+          sendJson(res, 200, { selected: segments[2] });
+          return;
+        }
+      }
+
+      if (req.method !== 'GET' && req.method !== 'HEAD') {
+        sendJson(res, 405, { error: `Method ${req.method} not allowed` });
+        return;
+      }
+
+      const key = pathname === '/' ? 'index.html' : pathname.replace(/^\/+/, '');
+      const content = files.get(key);
+      if (content === undefined) {
+        sendJson(res, 404, { error: `Not found: ${pathname}` });
+        return;
+      }
+      const isHtml = key.endsWith('.html');
+      const payload = isHtml && key !== 'runner.html' ? withViewerChrome(content) : content;
+      res.writeHead(200, {
+        'Content-Type': isHtml ? 'text/html; charset=utf-8' : 'text/plain; charset=utf-8',
+        'Content-Length': Buffer.byteLength(payload),
+      });
+      res.end(req.method === 'HEAD' ? undefined : payload);
+    } catch (error) {
+      sendJson(res, 500, { error: error instanceof Error ? error.message : String(error) });
+    }
+  });
+
+  await new Promise<void>((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(parsed.port, parsed.host, () => {
+      const address = server.address();
+      const port = typeof address === 'object' && address ? address.port : parsed.port;
+      const viewerUrl = `http://${parsed.host}:${port}/`;
+      console.log(`HTTP Forge viewer for "${collection.name}"`);
+      console.log(`  Docs:     ${viewerUrl}`);
+      console.log(`  Runner:   ${viewerUrl}runner.html`);
+      console.log(`  Requests: ${flattenRequests(collection).length}`);
+      console.log(`  Envs:     ${environments.length ? environments.join(', ') : '(none)'}`);
+      console.log('Press Ctrl+C to stop.');
+      if (!['127.0.0.1', 'localhost', '::1'].includes(parsed.host)) {
+        console.warn(`Warning: bound to ${parsed.host}; the runner can execute requests for anyone who can reach it.`);
+      }
+      openBrowserOnListen(viewerUrl, parsed.open);
+    });
+
+    const close = () => {
+      server.close(() => resolve());
+    };
+    process.once('SIGINT', close);
+    process.once('SIGTERM', close);
+    server.once('close', () => {
+      container.dispose();
+      resolve();
+    });
+  });
+}
