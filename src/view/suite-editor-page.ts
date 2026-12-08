@@ -68,6 +68,7 @@ let suiteData = null;
 let editing = null;
 let liveLogIndex = 0;
 let liveTimer = null;
+const collapsedNodes = new Set();
 const NODE_TYPES = ['request', 'script', 'if', 'for', 'while', 'switch', 'block'];
 
 function markDirty(dirty) { $('dirty-state').textContent = dirty ? 'Unsaved changes' : ''; }
@@ -130,10 +131,29 @@ function renderNodes(nodes, listPath, container, level) {
   }
   nodes.forEach((node, index) => {
     const nodePath = listPath.concat([index]);
+    const nodeKey = nodePath.join('.');
+    const children = nodeChildren(node);
+    const hasChildren = children.some((child) => child.items.length > 0);
+    const collapsed = collapsedNodes.has(nodeKey);
+
     const card = document.createElement('div');
     card.className = 'flow-node';
     const title = document.createElement('div');
     title.className = 'flow-title';
+
+    const twisty = document.createElement('span');
+    twisty.className = 'twisty';
+    twisty.textContent = hasChildren ? (collapsed ? '▸' : '▾') : '';
+    if (hasChildren) {
+      twisty.title = collapsed ? 'Expand node' : 'Collapse node';
+      twisty.addEventListener('click', (event) => {
+        event.stopPropagation();
+        if (collapsedNodes.has(nodeKey)) collapsedNodes.delete(nodeKey);
+        else collapsedNodes.add(nodeKey);
+        renderFlow();
+      });
+    }
+
     const type = document.createElement('span');
     type.className = 'method';
     type.textContent = node.type || 'node';
@@ -152,18 +172,21 @@ function renderNodes(nodes, listPath, container, level) {
     add('↑', () => { if (index > 0) { const tmp = nodes[index - 1]; nodes[index - 1] = nodes[index]; nodes[index] = tmp; markDirty(true); renderFlow(); } });
     add('↓', () => { if (index < nodes.length - 1) { const tmp = nodes[index + 1]; nodes[index + 1] = nodes[index]; nodes[index] = tmp; markDirty(true); renderFlow(); } });
     add('Delete', () => { nodes.splice(index, 1); markDirty(true); renderFlow(); });
-    title.append(type, label, actions);
+    title.append(twisty, type, label, actions);
     card.appendChild(title);
     const summary = document.createElement('div');
     summary.className = 'muted';
     summary.textContent = nodeSummary(node);
     card.appendChild(summary);
-    const children = nodeChildren(node);
-    for (const child of children) {
-      const childBox = document.createElement('div');
-      childBox.className = 'flow-children';
-      card.appendChild(childBox);
-      renderNodes(child.items, nodePath.concat(child.path), childBox, level + 1);
+
+    if (!collapsed) {
+      for (const child of children) {
+        if (!child.items.length) continue;
+        const childBox = document.createElement('div');
+        childBox.className = 'flow-children';
+        card.appendChild(childBox);
+        renderNodes(child.items, nodePath.concat(child.path), childBox, level + 1);
+      }
     }
     container.appendChild(card);
   });

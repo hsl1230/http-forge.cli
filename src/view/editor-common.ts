@@ -21,6 +21,7 @@ export const EDITOR_STYLES = `
 .suite-right{padding:.8rem;min-width:0;overflow:auto}
 .flow-node{border:1px solid var(--line);border-radius:.4rem;padding:.45rem .55rem;margin-bottom:.35rem;background:var(--bg)}
 .flow-title{display:flex;gap:.4rem;align-items:center}.flow-title .method{font-size:.72rem}
+.flow-title .twisty{width:1rem;text-align:center;color:#777;cursor:pointer;flex:0 0 auto;user-select:none}
 .flow-actions{margin-left:auto;display:flex;gap:.2rem}.flow-actions button{padding:.1rem .3rem;font-size:.75rem}
 .flow-children{margin-left:14px;border-left:1px dashed var(--line);padding-left:8px}
 .node-type-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.4rem}
