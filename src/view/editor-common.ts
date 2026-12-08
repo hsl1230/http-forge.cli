@@ -6,6 +6,7 @@
  * each other.
  */
 
+import { EXTENSION_THEME_STYLES } from './extension-theme';
 import { escapeHtml } from './html-utils';
 import { RUNNER_STYLES } from './runner-styles';
 
@@ -263,7 +264,7 @@ export function renderEditorShell(options: EditorShellOptions): string {
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>${escapeHtml(options.title)}</title>
-  <style>${RUNNER_STYLES}${EDITOR_STYLES}</style>
+  <style>${RUNNER_STYLES}${EDITOR_STYLES}${EXTENSION_THEME_STYLES}</style>
 </head>
 <body>
   <header class="editor-header">

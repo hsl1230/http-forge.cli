@@ -1,3 +1,4 @@
+import { EXTENSION_THEME_STYLES } from './extension-theme';
 import { escapeHtml, safeJsonForScript } from './html-utils';
 import { RUNNER_SCRIPT } from './runner-script';
 import { RUNNER_STYLES } from './runner-styles';
@@ -10,7 +11,7 @@ export function renderRunnerPage(collectionName: string, workspace: ViewerWorksp
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Runner — ${escapeHtml(collectionName)}</title>
-  <style>${RUNNER_STYLES}</style>
+  <style>${RUNNER_STYLES}${EXTENSION_THEME_STYLES}</style>
 </head>
 <body>
   <header>
@@ -18,8 +19,8 @@ export function renderRunnerPage(collectionName: string, workspace: ViewerWorksp
     <label class="env">Environment <select id="environment"></select></label>
     <a href="/">Documentation</a>
   </header>
-  <main class="layout">
-    <aside>
+  <main class="layout" id="layout">
+    <aside id="sidebar">
       <input id="search" placeholder="Filter workspace…" aria-label="Filter workspace">
       <div class="tree-section">
         <div class="tree-header">
@@ -65,48 +66,60 @@ export function renderRunnerPage(collectionName: string, workspace: ViewerWorksp
           <button id="delete-environment">Delete</button>
         </div>
       </div>
-      <div class="tree-section">
-        <div class="tree-header">
-          <span>Run output</span>
-          <div class="tree-actions">
-            <button id="run-collection" title="Run selected collection">▶ Collection</button>
-          </div>
-        </div>
-        <pre id="run-output" class="run-output">No run yet.</pre>
-      </div>
       <ul id="request-list" hidden></ul>
     </aside>
-    <section class="workbench">
-      <div class="request-line" id="request-line">
-        <select id="method-editor" aria-label="HTTP method"></select>
-        <input id="url-editor" class="url-input" aria-label="Request URL">
-        <button id="run" class="primary">Send</button>
-        <button id="save" class="secondary">Save</button>
-        <button id="reset" class="secondary">Reset</button>
-      </div>
-      <div id="request-meta" class="muted"></div>
-      <div id="save-status" class="muted"></div>
-      <div class="tabs" id="request-tabs">
-        <button data-tab="params">Params</button>
-        <button data-tab="auth">Authorization</button>
-        <button data-tab="headers">Headers</button>
-        <button data-tab="body">Body</button>
-        <button data-tab="scripts">Scripts</button>
-        <button data-tab="settings">Settings</button>
-      </div>
-      <div id="editor"></div>
-      <div class="response" id="response-section">
-        <div id="response-summary" class="summary muted">No response yet.</div>
-        <div class="tabs" id="response-tabs">
-          <button data-tab="body">Body</button>
-          <button data-tab="headers">Headers</button>
-          <button data-tab="cookies">Cookies</button>
-          <button data-tab="tests">Tests</button>
-          <button data-tab="console">Console</button>
-          <button data-tab="raw">Raw</button>
+
+    <div class="resize-handle resize-v" id="resize-v" title="Resize sidebar"></div>
+
+    <section class="right-stack">
+      <section class="editor-area">
+        <div class="editor-tabs" id="editor-tabs"></div>
+        <div class="editor-content" id="editor-content">
+          <div id="request-pane" class="request-pane">
+            <div class="request-line" id="request-line">
+              <select id="method-editor" aria-label="HTTP method"></select>
+              <input id="url-editor" class="url-input" aria-label="Request URL">
+              <button id="run" class="primary">Send</button>
+              <button id="save" class="secondary">Save</button>
+              <button id="reset" class="secondary">Reset</button>
+            </div>
+            <div id="request-meta" class="muted"></div>
+            <div id="save-status" class="muted"></div>
+            <div class="tabs" id="request-tabs">
+              <button data-tab="params">Params</button>
+              <button data-tab="auth">Authorization</button>
+              <button data-tab="headers">Headers</button>
+              <button data-tab="body">Body</button>
+              <button data-tab="scripts">Scripts</button>
+              <button data-tab="settings">Settings</button>
+            </div>
+            <div id="editor"></div>
+            <div class="response" id="response-section">
+              <div id="response-summary" class="summary muted">No response yet.</div>
+              <div class="tabs" id="response-tabs">
+                <button data-tab="body">Body</button>
+                <button data-tab="headers">Headers</button>
+                <button data-tab="cookies">Cookies</button>
+                <button data-tab="tests">Tests</button>
+                <button data-tab="console">Console</button>
+                <button data-tab="raw">Raw</button>
+              </div>
+              <div id="response-content"></div>
+            </div>
+          </div>
+          <iframe id="editor-frame" title="Editor" hidden></iframe>
         </div>
-        <div id="response-content"></div>
-      </div>
+      </section>
+
+      <div class="resize-handle resize-h" id="resize-h" title="Resize console"></div>
+
+      <section class="console-area" id="console-area">
+        <div class="console-header">
+          <span>Console</span>
+          <button id="clear-console" class="secondary">Clear</button>
+        </div>
+        <pre id="console-output" class="console-output"></pre>
+      </section>
     </section>
   </main>
   <div id="context-menu" class="context-menu" hidden></div>

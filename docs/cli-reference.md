@@ -591,6 +591,7 @@ adds:
   - `suite.html`: extension-style suite layout with a flow-node panel, config/results/statistics/history tabs, and node type/editor modals
   - `environment.html`: Variables, Globals
 - a filterable workspace tree;
+- VS Code dark-theme styling aligned with the extension (header, sidebar, tabs, inputs, buttons, tables, badges, modals, context menus);
 - request saving back to the collection;
 - editable method, URL, query parameters, headers, body, variables, pre-request
   and post-response scripts, and request settings;

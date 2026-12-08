@@ -20,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `http-forge view` now follows the extension Request Tester layout: one request line with Send/Save/Reset, Params (query parameters + path variables), Authorization, Headers, Body, Scripts, and Settings request tabs, plus Body/Headers/Cookies/Tests/Console/Raw response tabs.
 - `http-forge view` left rail now uses extension-style collapsible trees for Collections, Test Suites, and Environments, with per-section management actions (create, rename, delete, run).
 - Refactored the `view` command into focused modules: CLI adapter, argument parsing, HTTP server/routes, workspace tree projection, request mappers, HTTP helpers, page rendering, browser assets, and shared types.
+- Applied the extension's VS Code dark design language to the browser workbench (title-bar header, sidebar/list colors, tabs, inputs, buttons, tables, badges, modals, context menus) for consistent visual UX across runner and editor pages.
 
 ### Fixed
 
