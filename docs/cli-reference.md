@@ -557,10 +557,13 @@ adds:
 
 - environment selection (loaded from the workspace);
 - a filterable request list;
-- editable query parameters, headers, body, and variable overrides;
+- editable method, URL, query parameters, headers, body, variables, pre-request
+  and post-response scripts, and request settings;
+- completion for header names/values, query names, environment variable names,
+  JSON body keys, and common `pm` script APIs (`Ctrl/Cmd+Space` in textareas);
 - explicit request execution through the core runtime;
 - structured response views for status/timing/assertions, response headers,
-  body, and raw JSON.
+  body, console output, and raw JSON.
 
 Edits are in-memory overrides for the current run only. Nothing is written back
 to the collection, and the server binds to loopback by default.
