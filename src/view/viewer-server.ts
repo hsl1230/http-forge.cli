@@ -18,10 +18,12 @@ import {
   type Collection,
   type CollectionFolderItem,
   type CollectionRequestItem,
+  type ISuiteRunObserver,
   type RequestAuth,
   type ResultSummary,
   type TestSuite,
 } from '@http-forge/core';
+import { randomUUID } from 'node:crypto';
 import * as http from 'node:http';
 import { URL } from 'node:url';
 import { openBrowser } from './browser';
@@ -58,6 +60,90 @@ function findFolderEntry(
     if (nested) return nested;
   }
   return undefined;
+}
+
+interface LiveRunRecord {
+  id: string;
+  kind: 'suite' | 'collection' | 'folder';
+  label: string;
+  status: 'running' | 'completed' | 'error';
+  logs: string[];
+  results: Array<Record<string, unknown>>;
+  progress?: Record<string, unknown>;
+  summary?: unknown;
+  error?: string;
+  startedAt: string;
+  finishedAt?: string;
+}
+
+function pushLiveLog(record: LiveRunRecord, line: string): void {
+  record.logs.push(line);
+}
+
+function createLiveRun(
+  runs: Map<string, LiveRunRecord>,
+  kind: LiveRunRecord['kind'],
+  label: string,
+): LiveRunRecord {
+  const record: LiveRunRecord = {
+    id: randomUUID(),
+    kind,
+    label,
+    status: 'running',
+    logs: [],
+    results: [],
+    startedAt: new Date().toISOString(),
+  };
+  runs.set(record.id, record);
+  if (runs.size > 50) {
+    const oldest = runs.keys().next().value;
+    if (oldest) runs.delete(oldest);
+  }
+  return record;
+}
+
+function createLiveObserver(record: LiveRunRecord): ISuiteRunObserver {
+  return {
+    onRunStart: (info) => {
+      pushLiveLog(record, `Run started: ${info.suiteName} (${info.totalRequests} requests, ${info.iterations} iteration(s))`);
+    },
+    onRequestResult: (info) => {
+      const result = info.result;
+      const method = result.executedRequest?.method ?? 'GET';
+      const passed = result.passed;
+      record.results.push({
+        name: result.name,
+        method,
+        url: result.executedRequest?.url,
+        status: result.response?.status,
+        passed,
+        warned: result.warned === true,
+        duration: result.duration,
+        assertions: result.assertions?.length ?? 0,
+        failedAssertions: result.assertions?.filter((assertion) => !assertion.passed).length ?? 0,
+        iteration: info.iteration,
+        collectionName: info.collectionName,
+        groupPath: info.groupPath,
+      });
+      pushLiveLog(
+        record,
+        `${passed ? '✓' : '✗'} ${method} ${result.name} → ${result.response?.status ?? ''} (${result.duration ?? 0}ms)`,
+      );
+    },
+    onProgress: (progress) => {
+      record.progress = { ...progress };
+    },
+    onRunFinish: (info) => {
+      record.summary = info.summary;
+      pushLiveLog(
+        record,
+        `Run finished: ${info.status} · ${info.summary.passed} passed, ${info.summary.failed} failed, ${info.summary.warned} warned`,
+      );
+    },
+    onLog: (level, message) => {
+      pushLiveLog(record, `[${level}] ${message}`);
+    },
+  };
 }
 
 function openBrowserOnListen(url: string, shouldOpen: boolean): void {
@@ -138,6 +224,7 @@ export async function startViewer(parsed: ViewArgs): Promise<void> {
   files.set('folder.html', renderFolderEditorPage());
   files.set('suite.html', renderSuiteEditorPage());
   files.set('environment.html', renderEnvironmentEditorPage());
+  const liveRuns = new Map<string, LiveRunRecord>();
 
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url ?? '/', 'http://localhost');
@@ -442,6 +529,124 @@ export async function startViewer(parsed: ViewArgs): Promise<void> {
           include: ['perRequest'],
         });
         sendJson(res, 200, result);
+        return;
+      }
+
+      // ── Live runs (background + polling) ─────────────────────────────────
+      if (pathname === '/api/live/run/suite' && req.method === 'POST') {
+        const body = await readJsonObject(req);
+        const suiteId = String(body.suiteId ?? '').trim();
+        if (!suiteId) {
+          sendJson(res, 400, { error: 'suiteId is required' });
+          return;
+        }
+        const environment = typeof body.environment === 'string' && body.environment
+          ? body.environment
+          : selectedEnvironment;
+        const record = createLiveRun(liveRuns, 'suite', `Suite ${suiteId}`);
+        void runSuite({
+          workspaceFolder: parsed.workspace,
+          suiteId,
+          environment,
+          include: ['perRequest'],
+          observer: createLiveObserver(record),
+          onConsoleOutput: (messages) => {
+            for (const message of messages) pushLiveLog(record, `[console] ${message}`);
+          },
+        })
+          .then((result) => {
+            record.status = 'completed';
+            record.summary = record.summary ?? (result as { summary?: unknown })?.summary;
+            record.finishedAt = new Date().toISOString();
+          })
+          .catch((error) => {
+            record.status = 'error';
+            record.error = error instanceof Error ? error.message : String(error);
+            pushLiveLog(record, `[error] ${record.error}`);
+            record.finishedAt = new Date().toISOString();
+          });
+        sendJson(res, 202, { runId: record.id });
+        return;
+      }
+
+      if (pathname === '/api/live/run/collection' && req.method === 'POST') {
+        const body = await readJsonObject(req);
+        const collectionId = typeof body.collectionId === 'string' ? body.collectionId : collection.id;
+        const environment = typeof body.environment === 'string' && body.environment
+          ? body.environment
+          : selectedEnvironment;
+        const record = createLiveRun(liveRuns, 'collection', `Collection ${collectionId}`);
+        void runCollection({
+          workspaceFolder: parsed.workspace,
+          collectionId,
+          environment,
+          include: ['perRequest'],
+          observer: createLiveObserver(record),
+          onConsoleOutput: (messages) => {
+            for (const message of messages) pushLiveLog(record, `[console] ${message}`);
+          },
+        })
+          .then((result) => {
+            record.status = 'completed';
+            record.summary = record.summary ?? (result as { summary?: unknown })?.summary;
+            record.finishedAt = new Date().toISOString();
+          })
+          .catch((error) => {
+            record.status = 'error';
+            record.error = error instanceof Error ? error.message : String(error);
+            pushLiveLog(record, `[error] ${record.error}`);
+            record.finishedAt = new Date().toISOString();
+          });
+        sendJson(res, 202, { runId: record.id });
+        return;
+      }
+
+      if (pathname === '/api/live/run/folder' && req.method === 'POST') {
+        const body = await readJsonObject(req);
+        const collectionId = typeof body.collectionId === 'string' ? body.collectionId : collection.id;
+        const folderPath = String(body.folderPath ?? '').trim();
+        if (!folderPath) {
+          sendJson(res, 400, { error: 'folderPath is required' });
+          return;
+        }
+        const environment = typeof body.environment === 'string' && body.environment
+          ? body.environment
+          : selectedEnvironment;
+        const record = createLiveRun(liveRuns, 'folder', `Folder ${folderPath}`);
+        void runFolder({
+          workspaceFolder: parsed.workspace,
+          collectionId,
+          folderPath,
+          environment,
+          include: ['perRequest'],
+          observer: createLiveObserver(record),
+          onConsoleOutput: (messages) => {
+            for (const message of messages) pushLiveLog(record, `[console] ${message}`);
+          },
+        })
+          .then((result) => {
+            record.status = 'completed';
+            record.summary = record.summary ?? (result as { summary?: unknown })?.summary;
+            record.finishedAt = new Date().toISOString();
+          })
+          .catch((error) => {
+            record.status = 'error';
+            record.error = error instanceof Error ? error.message : String(error);
+            pushLiveLog(record, `[error] ${record.error}`);
+            record.finishedAt = new Date().toISOString();
+          });
+        sendJson(res, 202, { runId: record.id });
+        return;
+      }
+
+      const liveMatch = pathname.match(/^\/api\/live\/([^/]+)$/);
+      if (liveMatch && req.method === 'GET') {
+        const record = liveRuns.get(decodeURIComponent(liveMatch[1]));
+        if (!record) {
+          sendJson(res, 404, { error: 'Live run not found' });
+          return;
+        }
+        sendJson(res, 200, record);
         return;
       }
 

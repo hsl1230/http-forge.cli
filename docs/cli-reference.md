@@ -583,6 +583,7 @@ adds:
 
 - three resizable panes: workspace trees on the left, tabbed request/editor host on the top right, and console logs on the bottom right;
 - a concise HTTP Forge console pane (full result payloads stay in the suite page, not the console);
+- live run polling for suite/collection/folder runs, with logs and per-request results appearing incrementally;
 - editor tabs that embed the separate collection/folder/suite/environment pages inside the top-right pane;
 - extension-style collapsible trees for Collections, Test Suites, and Environments;
 - right-click context menus per tree node (collection, folder, request, suite, environment), including new request/folder on collections;

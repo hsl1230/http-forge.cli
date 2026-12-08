@@ -22,6 +22,9 @@ const state = {
   tab: 'params',
   responseTab: 'body',
   response: null,
+  liveRunId: null,
+  liveLogIndex: 0,
+  liveTimer: null,
 };
 const $ = (id) => document.getElementById(id);
 const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (ch) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
@@ -1041,28 +1044,24 @@ function collectAuth(prefix, existing) {
 }
 
 async function runCollectionById(collectionId) {
-  setRunOutput('Running collection…');
   try {
-    const result = await api('/api/run/collection', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ collectionId, environment: $('environment').value || undefined }),
-    });
-    logRunSummary('Collection run', result);
+    await startLiveRun(
+      '/api/live/run/collection',
+      { collectionId, environment: $('environment').value || undefined },
+      'collection run',
+    );
   } catch (error) {
     setRunOutput(String(error && error.message ? error.message : error), 'error');
   }
 }
 
 async function runFolderFor(collectionId, folderPath) {
-  setRunOutput('Running folder…');
   try {
-    const result = await api('/api/run/folder', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ collectionId, folderPath, environment: $('environment').value || undefined }),
-    });
-    logRunSummary('Folder run', result);
+    await startLiveRun(
+      '/api/live/run/folder',
+      { collectionId, folderPath, environment: $('environment').value || undefined },
+      'folder run',
+    );
   } catch (error) {
     setRunOutput(String(error && error.message ? error.message : error), 'error');
   }
@@ -1384,6 +1383,53 @@ function logRunSummary(label, result) {
   );
 }
 
+function logLiveSummary(record) {
+  const summary = record.summary || record.progress || {};
+  const total = summary.total !== undefined ? ' (' + summary.total + ' total)' : '';
+  setRunOutput(
+    'Live run ' + record.status + ': ' + (summary.passed || 0) + ' passed, ' +
+    (summary.failed || 0) + ' failed, ' + (summary.warned || 0) + ' warned' + total,
+    record.status === 'error' ? 'error' : ((summary.failed || 0) > 0 ? 'warn' : 'info'),
+  );
+}
+
+async function startLiveRun(url, payload, label) {
+  const started = await api(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  state.liveRunId = started.runId;
+  state.liveLogIndex = 0;
+  setRunOutput('Started ' + label);
+  pollLiveRun();
+}
+
+function pollLiveRun() {
+  if (!state.liveRunId) return;
+  if (state.liveTimer) clearTimeout(state.liveTimer);
+  state.liveTimer = setTimeout(async () => {
+    const runId = state.liveRunId;
+    if (!runId) return;
+    try {
+      const record = await api('/api/live/' + encodeURIComponent(runId));
+      for (let i = state.liveLogIndex; i < record.logs.length; i++) {
+        setRunOutput(record.logs[i], record.status === 'error' && i === record.logs.length - 1 ? 'error' : 'info');
+      }
+      state.liveLogIndex = record.logs.length;
+      if (record.status === 'running') {
+        pollLiveRun();
+      } else {
+        logLiveSummary(record);
+        state.liveRunId = null;
+      }
+    } catch (error) {
+      setRunOutput(String(error && error.message ? error.message : error), 'error');
+      state.liveRunId = null;
+    }
+  }, 500);
+}
+
 async function runSelectedSuite() {
   const suiteId = state.selectedSuiteId;
   if (!suiteId) {
@@ -1391,14 +1437,12 @@ async function runSelectedSuite() {
     return;
   }
   $('run-suite').disabled = true;
-  setRunOutput('Running suite…');
   try {
-    const result = await api('/api/run/suite', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ suiteId, environment: $('environment').value || undefined }),
-    });
-    logRunSummary('Suite run', result);
+    await startLiveRun(
+      '/api/live/run/suite',
+      { suiteId, environment: $('environment').value || undefined },
+      'suite run',
+    );
   } catch (error) {
     setRunOutput(String(error && error.message ? error.message : error), 'error');
   } finally {
@@ -1553,6 +1597,9 @@ async function init() {
   }
 
   $('clear-console').addEventListener('click', () => { $('console-output').innerHTML = ''; });
+  window.addEventListener('message', (event) => {
+    if (event.data && event.data.type === 'http-forge-log') setRunOutput(event.data.line);
+  });
   $('search').addEventListener('input', () => {
     renderCollectionTree();
     renderSuiteTree();

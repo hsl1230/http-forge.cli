@@ -66,6 +66,8 @@ const SUITE_SCRIPT = `
 const suiteId = queryParam('id');
 let suiteData = null;
 let editing = null;
+let liveLogIndex = 0;
+let liveTimer = null;
 const NODE_TYPES = ['request', 'script', 'if', 'for', 'while', 'switch', 'block'];
 
 function markDirty(dirty) { $('dirty-state').textContent = dirty ? 'Unsaved changes' : ''; }
@@ -345,7 +347,7 @@ function renderResults(results) {
     return;
   }
   for (const entry of results) {
-    const passed = entry.allPassed !== false && entry.p !== false;
+    const passed = entry.allPassed !== false && entry.p !== false && entry.passed !== false;
     const row = document.createElement('div');
     row.className = 'result-item ' + (passed ? 'pass' : 'fail');
     const icon = document.createElement('span');
@@ -415,16 +417,48 @@ function renderRun(result) {
   renderStatistics(result.results || [], result.failedRequests || []);
 }
 
+function pollLiveRun(runId) {
+  if (liveTimer) clearTimeout(liveTimer);
+  liveTimer = setTimeout(async () => {
+    try {
+      const record = await api('/api/live/' + encodeURIComponent(runId));
+      for (let i = liveLogIndex; i < record.logs.length; i++) {
+        if (window.parent !== window) {
+          window.parent.postMessage({ type: 'http-forge-log', line: record.logs[i] }, '*');
+        }
+      }
+      liveLogIndex = record.logs.length;
+      const progress = record.progress || {};
+      renderSummaryCards(record.summary || {
+        passed: progress.passed,
+        failed: progress.failed,
+        warned: progress.warned,
+        skipped: progress.skipped,
+        total: progress.total,
+      });
+      renderResults(record.results || []);
+      renderStatistics(record.results || [], []);
+      if (record.status === 'running') {
+        pollLiveRun(runId);
+      } else {
+        showStatus('Suite run ' + record.status + '.');
+        await loadHistory();
+      }
+    } catch (error) {
+      showStatus(String(error), true);
+    }
+  }, 500);
+}
+
 async function runSuite() {
   showStatus('Running suite…');
-  const result = await api('/api/run/suite', {
+  liveLogIndex = 0;
+  const started = await api('/api/live/run/suite', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ suiteId, environment: $('environment').value || undefined }),
   });
-  renderRun(result);
   switchResultTab('results');
-  showStatus('Suite run complete.');
-  await loadHistory();
+  pollLiveRun(started.runId);
 }
 
 async function loadHistory() {
