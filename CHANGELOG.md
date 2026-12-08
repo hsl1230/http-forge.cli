@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `http-forge docs` for generating static HTML documentation bundles from collections, with `--check` for CI drift detection.
 - `http-forge view` local web viewer + QA workbench: multi-collection switching, collection/folder/request create-rename-delete, request save, environment selection, editable method/URL/query/header/body/variable/script/settings overrides, context-aware completion, explicit request execution, suite and collection runs, and structured response views (status, headers, body, assertions, console, raw JSON). Loopback by default with a host-header guard and `--env`, `--port`, `--host`, and `--open`.
 - `http-forge capture` records browser traffic into a HAR 1.2 file via Playwright (optional peer dependency), with headed/interactive capture, configurable wait/timeout, and next-step hints for inventory/import.
+- `http-forge view` context menus for collection/folder/request/suite/environment tree nodes, main-area editors for collections, folders, suites (JSON save/run), and environment variables, plus folder runs (`/api/run/folder`).
 
 ### Changed
 

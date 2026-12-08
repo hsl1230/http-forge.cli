@@ -77,7 +77,7 @@ export function renderRunnerPage(collectionName: string, workspace: ViewerWorksp
       <ul id="request-list" hidden></ul>
     </aside>
     <section class="workbench">
-      <div class="request-line">
+      <div class="request-line" id="request-line">
         <select id="method-editor" aria-label="HTTP method"></select>
         <input id="url-editor" class="url-input" aria-label="Request URL">
         <button id="run" class="primary">Send</button>
@@ -95,7 +95,7 @@ export function renderRunnerPage(collectionName: string, workspace: ViewerWorksp
         <button data-tab="settings">Settings</button>
       </div>
       <div id="editor"></div>
-      <div class="response">
+      <div class="response" id="response-section">
         <div id="response-summary" class="summary muted">No response yet.</div>
         <div class="tabs" id="response-tabs">
           <button data-tab="body">Body</button>
@@ -109,6 +109,7 @@ export function renderRunnerPage(collectionName: string, workspace: ViewerWorksp
       </div>
     </section>
   </main>
+  <div id="context-menu" class="context-menu" hidden></div>
   <div id="completion-popup" class="completion-popup" hidden></div>
   <script>window.__FORGE_VIEWER__ = ${safeJsonForScript(workspace)};</script>
   <script>${RUNNER_SCRIPT}</script>

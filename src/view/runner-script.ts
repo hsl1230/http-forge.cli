@@ -9,7 +9,12 @@ const state = {
   selectedSuiteId: null,
   selectedEnvironment: null,
   expanded: new Set(),
+  mode: 'request',
   detail: null,
+  collectionDetail: null,
+  suiteDetail: null,
+  environmentDetail: null,
+  folderNode: null,
   tab: 'params',
   responseTab: 'body',
   response: null,
@@ -705,8 +710,51 @@ function treeRow(label, options) {
     row.appendChild(badge);
   }
   row.addEventListener('click', options.onClick);
+  if (options.onContextMenu) {
+    row.addEventListener('contextmenu', (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      options.onContextMenu(event);
+    });
+  }
   return row;
 }
+
+function hideContextMenu() {
+  const menu = $('context-menu');
+  if (menu) {
+    menu.hidden = true;
+    menu.innerHTML = '';
+  }
+}
+
+function showContextMenu(event, items) {
+  const menu = $('context-menu');
+  if (!menu) return;
+  menu.innerHTML = '';
+  for (const item of items) {
+    const button = document.createElement('button');
+    button.textContent = item.label;
+    button.addEventListener('click', async (clickEvent) => {
+      clickEvent.stopPropagation();
+      hideContextMenu();
+      try {
+        await item.action();
+      } catch (error) {
+        showError(error);
+      }
+    });
+    menu.appendChild(button);
+  }
+  menu.style.left = event.pageX + 'px';
+  menu.style.top = event.pageY + 'px';
+  menu.hidden = false;
+}
+
+document.addEventListener('click', hideContextMenu);
+document.addEventListener('contextmenu', (event) => {
+  if (!event.target.closest('#context-menu')) hideContextMenu();
+});
 
 function renderCollectionNodes(nodes, parent, collectionId, level, query) {
   for (const node of nodes || []) {
@@ -732,6 +780,7 @@ function renderCollectionNodes(nodes, parent, collectionId, level, query) {
         renderCollectionTree();
       },
       onClick: () => { selectTreeNode(node, collectionId).catch(showError); },
+      onContextMenu: (event) => collectionContextMenu(event, node, collectionId),
     });
     li.appendChild(row);
     if (children.length && expanded) {
@@ -773,6 +822,11 @@ function renderCollectionTree() {
         renderCollectionTree();
       },
       onClick: () => { selectTreeNode({ type: 'collection', id: collection.id, name: collection.name }, collection.id).catch(showError); },
+      onContextMenu: (event) => collectionContextMenu(
+        event,
+        { type: 'collection', id: collection.id, name: collection.name },
+        collection.id,
+      ),
     }));
     if (expanded) {
       const ul = document.createElement('ul');
@@ -809,10 +863,13 @@ function renderSuiteNodes(nodes, parent, level, query) {
         if (node.type === 'suite') {
           state.selectedSuiteId = node.id;
           state.selectedNode = { type: 'suite', id: node.id, name: node.name };
+          setMode('suite');
+          loadSuiteEditor(node.id).catch(showError);
           renderSuiteTree();
           renderCollectionTree();
         }
       },
+      onContextMenu: (event) => suiteContextMenu(event, node),
     }));
     if (children.length && expanded) {
       const ul = document.createElement('ul');
@@ -854,7 +911,8 @@ function renderEnvironmentTree() {
       badge: environment.active ? 'active' : '',
       selected: state.selectedEnvironment === environment.name,
       onToggle: () => undefined,
-      onClick: () => { selectEnvironment(environment.name).catch(showError); },
+      onClick: () => { openEnvironment(environment.name).catch(showError); },
+      onContextMenu: (event) => environmentContextMenu(event, environment),
     }));
     root.appendChild(li);
   }
@@ -911,11 +969,21 @@ async function selectTreeNode(node, collectionId) {
     ...(node.type === 'request' ? { requestId: node.id, folderPath: node.folderPath } : {}),
   };
   state.selectedSuiteId = null;
-  const changed = state.collectionId !== collectionId;
   state.collectionId = collectionId;
-  if (changed) await loadRequests(node.type === 'folder' ? node.path : undefined);
-  else if (node.type === 'folder') await loadRequests(node.path);
-  if (node.type === 'request') await selectRequest(node.id);
+  const current = state.tree.collections.find((collection) => collection.id === collectionId);
+  $('collection-name').textContent = current ? current.name : '';
+
+  if (node.type === 'collection') {
+    setMode('collection');
+    await loadCollectionEditor(collectionId);
+  } else if (node.type === 'folder') {
+    state.folderNode = node;
+    renderFolderEditor(node, collectionId);
+  } else if (node.type === 'request') {
+    setMode('request');
+    await selectRequest(node.id);
+  }
+
   renderCollectionTree();
   renderSuiteTree();
 }
@@ -930,6 +998,281 @@ async function selectEnvironment(name) {
 
 function showError(error) {
   $('run-output').textContent = String(error && error.message ? error.message : error);
+}
+
+function setMode(mode) {
+  state.mode = mode;
+  const isRequest = mode === 'request';
+  $('request-line').style.display = isRequest ? '' : 'none';
+  $('request-tabs').style.display = isRequest ? '' : 'none';
+  $('request-meta').style.display = isRequest ? '' : 'none';
+  $('response-section').style.display = isRequest ? '' : 'none';
+  if (!isRequest) $('editor').innerHTML = '';
+}
+
+function panelHeading(box, title, subtitle) {
+  const heading = document.createElement('h2');
+  heading.className = 'panel-title';
+  heading.textContent = title;
+  box.appendChild(heading);
+  if (subtitle) {
+    const text = document.createElement('p');
+    text.className = 'panel-subtitle';
+    text.textContent = subtitle;
+    box.appendChild(text);
+  }
+}
+
+async function runCollectionById(collectionId) {
+  setRunOutput('Running collection…');
+  try {
+    setRunOutput(await api('/api/run/collection', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ collectionId, environment: $('environment').value || undefined }),
+    }));
+  } catch (error) {
+    setRunOutput(String(error && error.message ? error.message : error));
+  }
+}
+
+async function runFolderFor(collectionId, folderPath) {
+  setRunOutput('Running folder…');
+  try {
+    setRunOutput(await api('/api/run/folder', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ collectionId, folderPath, environment: $('environment').value || undefined }),
+    }));
+  } catch (error) {
+    setRunOutput(String(error && error.message ? error.message : error));
+  }
+}
+
+function collectionContextMenu(event, node, collectionId) {
+  const scoped = { ...node, collectionId };
+  const items = [];
+  if (node.type === 'collection') {
+    items.push({ label: 'Open collection', action: () => selectTreeNode(node, collectionId) });
+    items.push({ label: 'Run collection', action: () => runCollectionById(collectionId) });
+  } else if (node.type === 'folder') {
+    items.push({ label: 'New request here', action: () => { state.selectedNode = scoped; return createRequest(); } });
+    items.push({ label: 'New folder here', action: () => { state.selectedNode = scoped; return createFolder(); } });
+    items.push({ label: 'Run folder', action: () => runFolderFor(collectionId, node.path) });
+  } else if (node.type === 'request') {
+    items.push({ label: 'Open request', action: () => selectTreeNode(node, collectionId) });
+    items.push({
+      label: 'Run request',
+      action: async () => { await selectTreeNode(node, collectionId); await runSelected(); },
+    });
+  }
+  items.push({ label: 'Rename', action: () => { state.selectedNode = scoped; return renameItem(); } });
+  items.push({ label: 'Delete', action: () => { state.selectedNode = scoped; return deleteItem(); } });
+  showContextMenu(event, items);
+}
+
+function suiteContextMenu(event, node) {
+  if (node.type === 'suite') {
+    showContextMenu(event, [
+      { label: 'Open suite editor', action: () => { state.selectedSuiteId = node.id; state.selectedNode = { type: 'suite', id: node.id, name: node.name }; setMode('suite'); return loadSuiteEditor(node.id); } },
+      { label: 'Run suite', action: () => { state.selectedSuiteId = node.id; return runSelectedSuite(); } },
+      { label: 'Rename suite', action: () => { state.selectedSuiteId = node.id; state.selectedNode = { type: 'suite', id: node.id, name: node.name }; return renameSuite(); } },
+      { label: 'Delete suite', action: () => { state.selectedSuiteId = node.id; return deleteSuite(); } },
+    ]);
+    return;
+  }
+  showContextMenu(event, [
+    { label: 'New suite', action: () => createSuite() },
+  ]);
+}
+
+function environmentContextMenu(event, environment) {
+  showContextMenu(event, [
+    { label: 'Edit environment', action: () => openEnvironment(environment.name) },
+    { label: 'Set active', action: () => selectEnvironment(environment.name) },
+    { label: 'Delete environment', action: () => { state.selectedEnvironment = environment.name; return deleteEnvironment(); } },
+  ]);
+}
+
+async function loadCollectionEditor(collectionId) {
+  state.collectionDetail = await api('/api/collections/' + encodeURIComponent(collectionId));
+  renderCollectionEditor(state.collectionDetail);
+}
+
+function renderCollectionEditor(data) {
+  const editor = $('editor');
+  editor.innerHTML = '';
+  panelHeading(editor, data.name, 'Collection · ' + data.requestCount + ' request(s)');
+  fieldInput(editor, 'collection-name-editor', 'Name', data.name);
+  const descriptionLabel = document.createElement('label');
+  descriptionLabel.className = 'setting-row';
+  const descriptionName = document.createElement('span');
+  descriptionName.textContent = 'Description';
+  const description = document.createElement('textarea');
+  description.id = 'collection-description-editor';
+  description.value = data.description || '';
+  descriptionLabel.append(descriptionName, description);
+  editor.appendChild(descriptionLabel);
+
+  const variablesTitle = document.createElement('h3');
+  variablesTitle.textContent = 'Collection Variables';
+  editor.appendChild(variablesTitle);
+  const variables = document.createElement('div');
+  variables.id = 'collection-vars-editor';
+  variables.className = 'kv';
+  editor.appendChild(variables);
+  kvEditor(variables, Object.entries(data.variables || {}).map(([key, value]) => ({ key, value: String(value) })), {
+    keyProvider: inputCompletionProvider('variable'),
+    valueProvider: inputCompletionProvider('variable'),
+  });
+
+  const actions = document.createElement('div');
+  actions.className = 'panel-actions';
+  const save = document.createElement('button');
+  save.className = 'primary';
+  save.textContent = 'Save collection';
+  save.addEventListener('click', () => saveCollectionEditor().catch(showError));
+  const run = document.createElement('button');
+  run.className = 'secondary';
+  run.textContent = 'Run collection';
+  run.addEventListener('click', () => runCollectionById(data.id));
+  actions.append(save, run);
+  editor.appendChild(actions);
+}
+
+async function saveCollectionEditor() {
+  const id = state.collectionDetail.id;
+  await api('/api/collections/' + encodeURIComponent(id), {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      name: $('collection-name-editor').value,
+      description: $('collection-description-editor').value,
+      variables: collectKv($('collection-vars-editor')),
+    }),
+  });
+  await loadTree(id);
+  await loadCollectionEditor(id);
+  $('save-status').textContent = 'Collection saved';
+}
+
+function renderFolderEditor(node, collectionId) {
+  setMode('folder');
+  const editor = $('editor');
+  editor.innerHTML = '';
+  panelHeading(editor, node.name, 'Folder · ' + (node.path || '(root)'));
+  const actions = document.createElement('div');
+  actions.className = 'panel-actions';
+  const add = (label, handler, primary) => {
+    const button = document.createElement('button');
+    button.className = primary ? 'primary' : 'secondary';
+    button.textContent = label;
+    button.addEventListener('click', () => handler().catch(showError));
+    actions.appendChild(button);
+  };
+  const scoped = { ...node, collectionId };
+  add('New request here', async () => { state.selectedNode = scoped; await createRequest(); }, true);
+  add('New folder here', async () => { state.selectedNode = scoped; await createFolder(); });
+  add('Rename folder', async () => { state.selectedNode = scoped; await renameItem(); });
+  add('Delete folder', async () => { state.selectedNode = scoped; await deleteItem(); });
+  add('Run folder', async () => runFolderFor(collectionId, node.path), true);
+  editor.appendChild(actions);
+  const note = document.createElement('p');
+  note.className = 'muted';
+  note.textContent = 'Requests and subfolders are shown in the Collections tree on the left.';
+  editor.appendChild(note);
+}
+
+async function loadSuiteEditor(suiteId) {
+  state.suiteDetail = await api('/api/suites/' + encodeURIComponent(suiteId));
+  renderSuiteEditor(state.suiteDetail);
+}
+
+function renderSuiteEditor(suite) {
+  setMode('suite');
+  const editor = $('editor');
+  editor.innerHTML = '';
+  panelHeading(editor, suite.name, 'Test suite · ' + (suite.folderPath || 'root'));
+  const textarea = document.createElement('textarea');
+  textarea.id = 'suite-json-editor';
+  textarea.value = JSON.stringify(suite, null, 2);
+  editor.appendChild(textarea);
+  const actions = document.createElement('div');
+  actions.className = 'panel-actions';
+  const save = document.createElement('button');
+  save.className = 'primary';
+  save.textContent = 'Save suite';
+  save.addEventListener('click', () => saveSuiteEditor().catch(showError));
+  const run = document.createElement('button');
+  run.className = 'secondary';
+  run.textContent = 'Run suite';
+  run.addEventListener('click', () => { state.selectedSuiteId = suite.id; runSelectedSuite(); });
+  actions.append(save, run);
+  editor.appendChild(actions);
+}
+
+async function saveSuiteEditor() {
+  const suiteId = state.suiteDetail.id;
+  const parsed = JSON.parse($('suite-json-editor').value);
+  await api('/api/suites/' + encodeURIComponent(suiteId), {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ suite: parsed }),
+  });
+  await loadTree();
+  await loadSuiteEditor(suiteId);
+  $('save-status').textContent = 'Suite saved';
+}
+
+async function loadEnvironmentEditor(name) {
+  state.environmentDetail = await api('/api/environments/' + encodeURIComponent(name));
+  renderEnvironmentEditor(state.environmentDetail);
+}
+
+function renderEnvironmentEditor(data) {
+  setMode('environment');
+  const editor = $('editor');
+  editor.innerHTML = '';
+  panelHeading(editor, data.name, 'Environment variables');
+  const variables = document.createElement('div');
+  variables.id = 'environment-vars-editor';
+  variables.className = 'kv';
+  editor.appendChild(variables);
+  kvEditor(variables, Object.entries(data.variables || {}).map(([key, value]) => ({ key, value: String(value) })), {
+    keyProvider: inputCompletionProvider('variable'),
+    valueProvider: inputCompletionProvider('variable'),
+  });
+  const actions = document.createElement('div');
+  actions.className = 'panel-actions';
+  const save = document.createElement('button');
+  save.className = 'primary';
+  save.textContent = 'Save environment';
+  save.addEventListener('click', () => saveEnvironmentEditor().catch(showError));
+  const activate = document.createElement('button');
+  activate.className = 'secondary';
+  activate.textContent = 'Set active';
+  activate.addEventListener('click', () => selectEnvironment(data.name).catch(showError));
+  actions.append(save, activate);
+  editor.appendChild(actions);
+}
+
+async function saveEnvironmentEditor() {
+  const name = state.environmentDetail.name;
+  await api('/api/environments/' + encodeURIComponent(name), {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ variables: collectKv($('environment-vars-editor')) }),
+  });
+  await loadTree();
+  await loadEnvironmentEditor(name);
+  $('save-status').textContent = 'Environment saved';
+}
+
+async function openEnvironment(name) {
+  await selectEnvironment(name);
+  setMode('environment');
+  await loadEnvironmentEditor(name);
+  renderEnvironmentTree();
 }
 
 async function loadRequests() {
@@ -1222,15 +1565,8 @@ async function runSelectedSuite() {
 async function runSelectedCollection() {
   if (!state.collectionId) return;
   $('run-collection').disabled = true;
-  setRunOutput('Running collection…');
   try {
-    setRunOutput(await api('/api/run/collection', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ collectionId: state.collectionId, environment: $('environment').value || undefined }),
-    }));
-  } catch (error) {
-    setRunOutput(String(error && error.message ? error.message : error));
+    await runCollectionById(state.collectionId);
   } finally {
     $('run-collection').disabled = false;
   }

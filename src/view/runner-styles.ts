@@ -20,6 +20,12 @@ aside input{width:100%;padding:.45rem .6rem;font:inherit;margin-bottom:.6rem}
 .tree-badge{margin-left:auto;font-size:.7rem;color:#777}
 .tree-actions-bar{display:flex;gap:.25rem;flex-wrap:wrap;margin-top:.25rem}.tree-actions-bar button{font-size:.72rem;padding:.22rem .4rem}
 .tree-empty{color:#777;font-size:.8rem;padding:.25rem}
+.context-menu{position:absolute;z-index:40;background:Canvas;border:1px solid var(--line);border-radius:.4rem;box-shadow:0 8px 24px #0003;min-width:190px;padding:.25rem;font-size:.86rem}
+.context-menu button{display:block;width:100%;text-align:left;border:0;border-radius:0;background:none;padding:.35rem .5rem}
+.context-menu button:hover{background:var(--bg)}
+.panel-title{font-size:1.05rem;font-weight:700;margin:0 0 .2rem}.panel-subtitle{color:#777;font-size:.85rem;margin:0 0 1rem}
+.panel-actions{display:flex;gap:.4rem;flex-wrap:wrap;margin:.8rem 0}
+.panel-section{border-top:1px solid var(--line);padding-top:.8rem;margin-top:.8rem}
 #request-list{list-style:none;margin:0;padding:0}
 #request-list li{padding:.45rem .5rem;border-radius:.35rem;cursor:pointer;border:1px solid transparent}
 #request-list li:hover{background:var(--bg)}#request-list li.active{background:var(--bg);border-color:var(--line)}

@@ -11,11 +11,13 @@ import {
   generateCollectionDocs,
   resolveCollectionRef,
   runCollection,
+  runFolder,
   runRequest,
   runSuite,
   type Collection,
   type CollectionRequestItem,
   type RequestAuth,
+  type TestSuite,
 } from '@http-forge/core';
 import * as http from 'node:http';
 import { URL } from 'node:url';
@@ -328,6 +330,32 @@ export async function startViewer(parsed: ViewArgs): Promise<void> {
         return;
       }
 
+      if (pathname === '/api/run/folder' && req.method === 'POST') {
+        const body = await readJsonObject(req);
+        const collectionId = typeof body.collectionId === 'string' ? body.collectionId : collection.id;
+        const folderPath = String(body.folderPath ?? '').trim();
+        if (!folderPath) {
+          sendJson(res, 400, { error: 'folderPath is required' });
+          return;
+        }
+        if (environments.length === 0) {
+          sendJson(res, 400, { error: 'No environments are configured.' });
+          return;
+        }
+        const environment = typeof body.environment === 'string' && body.environment
+          ? body.environment
+          : selectedEnvironment;
+        const result = await runFolder({
+          workspaceFolder: parsed.workspace,
+          collectionId,
+          folderPath,
+          environment,
+          include: ['perRequest'],
+        });
+        sendJson(res, 200, result);
+        return;
+      }
+
       // ── Collection / folder / request management ────────────────────────
       const segments = pathname.split('/').filter(Boolean);
       if (segments[0] === 'api' && segments[1] === 'collections') {
@@ -353,6 +381,44 @@ export async function startViewer(parsed: ViewArgs): Promise<void> {
 
         if (collectionId) {
           if (segments.length === 3) {
+            if (req.method === 'GET') {
+              const target = container.collection.getCollectionById(collectionId);
+              if (!target) {
+                sendJson(res, 404, { error: 'Collection not found' });
+                return;
+              }
+              sendJson(res, 200, {
+                id: target.id,
+                name: target.name,
+                description: target.description ?? '',
+                variables: target.variables ?? {},
+                auth: target.auth ?? { type: 'inherit' },
+                requestCount: flattenRequests(target).length,
+              });
+              return;
+            }
+            if (req.method === 'PUT') {
+              const target = container.collection.getCollectionById(collectionId);
+              if (!target) {
+                sendJson(res, 404, { error: 'Collection not found' });
+                return;
+              }
+              const body = await readJsonObject(req);
+              if (typeof body.name === 'string' && body.name.trim()) target.name = body.name.trim();
+              if (typeof body.description === 'string') target.description = body.description;
+              if (body.variables && typeof body.variables === 'object' && !Array.isArray(body.variables)) {
+                target.variables = Object.fromEntries(
+                  Object.entries(body.variables as Record<string, unknown>)
+                    .map(([key, value]) => [key, String(value ?? '')]),
+                );
+              }
+              if (body.auth && typeof body.auth === 'object' && !Array.isArray(body.auth)) {
+                target.auth = body.auth as RequestAuth;
+              }
+              await container.collection.saveCollection(target);
+              sendJson(res, 200, { updated: true, id: target.id, name: target.name });
+              return;
+            }
             if (req.method === 'PATCH') {
               const body = await readJsonObject(req);
               const name = String(body.name ?? '').trim();
@@ -465,6 +531,29 @@ export async function startViewer(parsed: ViewArgs): Promise<void> {
         }
         if (segments.length === 3) {
           const suiteId = segments[2];
+          if (req.method === 'GET') {
+            const suite = await container.testSuite.getSuite(suiteId);
+            if (!suite) {
+              sendJson(res, 404, { error: 'Suite not found' });
+              return;
+            }
+            sendJson(res, 200, suite);
+            return;
+          }
+          if (req.method === 'PUT') {
+            const body = await readJsonObject(req);
+            const incoming = (body.suite && typeof body.suite === 'object' && !Array.isArray(body.suite)
+              ? body.suite
+              : body) as unknown as TestSuite;
+            if (!incoming || typeof incoming !== 'object' || !Array.isArray(incoming.nodes)) {
+              sendJson(res, 400, { error: 'A suite object with a nodes array is required' });
+              return;
+            }
+            incoming.id = suiteId;
+            await container.testSuite.updateSuite(incoming);
+            sendJson(res, 200, { updated: true, id: suiteId, name: incoming.name });
+            return;
+          }
           if (req.method === 'PATCH') {
             const suite = await container.testSuite.getSuite(suiteId);
             if (!suite) {
@@ -497,16 +586,45 @@ export async function startViewer(parsed: ViewArgs): Promise<void> {
           sendJson(res, 201, { name });
           return;
         }
-        if (segments.length === 3 && req.method === 'DELETE') {
+        if (segments.length === 3) {
           const target = container.environmentConfig.getAllEnvironments()
             .find((environment) => environment.name === segments[2]);
           if (!target) {
             sendJson(res, 404, { error: 'Environment not found' });
             return;
           }
-          await container.environmentConfig.deleteEnvironment(target.id);
-          sendJson(res, 200, { deleted: true, name: target.name });
-          return;
+          if (req.method === 'GET') {
+            sendJson(res, 200, { name: target.name, variables: target.variables ?? {} });
+            return;
+          }
+          if (req.method === 'PUT') {
+            const body = await readJsonObject(req);
+            if (!body.variables || typeof body.variables !== 'object' || Array.isArray(body.variables)) {
+              sendJson(res, 400, { error: 'variables object is required' });
+              return;
+            }
+            const next = Object.fromEntries(
+              Object.entries(body.variables as Record<string, unknown>)
+                .map(([key, value]) => [key, String(value ?? '')]),
+            );
+            const shared = container.environmentConfig.getSharedConfig();
+            const stored = shared?.environments?.[target.name];
+            if (!shared || !stored) {
+              sendJson(res, 404, { error: 'Environment file not found' });
+              return;
+            }
+            stored.variables = next;
+            container.environmentConfig.saveSharedConfig(shared);
+            // Drop session overrides so the edited file values are what runs.
+            await container.environmentConfig.resetEnvironmentOverrides(target.name);
+            sendJson(res, 200, { updated: true, name: target.name, variables: next });
+            return;
+          }
+          if (req.method === 'DELETE') {
+            await container.environmentConfig.deleteEnvironment(target.id);
+            sendJson(res, 200, { deleted: true, name: target.name });
+            return;
+          }
         }
         if (segments.length === 4 && segments[3] === 'select' && req.method === 'POST') {
           await container.environmentConfig.setSelectedEnvironment(segments[2]);
