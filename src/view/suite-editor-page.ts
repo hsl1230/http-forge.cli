@@ -8,6 +8,22 @@
 import { renderEditorShell } from './editor-common';
 
 const SUITE_BODY = `
+<div class="suite-toolbar">
+  <div style="position:relative">
+    <button id="suite-actions-btn" class="secondary">Suites ▾</button>
+    <div id="suite-actions-menu" class="context-menu" hidden>
+      <button data-suite-action="open">Open…</button>
+      <button data-suite-action="new">New…</button>
+      <button data-suite-action="rename">Rename</button>
+      <button data-suite-action="duplicate">Duplicate</button>
+      <button data-suite-action="delete">Delete</button>
+      <button data-suite-action="refresh">Refresh</button>
+    </div>
+  </div>
+  <button id="run-suite" class="primary">▶ Run</button>
+  <button id="stop-suite" class="secondary" disabled>⏹ Stop</button>
+  <span id="run-state" class="muted"></span>
+</div>
 <div class="suite-layout">
   <aside class="suite-left">
     <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:.6rem">
@@ -26,17 +42,33 @@ const SUITE_BODY = `
     </div>
     <label style="display:block;margin:.6rem 0">Description<br><textarea id="suite-description" style="min-height:70px"></textarea></label>
     <div class="panel-actions">
-      <button id="run-suite" class="primary">▶ Run</button>
       <button id="save-suite-2" class="secondary">Save</button>
       <span id="dirty-state" class="muted"></span>
     </div>
+    <section id="progress-section" class="progress-section" hidden>
+      <div class="progress-header"><span>Progress</span><span id="progress-text">0 / 0</span></div>
+      <div class="progress-bar-container"><div id="progress-bar" class="progress-bar"></div></div>
+      <div class="progress-stats">
+        <span>✓ <span id="progress-passed">0</span></span>
+        <span>⚠ <span id="progress-warned">0</span></span>
+        <span>✗ <span id="progress-failed">0</span></span>
+        <span>○ <span id="progress-skipped">0</span></span>
+      </div>
+    </section>
     <div id="summary-cards" class="summary-cards" hidden></div>
     <div class="tabs" id="result-tabs">
       <button data-tab="results">Results</button>
       <button data-tab="statistics">Statistics</button>
       <button data-tab="history">History</button>
     </div>
-    <div id="results-panel"><div id="run-results" class="results-list">No results yet.</div></div>
+    <div id="results-panel">
+      <div class="panel-actions">
+        <button id="export-html" class="secondary">Export HTML</button>
+        <button id="export-junit" class="secondary">Export JUnit</button>
+        <span id="export-state" class="muted"></span>
+      </div>
+      <div id="run-results" class="results-list">No results yet.</div>
+    </div>
     <div id="statistics-panel" style="display:none"><div id="run-statistics">No statistics yet.</div></div>
     <div id="history-panel" style="display:none"><div id="run-history">No history loaded.</div></div>
   </main>
@@ -68,6 +100,8 @@ let suiteData = null;
 let editing = null;
 let liveLogIndex = 0;
 let liveTimer = null;
+let currentLiveRunId = null;
+let currentRunId = null;
 const collapsedNodes = new Set();
 const NODE_TYPES = ['request', 'script', 'if', 'for', 'while', 'switch', 'block'];
 
@@ -154,25 +188,23 @@ function renderNodes(nodes, listPath, container, level) {
       });
     }
 
+    const icon = document.createElement('span');
+    icon.className = 'flow-node-icon';
+    icon.textContent = { request: '\\u{1F310}', script: '\\u26A1', if: '\\u25C7', for: '\\u21BB', while: '\\u21BA', switch: '\\u21CC', block: '\\u25A3' }[node.type] || '\\u2022';
     const type = document.createElement('span');
     type.className = 'method';
     type.textContent = node.type || 'node';
     const label = document.createElement('strong');
     label.textContent = nodeName(node);
-    const actions = document.createElement('span');
-    actions.className = 'flow-actions';
-    const add = (text, handler) => {
-      const button = document.createElement('button');
-      button.textContent = text;
-      button.className = 'secondary';
-      button.addEventListener('click', (event) => { event.stopPropagation(); handler(); });
-      actions.appendChild(button);
-    };
-    add('Edit', () => openNodeEditor(node, nodePath));
-    add('↑', () => { if (index > 0) { const tmp = nodes[index - 1]; nodes[index - 1] = nodes[index]; nodes[index] = tmp; markDirty(true); renderFlow(); } });
-    add('↓', () => { if (index < nodes.length - 1) { const tmp = nodes[index + 1]; nodes[index + 1] = nodes[index]; nodes[index] = tmp; markDirty(true); renderFlow(); } });
-    add('Delete', () => { nodes.splice(index, 1); markDirty(true); renderFlow(); });
-    title.append(twisty, type, label, actions);
+    const menuBtn = document.createElement('button');
+    menuBtn.className = 'btn secondary btn-sm';
+    menuBtn.textContent = '⋯';
+    menuBtn.addEventListener('click', (e) => { e.stopPropagation(); showNodeContextMenu(e, node, nodes); });
+    title.append(twisty, icon, type, label, menuBtn);
+    card.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      showNodeContextMenu(e, node, nodes);
+    });
     card.appendChild(title);
     const summary = document.createElement('div');
     summary.className = 'muted';
@@ -190,6 +222,45 @@ function renderNodes(nodes, listPath, container, level) {
     }
     container.appendChild(card);
   });
+}
+
+function showNodeContextMenu(event, node, siblings) {
+  const existing = document.querySelector('.suite-node-context-menu');
+  if (existing) existing.remove();
+  const menu = document.createElement('div');
+  menu.className = 'suite-node-context-menu';
+  menu.style.position = 'fixed';
+  menu.style.left = event.clientX + 'px';
+  menu.style.top = event.clientY + 'px';
+  menu.style.zIndex = '1000';
+  menu.style.background = '#2d2d2d';
+  menu.style.border = '1px solid #555';
+  menu.style.padding = '4px 0';
+  menu.style.minWidth = '160px';
+  const items = [
+    { label: 'Edit', action: () => openNodeEditor(node, nodePath) },
+    { label: 'Toggle enabled', action: () => { node.enabled = node.enabled === false; markDirty(true); renderFlow(); } },
+    { label: 'Remove', action: () => { const idx = siblings.indexOf(node); if (idx >= 0) siblings.splice(idx, 1); markDirty(true); renderFlow(); } },
+    { label: 'Reset', action: () => { /* no-op placeholder */ } },
+    { label: 'Open original', action: () => { /* no-op placeholder */ } },
+  ];
+  for (const item of items) {
+    const btn = document.createElement('button');
+    btn.textContent = item.label;
+    btn.style.display = 'block';
+    btn.style.width = '100%';
+    btn.style.textAlign = 'left';
+    btn.style.background = 'none';
+    btn.style.border = 'none';
+    btn.style.color = '#fff';
+    btn.style.padding = '6px 12px';
+    btn.style.cursor = 'pointer';
+    btn.addEventListener('click', (ev) => { ev.stopPropagation(); menu.remove(); try { item.action(); } catch (e) { console.error(e); } });
+    menu.appendChild(btn);
+  }
+  document.body.appendChild(menu);
+  const close = (e) => { if (!menu.contains(e.target)) { menu.remove(); document.removeEventListener('click', close); } };
+  setTimeout(() => document.addEventListener('click', close), 0);
 }
 
 function renderFlow() {
@@ -271,6 +342,27 @@ async function openNodeEditor(node, nodePath) {
     phaseRow.append(phaseLabel, phase); body.appendChild(phaseRow);
     const textarea = document.createElement('textarea'); textarea.id = 'node-script-source'; textarea.value = node.script || '';
     body.appendChild(textarea);
+  } else if (node.type === 'if') {
+    fieldInput(body, 'node-if-name', 'Name', node.name || '');
+    fieldInput(body, 'node-if-condition', 'Condition', node.if || '');
+    hint(body, 'Then/else branches are added and edited from the flow tree.');
+  } else if (node.type === 'while') {
+    fieldInput(body, 'node-while-name', 'Name', node.name || '');
+    fieldInput(body, 'node-while-condition', 'Condition', node.while || '');
+    hint(body, 'Loop body nodes are edited from the flow tree.');
+  } else if (node.type === 'for') {
+    fieldInput(body, 'node-for-name', 'Name', node.name || '');
+    fieldInput(body, 'node-for-init', 'Init', node.init || '');
+    fieldInput(body, 'node-for-condition', 'Loop condition', node.loopCondition || '');
+    fieldInput(body, 'node-for-update', 'Update', node.update || '');
+    hint(body, 'Loop body nodes are edited from the flow tree.');
+  } else if (node.type === 'switch') {
+    fieldInput(body, 'node-switch-name', 'Name', node.name || '');
+    fieldInput(body, 'node-switch-expression', 'Expression', node.expression || '');
+    hint(body, 'Cases and the default branch are added and edited from the flow tree.');
+  } else if (node.type === 'block') {
+    fieldInput(body, 'node-block-name', 'Name', node.name || '');
+    hint(body, 'Block child nodes are edited from the flow tree.');
   } else {
     hint(body, 'Edit this node as JSON. Nested child node arrays can also be edited from the flow tree.');
     const textarea = document.createElement('textarea'); textarea.id = 'node-json-source'; textarea.value = JSON.stringify(node, null, 2);
@@ -303,6 +395,22 @@ async function saveNodeEditor() {
   } else if (node.type === 'script') {
     node.phase = $('node-script-phase').value;
     node.script = $('node-script-source').value;
+  } else if (node.type === 'if') {
+    node.name = $('node-if-name').value;
+    node.if = $('node-if-condition').value;
+  } else if (node.type === 'while') {
+    node.name = $('node-while-name').value;
+    node.while = $('node-while-condition').value;
+  } else if (node.type === 'for') {
+    node.name = $('node-for-name').value;
+    node.init = $('node-for-init').value;
+    node.loopCondition = $('node-for-condition').value;
+    node.update = $('node-for-update').value;
+  } else if (node.type === 'switch') {
+    node.name = $('node-switch-name').value;
+    node.expression = $('node-switch-expression').value;
+  } else if (node.type === 'block') {
+    node.name = $('node-block-name').value;
   } else {
     const parsed = JSON.parse($('node-json-source').value);
     Object.keys(node).forEach((key) => delete node[key]);
@@ -362,6 +470,43 @@ function renderSummaryCards(summary) {
   add('Pass rate', total ? Math.round((((summary.passed || 0) + (summary.warned || 0)) / total) * 100) + '%' : '0%');
 }
 
+function showResultContextMenu(event, entry) {
+  const existing = document.querySelector('.result-context-menu');
+  if (existing) existing.remove();
+  const menu = document.createElement('div');
+  menu.className = 'result-context-menu';
+  menu.style.position = 'fixed';
+  menu.style.left = event.clientX + 'px';
+  menu.style.top = event.clientY + 'px';
+  menu.style.zIndex = '1000';
+  menu.style.background = '#2d2d2d';
+  menu.style.border = '1px solid #555';
+  menu.style.padding = '4px 0';
+  menu.style.minWidth = '160px';
+  const items = [
+    { label: 'View details', action: () => { alert(JSON.stringify(entry, null, 2)); } },
+    { label: 'Copy name', action: () => { try { navigator.clipboard.writeText(entry.name || entry.n || ''); } catch (e) {} } },
+    { label: 'Copy URL', action: () => { try { navigator.clipboard.writeText(entry.url || entry.u || ''); } catch (e) {} } },
+  ];
+  for (const item of items) {
+    const btn = document.createElement('button');
+    btn.textContent = item.label;
+    btn.style.display = 'block';
+    btn.style.width = '100%';
+    btn.style.textAlign = 'left';
+    btn.style.background = 'none';
+    btn.style.border = 'none';
+    btn.style.color = '#fff';
+    btn.style.padding = '6px 12px';
+    btn.style.cursor = 'pointer';
+    btn.addEventListener('click', (ev) => { ev.stopPropagation(); menu.remove(); try { item.action(); } catch (e) { console.error(e); } });
+    menu.appendChild(btn);
+  }
+  document.body.appendChild(menu);
+  const close = (e) => { if (!menu.contains(e.target)) { menu.remove(); document.removeEventListener('click', close); } };
+  setTimeout(() => document.addEventListener('click', close), 0);
+}
+
 function renderResults(results) {
   const box = $('run-results');
   box.innerHTML = '';
@@ -384,7 +529,16 @@ function renderResults(results) {
     const duration = document.createElement('span');
     duration.className = 'muted';
     duration.textContent = entry.duration ?? (entry.d !== undefined ? entry.d + 'ms' : '');
-    row.append(icon, name, status, duration);
+    row.addEventListener('click', () => { console.log('result', entry); });
+    row.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      showResultContextMenu(e, entry);
+    });
+    const menuBtn = document.createElement('button');
+    menuBtn.className = 'btn secondary btn-sm';
+    menuBtn.textContent = '⋯';
+    menuBtn.addEventListener('click', (e) => { e.stopPropagation(); showResultContextMenu(e, entry); });
+    row.append(icon, name, status, duration, menuBtn);
     if (Array.isArray(entry.consoleOutput) && entry.consoleOutput.length) {
       const details = document.createElement('details');
       const pre = document.createElement('pre');
@@ -440,11 +594,30 @@ function renderRun(result) {
   renderStatistics(result.results || [], result.failedRequests || []);
 }
 
+function renderProgress(record) {
+  const section = $('progress-section');
+  if (!section) return;
+  section.hidden = false;
+  const progress = record.progress || {};
+  const current = progress.current || 0;
+  const total = progress.total || 0;
+  $('progress-text').textContent = current + ' / ' + total;
+  $('progress-bar').style.width = (total ? Math.min(100, Math.round((current / total) * 100)) : 0) + '%';
+  $('progress-passed').textContent = progress.passed || 0;
+  $('progress-warned').textContent = progress.warned || 0;
+  $('progress-failed').textContent = progress.failed || 0;
+  $('progress-skipped').textContent = progress.skipped || 0;
+  $('stop-suite').disabled = record.status !== 'running';
+  $('run-state').textContent = record.status;
+}
+
 function pollLiveRun(runId) {
   if (liveTimer) clearTimeout(liveTimer);
   liveTimer = setTimeout(async () => {
     try {
       const record = await api('/api/live/' + encodeURIComponent(runId));
+      currentLiveRunId = runId;
+      if (record.suiteRunId) currentRunId = record.suiteRunId;
       for (let i = liveLogIndex; i < record.logs.length; i++) {
         if (window.parent !== window) {
           window.parent.postMessage({ type: 'http-forge-log', line: record.logs[i] }, '*');
@@ -452,6 +625,7 @@ function pollLiveRun(runId) {
       }
       liveLogIndex = record.logs.length;
       const progress = record.progress || {};
+      renderProgress(record);
       renderSummaryCards(record.summary || {
         passed: progress.passed,
         failed: progress.failed,
@@ -464,10 +638,12 @@ function pollLiveRun(runId) {
       if (record.status === 'running') {
         pollLiveRun(runId);
       } else {
+        $('stop-suite').disabled = true;
         showStatus('Suite run ' + record.status + '.');
         await loadHistory();
       }
     } catch (error) {
+      $('stop-suite').disabled = true;
       showStatus(String(error), true);
     }
   }, 500);
@@ -476,12 +652,82 @@ function pollLiveRun(runId) {
 async function runSuite() {
   showStatus('Running suite…');
   liveLogIndex = 0;
+  currentRunId = null;
+  $('progress-section').hidden = false;
+  $('progress-bar').style.width = '0%';
+  $('stop-suite').disabled = false;
   const started = await api('/api/live/run/suite', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ suiteId, environment: $('environment').value || undefined }),
   });
+  currentLiveRunId = started.runId;
   switchResultTab('results');
   pollLiveRun(started.runId);
+}
+
+async function stopSuite() {
+  if (!currentLiveRunId) return;
+  await api('/api/live/' + encodeURIComponent(currentLiveRunId) + '/stop', { method: 'POST' });
+  showStatus('Stop requested.');
+}
+
+function exportRun(format) {
+  if (!currentRunId) {
+    $('export-state').textContent = 'No saved run yet.';
+    return;
+  }
+  $('export-state').textContent = 'Opening ' + format + ' report…';
+  window.open(
+    '/api/runs/report?suiteId=' + encodeURIComponent(suiteId) +
+    '&runId=' + encodeURIComponent(currentRunId) +
+    '&format=' + encodeURIComponent(format),
+    '_blank',
+  );
+}
+
+async function suiteAction(action) {
+  $('suite-actions-menu').hidden = true;
+  if (action === 'refresh') {
+    await reloadSuite();
+    return;
+  }
+  if (action === 'open') {
+    const suites = await api('/api/suites');
+    const ref = window.prompt('Suite name or id');
+    if (!ref) return;
+    const found = suites.find((suite) => suite.id === ref || suite.name.toLowerCase() === ref.toLowerCase());
+    if (!found) throw new Error('Suite not found');
+    location.href = '/suite.html?id=' + encodeURIComponent(found.id);
+    return;
+  }
+  if (action === 'new') {
+    const name = window.prompt('New suite name');
+    if (!name || !name.trim()) return;
+    const created = await api('/api/suites', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: name.trim() }),
+    });
+    location.href = '/suite.html?id=' + encodeURIComponent(created.id);
+    return;
+  }
+  if (action === 'rename') {
+    const name = window.prompt('New suite name', suiteData.name);
+    if (!name || !name.trim()) return;
+    await api('/api/suites/' + encodeURIComponent(suiteId), {
+      method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: name.trim() }),
+    });
+    location.reload();
+    return;
+  }
+  if (action === 'duplicate') {
+    const created = await api('/api/suites/' + encodeURIComponent(suiteId) + '/duplicate', { method: 'POST' });
+    location.href = '/suite.html?id=' + encodeURIComponent(created.id);
+    return;
+  }
+  if (action === 'delete') {
+    if (!confirm('Delete this test suite?')) return;
+    await api('/api/suites/' + encodeURIComponent(suiteId), { method: 'DELETE' });
+    location.href = '/runner.html';
+  }
 }
 
 async function loadHistory() {
@@ -504,12 +750,21 @@ async function loadHistory() {
     load.className = 'secondary';
     load.textContent = 'Load';
     load.addEventListener('click', () => loadHistoryRun(run.runId).catch((error) => showStatus(String(error), true)));
-    row.append(label, load);
+    const remove = document.createElement('button');
+    remove.className = 'secondary';
+    remove.textContent = 'Delete';
+    remove.addEventListener('click', async () => {
+      if (!confirm('Delete this run history entry?')) return;
+      await api('/api/runs?suiteId=' + encodeURIComponent(suiteId) + '&runId=' + encodeURIComponent(run.runId), { method: 'DELETE' });
+      await loadHistory();
+    });
+    row.append(label, load, remove);
     box.appendChild(row);
   }
 }
 
 async function loadHistoryRun(runId) {
+  currentRunId = runId;
   const data = await api('/api/runs/detail?suiteId=' + encodeURIComponent(suiteId) + '&runId=' + encodeURIComponent(runId));
   renderSummaryCards(data.manifest.stats || {});
   const results = (data.summaries || []).map((summary) => ({
@@ -557,6 +812,21 @@ function showTypePicker() {
   $('save-suite').addEventListener('click', () => saveSuite().catch((error) => showStatus(String(error), true)));
   $('save-suite-2').addEventListener('click', () => saveSuite().catch((error) => showStatus(String(error), true)));
   $('run-suite').addEventListener('click', () => runSuite().catch((error) => showStatus(String(error), true)));
+  $('stop-suite').addEventListener('click', () => stopSuite().catch((error) => showStatus(String(error), true)));
+  $('export-html').addEventListener('click', () => exportRun('html'));
+  $('export-junit').addEventListener('click', () => exportRun('junit'));
+  $('suite-actions-btn').addEventListener('click', (event) => {
+    event.stopPropagation();
+    const menu = $('suite-actions-menu');
+    menu.hidden = !menu.hidden;
+  });
+  document.addEventListener('click', () => {
+    const menu = $('suite-actions-menu');
+    if (menu) menu.hidden = true;
+  });
+  document.querySelectorAll('#suite-actions-menu button').forEach((button) => {
+    button.addEventListener('click', () => suiteAction(button.dataset.suiteAction).catch((error) => showStatus(String(error), true)));
+  });
   document.querySelectorAll('#result-tabs button').forEach((button) => button.addEventListener('click', () => switchResultTab(button.dataset.tab)));
 })().catch((error) => showStatus(String(error), true));
 `;

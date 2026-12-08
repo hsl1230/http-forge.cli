@@ -24,6 +24,7 @@ import {
   type TestSuite,
 } from '@http-forge/core';
 import { randomUUID } from 'node:crypto';
+import * as fs from 'node:fs';
 import * as http from 'node:http';
 import { URL } from 'node:url';
 import { openBrowser } from './browser';
@@ -71,6 +72,7 @@ interface LiveRunRecord {
   results: Array<Record<string, unknown>>;
   progress?: Record<string, unknown>;
   summary?: unknown;
+  suiteRunId?: string;
   error?: string;
   startedAt: string;
   finishedAt?: string;
@@ -105,6 +107,7 @@ function createLiveRun(
 function createLiveObserver(record: LiveRunRecord): ISuiteRunObserver {
   return {
     onRunStart: (info) => {
+      record.suiteRunId = info.runId;
       pushLiveLog(record, `Run started: ${info.suiteName} (${info.totalRequests} requests, ${info.iterations} iteration(s))`);
     },
     onRequestResult: (info) => {
@@ -225,6 +228,7 @@ export async function startViewer(parsed: ViewArgs): Promise<void> {
   files.set('suite.html', renderSuiteEditorPage());
   files.set('environment.html', renderEnvironmentEditorPage());
   const liveRuns = new Map<string, LiveRunRecord>();
+  const liveRunAborts = new Map<string, AbortController>();
 
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url ?? '/', 'http://localhost');
@@ -418,13 +422,23 @@ export async function startViewer(parsed: ViewArgs): Promise<void> {
         return;
       }
 
-      if (pathname === '/api/runs' && req.method === 'GET') {
+      if (pathname === '/api/runs' && (req.method === 'GET' || req.method === 'DELETE')) {
         const suiteId = url.searchParams.get('suiteId');
         if (!suiteId) {
           sendJson(res, 400, { error: 'suiteId is required' });
           return;
         }
         const storage = new ResultStorageService(container.config);
+        if (req.method === 'DELETE') {
+          const runId = url.searchParams.get('runId');
+          if (!runId) {
+            sendJson(res, 400, { error: 'runId is required for delete' });
+            return;
+          }
+          await storage.deleteRun(suiteId, runId);
+          sendJson(res, 200, { deleted: true, runId });
+          return;
+        }
         sendJson(res, 200, await storage.listRuns(suiteId));
         return;
       }
@@ -448,6 +462,32 @@ export async function startViewer(parsed: ViewArgs): Promise<void> {
           }
         }
         sendJson(res, 200, { manifest, summaries });
+        return;
+      }
+
+      if (pathname === '/api/runs/report' && req.method === 'GET') {
+        const suiteId = url.searchParams.get('suiteId');
+        const runId = url.searchParams.get('runId');
+        const format = url.searchParams.get('format') === 'junit' ? 'junit' : 'html';
+        if (!suiteId || !runId) {
+          sendJson(res, 400, { error: 'suiteId and runId are required' });
+          return;
+        }
+        const storage = new ResultStorageService(container.config);
+        const reportPath = format === 'junit'
+          ? await storage.generateJunitReport(suiteId, runId)
+          : await storage.regenerateHtmlReport(suiteId, runId);
+        if (!reportPath || !fs.existsSync(reportPath)) {
+          sendJson(res, 404, { error: 'Report could not be generated' });
+          return;
+        }
+        const content = fs.readFileSync(reportPath, 'utf-8');
+        const extension = format === 'junit' ? 'xml' : 'html';
+        res.writeHead(200, {
+          'Content-Type': format === 'junit' ? 'application/xml; charset=utf-8' : 'text/html; charset=utf-8',
+          'Content-Disposition': `attachment; filename="http-forge-${runId}.${extension}"`,
+        });
+        res.end(content);
         return;
       }
 
@@ -544,11 +584,14 @@ export async function startViewer(parsed: ViewArgs): Promise<void> {
           ? body.environment
           : selectedEnvironment;
         const record = createLiveRun(liveRuns, 'suite', `Suite ${suiteId}`);
+        const abort = new AbortController();
+        liveRunAborts.set(record.id, abort);
         void runSuite({
           workspaceFolder: parsed.workspace,
           suiteId,
           environment,
           include: ['perRequest'],
+          abortSignal: abort.signal,
           observer: createLiveObserver(record),
           onConsoleOutput: (messages) => {
             for (const message of messages) pushLiveLog(record, `[console] ${message}`);
@@ -564,7 +607,8 @@ export async function startViewer(parsed: ViewArgs): Promise<void> {
             record.error = error instanceof Error ? error.message : String(error);
             pushLiveLog(record, `[error] ${record.error}`);
             record.finishedAt = new Date().toISOString();
-          });
+          })
+          .finally(() => liveRunAborts.delete(record.id));
         sendJson(res, 202, { runId: record.id });
         return;
       }
@@ -576,11 +620,14 @@ export async function startViewer(parsed: ViewArgs): Promise<void> {
           ? body.environment
           : selectedEnvironment;
         const record = createLiveRun(liveRuns, 'collection', `Collection ${collectionId}`);
+        const abort = new AbortController();
+        liveRunAborts.set(record.id, abort);
         void runCollection({
           workspaceFolder: parsed.workspace,
           collectionId,
           environment,
           include: ['perRequest'],
+          abortSignal: abort.signal,
           observer: createLiveObserver(record),
           onConsoleOutput: (messages) => {
             for (const message of messages) pushLiveLog(record, `[console] ${message}`);
@@ -596,7 +643,8 @@ export async function startViewer(parsed: ViewArgs): Promise<void> {
             record.error = error instanceof Error ? error.message : String(error);
             pushLiveLog(record, `[error] ${record.error}`);
             record.finishedAt = new Date().toISOString();
-          });
+          })
+          .finally(() => liveRunAborts.delete(record.id));
         sendJson(res, 202, { runId: record.id });
         return;
       }
@@ -613,12 +661,15 @@ export async function startViewer(parsed: ViewArgs): Promise<void> {
           ? body.environment
           : selectedEnvironment;
         const record = createLiveRun(liveRuns, 'folder', `Folder ${folderPath}`);
+        const abort = new AbortController();
+        liveRunAborts.set(record.id, abort);
         void runFolder({
           workspaceFolder: parsed.workspace,
           collectionId,
           folderPath,
           environment,
           include: ['perRequest'],
+          abortSignal: abort.signal,
           observer: createLiveObserver(record),
           onConsoleOutput: (messages) => {
             for (const message of messages) pushLiveLog(record, `[console] ${message}`);
@@ -634,8 +685,24 @@ export async function startViewer(parsed: ViewArgs): Promise<void> {
             record.error = error instanceof Error ? error.message : String(error);
             pushLiveLog(record, `[error] ${record.error}`);
             record.finishedAt = new Date().toISOString();
-          });
+          })
+          .finally(() => liveRunAborts.delete(record.id));
         sendJson(res, 202, { runId: record.id });
+        return;
+      }
+
+      const stopMatch = pathname.match(/^\/api\/live\/([^/]+)\/stop$/);
+      if (stopMatch && req.method === 'POST') {
+        const runId = decodeURIComponent(stopMatch[1]);
+        const abort = liveRunAborts.get(runId);
+        if (!abort) {
+          sendJson(res, 404, { error: 'Live run not found or already finished' });
+          return;
+        }
+        abort.abort();
+        const record = liveRuns.get(runId);
+        if (record) pushLiveLog(record, 'Stop requested.');
+        sendJson(res, 200, { stopped: true, runId });
         return;
       }
 
@@ -858,6 +925,16 @@ export async function startViewer(parsed: ViewArgs): Promise<void> {
           }
           const suite = await container.testSuite.createSuite(name);
           sendJson(res, 201, { id: suite.id, name: suite.name });
+          return;
+        }
+        if (segments.length === 4 && segments[3] === 'duplicate' && req.method === 'POST') {
+          const source = await container.testSuite.getSuite(segments[2]);
+          if (!source) {
+            sendJson(res, 404, { error: 'Suite not found' });
+            return;
+          }
+          const duplicate = await container.testSuite.duplicateSuite(source.id, source.name + ' (Copy)');
+          sendJson(res, 201, { id: duplicate.id, name: duplicate.name });
           return;
         }
         if (segments.length === 3) {

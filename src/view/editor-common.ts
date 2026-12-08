@@ -16,6 +16,13 @@ export const EDITOR_STYLES = `
 .embedded .editor-page{max-width:none;padding:.5rem .8rem}
 .editor-header{display:flex;gap:1rem;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line);padding:.7rem 1.2rem;margin-bottom:1rem;flex-wrap:wrap}
 .editor-header h1{font-size:1.1rem;margin:0}.editor-header .muted{color:#777;font-size:.85rem}
+.suite-toolbar{display:flex;gap:.5rem;align-items:center;margin-bottom:.6rem;flex-wrap:wrap}
+.suite-toolbar .context-menu{top:2rem;left:0}
+.progress-section{border:1px solid var(--line);border-radius:.4rem;padding:.5rem .6rem;margin:.6rem 0}
+.progress-header{display:flex;justify-content:space-between;font-size:.85rem;margin-bottom:.3rem}
+.progress-bar-container{height:10px;background:var(--bg);border-radius:999px;overflow:hidden}
+.progress-bar{height:100%;width:0;background:var(--vscode-focusBorder,#007acc);transition:width .2s}
+.progress-stats{display:flex;gap:.8rem;margin-top:.3rem;font-size:.8rem;color:#777}
 .suite-layout{display:grid;grid-template-columns:minmax(300px,440px) minmax(0,1fr);min-height:72vh;border:1px solid var(--line);border-radius:.5rem;overflow:hidden}
 .suite-left{border-right:1px solid var(--line);padding:.8rem;display:flex;flex-direction:column;min-width:0}
 .suite-right{padding:.8rem;min-width:0;overflow:auto}

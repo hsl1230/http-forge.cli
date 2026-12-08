@@ -25,6 +25,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Limited right-side scrolling to the active editor pane and the HTTP Forge console pane, fixed drag-resizing while an iframe editor is open, and kept console output to concise HTTP Forge channel-style messages instead of full JSON payloads.
 - Suite page Results/Statistics/History now render summary cards, per-request pass/fail rows, response-time min/avg/P95/P99/max tables, error summaries, and loadable run history.
 - Suite flow nodes are now a foldable tree: every node with children has an expand/collapse twisty, preserving state while editing nested blocks, conditionals, loops, switches, and requests.
+- Suite page now mirrors the extension's suite workflow more closely: Suites actions menu (open/new/rename/duplicate/delete/refresh), Run/Stop with abort support, live progress bar and counters, HTML/JUnit export for saved runs, deletable history entries, branch actions (+ Then/+ Else/+ Case/+ Default/+ Child), and typed node forms for if/while/for/switch/block.
 - Suite, collection, and folder runs now stream into the workbench through background live runs: the console receives observer and script logs as each request completes, and the suite page updates its summary, Results, and Statistics panels incrementally instead of waiting for the final JSON.
 
 ### Fixed
