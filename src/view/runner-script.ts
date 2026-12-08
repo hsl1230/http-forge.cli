@@ -14,6 +14,7 @@ const state = {
   collectionDetail: null,
   suiteDetail: null,
   environmentDetail: null,
+  globalDetail: null,
   folderNode: null,
   tab: 'params',
   responseTab: 'body',
@@ -479,45 +480,7 @@ function renderRequest() {
   });
   pane('auth', (box) => {
     hint(box, 'Request authorization. Changes are saved with the request.');
-    const auth = detail.auth || { type: 'inherit' };
-    const typeRow = document.createElement('label');
-    typeRow.className = 'setting-row';
-    const typeLabel = document.createElement('span');
-    typeLabel.textContent = 'Type';
-    const typeSelect = document.createElement('select');
-    typeSelect.id = 'auth-type';
-    for (const value of ['inherit', 'none', 'bearer', 'basic', 'apikey', 'oauth2']) {
-      const option = document.createElement('option');
-      option.value = value;
-      option.textContent = value;
-      typeSelect.appendChild(option);
-    }
-    typeSelect.value = auth.type || 'inherit';
-    typeRow.append(typeLabel, typeSelect);
-    box.appendChild(typeRow);
-
-    const fields = document.createElement('div');
-    box.appendChild(fields);
-    const renderAuthFields = () => {
-      fields.innerHTML = '';
-      const type = typeSelect.value;
-      if (type === 'bearer') {
-        fieldInput(fields, 'auth-bearer', 'Token', auth.bearerToken || '');
-      } else if (type === 'basic') {
-        fieldInput(fields, 'auth-basic-user', 'Username', auth.basicAuth?.username || '');
-        fieldInput(fields, 'auth-basic-pass', 'Password', auth.basicAuth?.password || '', 'password');
-      } else if (type === 'apikey') {
-        fieldInput(fields, 'auth-apikey-key', 'Key name', auth.apikey?.key || '');
-        fieldInput(fields, 'auth-apikey-value', 'Key value', auth.apikey?.value || '');
-        fieldSelect(fields, 'auth-apikey-in', 'Add to', ['header', 'query'], auth.apikey?.in || 'header');
-      } else if (type === 'oauth2') {
-        hint(fields, 'OAuth 2.0 configuration is preserved. Token acquisition is handled by the HTTP Forge extension.');
-      } else {
-        hint(fields, 'No additional fields for this authorization type.');
-      }
-    };
-    typeSelect.addEventListener('change', renderAuthFields);
-    renderAuthFields();
+    authEditor(box, detail.auth, 'request');
   });
 
   pane('scripts', (box) => {
@@ -861,12 +824,7 @@ function renderSuiteNodes(nodes, parent, level, query) {
       },
       onClick: () => {
         if (node.type === 'suite') {
-          state.selectedSuiteId = node.id;
-          state.selectedNode = { type: 'suite', id: node.id, name: node.name };
-          setMode('suite');
-          loadSuiteEditor(node.id).catch(showError);
-          renderSuiteTree();
-          renderCollectionTree();
+          location.href = '/suite.html?id=' + encodeURIComponent(node.id);
         }
       },
       onContextMenu: (event) => suiteContextMenu(event, node),
@@ -911,7 +869,7 @@ function renderEnvironmentTree() {
       badge: environment.active ? 'active' : '',
       selected: state.selectedEnvironment === environment.name,
       onToggle: () => undefined,
-      onClick: () => { openEnvironment(environment.name).catch(showError); },
+      onClick: () => { location.href = '/environment.html?name=' + encodeURIComponent(environment.name); },
       onContextMenu: (event) => environmentContextMenu(event, environment),
     }));
     root.appendChild(li);
@@ -944,6 +902,9 @@ async function loadTree(preferredCollectionId) {
   if (!state.tree.collections.some((collection) => collection.id === state.collectionId)) {
     state.collectionId = state.tree.collections[0] ? state.tree.collections[0].id : null;
   }
+  if (state.expanded.size === 0 && state.collectionId) {
+    state.expanded.add('col-root:' + state.collectionId);
+  }
   state.selectedEnvironment = state.tree.selectedEnvironment;
   state.workspace = {
     ...(state.workspace || {}),
@@ -974,11 +935,11 @@ async function selectTreeNode(node, collectionId) {
   $('collection-name').textContent = current ? current.name : '';
 
   if (node.type === 'collection') {
-    setMode('collection');
-    await loadCollectionEditor(collectionId);
+    location.href = '/collection.html?id=' + encodeURIComponent(collectionId);
+    return;
   } else if (node.type === 'folder') {
-    state.folderNode = node;
-    renderFolderEditor(node, collectionId);
+    location.href = '/folder.html?collectionId=' + encodeURIComponent(collectionId) + '&id=' + encodeURIComponent(node.id);
+    return;
   } else if (node.type === 'request') {
     setMode('request');
     await selectRequest(node.id);
@@ -1010,17 +971,65 @@ function setMode(mode) {
   if (!isRequest) $('editor').innerHTML = '';
 }
 
-function panelHeading(box, title, subtitle) {
-  const heading = document.createElement('h2');
-  heading.className = 'panel-title';
-  heading.textContent = title;
-  box.appendChild(heading);
-  if (subtitle) {
-    const text = document.createElement('p');
-    text.className = 'panel-subtitle';
-    text.textContent = subtitle;
-    box.appendChild(text);
+function authEditor(box, auth, prefix) {
+  const current = auth || { type: 'inherit' };
+  const typeRow = document.createElement('label');
+  typeRow.className = 'setting-row';
+  const typeLabel = document.createElement('span');
+  typeLabel.textContent = 'Type';
+  const typeSelect = document.createElement('select');
+  typeSelect.id = prefix + '-auth-type';
+  for (const value of ['inherit', 'none', 'bearer', 'basic', 'apikey', 'oauth2']) {
+    const option = document.createElement('option');
+    option.value = value;
+    option.textContent = value;
+    typeSelect.appendChild(option);
   }
+  typeSelect.value = current.type || 'inherit';
+  typeRow.append(typeLabel, typeSelect);
+  box.appendChild(typeRow);
+
+  const fields = document.createElement('div');
+  fields.id = prefix + '-auth-fields';
+  box.appendChild(fields);
+  const renderFields = () => {
+    fields.innerHTML = '';
+    const type = typeSelect.value;
+    if (type === 'bearer') {
+      fieldInput(fields, prefix + '-auth-bearer', 'Token', current.bearerToken || '');
+    } else if (type === 'basic') {
+      fieldInput(fields, prefix + '-auth-basic-user', 'Username', current.basicAuth?.username || '');
+      fieldInput(fields, prefix + '-auth-basic-pass', 'Password', current.basicAuth?.password || '', 'password');
+    } else if (type === 'apikey') {
+      fieldInput(fields, prefix + '-auth-apikey-key', 'Key name', current.apikey?.key || '');
+      fieldInput(fields, prefix + '-auth-apikey-value', 'Key value', current.apikey?.value || '');
+      fieldSelect(fields, prefix + '-auth-apikey-in', 'Add to', ['header', 'query'], current.apikey?.in || 'header');
+    } else if (type === 'oauth2') {
+      hint(fields, 'OAuth 2.0 configuration is preserved. Token acquisition is handled by the HTTP Forge extension.');
+    } else {
+      hint(fields, 'No additional fields for this authorization type.');
+    }
+  };
+  typeSelect.addEventListener('change', renderFields);
+  renderFields();
+}
+
+function collectAuth(prefix, existing) {
+  const type = $(prefix + '-auth-type')?.value;
+  if (!type) return undefined;
+  const auth = { type };
+  if (type === 'bearer') auth.bearerToken = $(prefix + '-auth-bearer')?.value || '';
+  else if (type === 'basic') auth.basicAuth = {
+    username: $(prefix + '-auth-basic-user')?.value || '',
+    password: $(prefix + '-auth-basic-pass')?.value || '',
+  };
+  else if (type === 'apikey') auth.apikey = {
+    key: $(prefix + '-auth-apikey-key')?.value || '',
+    value: $(prefix + '-auth-apikey-value')?.value || '',
+    in: $(prefix + '-auth-apikey-in')?.value === 'query' ? 'query' : 'header',
+  };
+  else if (type === 'oauth2') auth.oauth2 = (existing && existing.oauth2) || { grantType: 'authorization_code' };
+  return auth;
 }
 
 async function runCollectionById(collectionId) {
@@ -1053,9 +1062,12 @@ function collectionContextMenu(event, node, collectionId) {
   const scoped = { ...node, collectionId };
   const items = [];
   if (node.type === 'collection') {
-    items.push({ label: 'Open collection', action: () => selectTreeNode(node, collectionId) });
+    items.push({ label: 'Open collection editor', action: () => { location.href = '/collection.html?id=' + encodeURIComponent(collectionId); } });
+    items.push({ label: 'New request', action: () => { state.selectedNode = scoped; return createRequest(); } });
+    items.push({ label: 'New folder', action: () => { state.selectedNode = scoped; return createFolder(); } });
     items.push({ label: 'Run collection', action: () => runCollectionById(collectionId) });
   } else if (node.type === 'folder') {
+    items.push({ label: 'Open folder editor', action: () => { location.href = '/folder.html?collectionId=' + encodeURIComponent(collectionId) + '&id=' + encodeURIComponent(node.id); } });
     items.push({ label: 'New request here', action: () => { state.selectedNode = scoped; return createRequest(); } });
     items.push({ label: 'New folder here', action: () => { state.selectedNode = scoped; return createFolder(); } });
     items.push({ label: 'Run folder', action: () => runFolderFor(collectionId, node.path) });
@@ -1074,7 +1086,7 @@ function collectionContextMenu(event, node, collectionId) {
 function suiteContextMenu(event, node) {
   if (node.type === 'suite') {
     showContextMenu(event, [
-      { label: 'Open suite editor', action: () => { state.selectedSuiteId = node.id; state.selectedNode = { type: 'suite', id: node.id, name: node.name }; setMode('suite'); return loadSuiteEditor(node.id); } },
+      { label: 'Open suite editor', action: () => { location.href = '/suite.html?id=' + encodeURIComponent(node.id); } },
       { label: 'Run suite', action: () => { state.selectedSuiteId = node.id; return runSelectedSuite(); } },
       { label: 'Rename suite', action: () => { state.selectedSuiteId = node.id; state.selectedNode = { type: 'suite', id: node.id, name: node.name }; return renameSuite(); } },
       { label: 'Delete suite', action: () => { state.selectedSuiteId = node.id; return deleteSuite(); } },
@@ -1088,191 +1100,10 @@ function suiteContextMenu(event, node) {
 
 function environmentContextMenu(event, environment) {
   showContextMenu(event, [
-    { label: 'Edit environment', action: () => openEnvironment(environment.name) },
+    { label: 'Edit environment', action: () => { location.href = '/environment.html?name=' + encodeURIComponent(environment.name); } },
     { label: 'Set active', action: () => selectEnvironment(environment.name) },
     { label: 'Delete environment', action: () => { state.selectedEnvironment = environment.name; return deleteEnvironment(); } },
   ]);
-}
-
-async function loadCollectionEditor(collectionId) {
-  state.collectionDetail = await api('/api/collections/' + encodeURIComponent(collectionId));
-  renderCollectionEditor(state.collectionDetail);
-}
-
-function renderCollectionEditor(data) {
-  const editor = $('editor');
-  editor.innerHTML = '';
-  panelHeading(editor, data.name, 'Collection · ' + data.requestCount + ' request(s)');
-  fieldInput(editor, 'collection-name-editor', 'Name', data.name);
-  const descriptionLabel = document.createElement('label');
-  descriptionLabel.className = 'setting-row';
-  const descriptionName = document.createElement('span');
-  descriptionName.textContent = 'Description';
-  const description = document.createElement('textarea');
-  description.id = 'collection-description-editor';
-  description.value = data.description || '';
-  descriptionLabel.append(descriptionName, description);
-  editor.appendChild(descriptionLabel);
-
-  const variablesTitle = document.createElement('h3');
-  variablesTitle.textContent = 'Collection Variables';
-  editor.appendChild(variablesTitle);
-  const variables = document.createElement('div');
-  variables.id = 'collection-vars-editor';
-  variables.className = 'kv';
-  editor.appendChild(variables);
-  kvEditor(variables, Object.entries(data.variables || {}).map(([key, value]) => ({ key, value: String(value) })), {
-    keyProvider: inputCompletionProvider('variable'),
-    valueProvider: inputCompletionProvider('variable'),
-  });
-
-  const actions = document.createElement('div');
-  actions.className = 'panel-actions';
-  const save = document.createElement('button');
-  save.className = 'primary';
-  save.textContent = 'Save collection';
-  save.addEventListener('click', () => saveCollectionEditor().catch(showError));
-  const run = document.createElement('button');
-  run.className = 'secondary';
-  run.textContent = 'Run collection';
-  run.addEventListener('click', () => runCollectionById(data.id));
-  actions.append(save, run);
-  editor.appendChild(actions);
-}
-
-async function saveCollectionEditor() {
-  const id = state.collectionDetail.id;
-  await api('/api/collections/' + encodeURIComponent(id), {
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      name: $('collection-name-editor').value,
-      description: $('collection-description-editor').value,
-      variables: collectKv($('collection-vars-editor')),
-    }),
-  });
-  await loadTree(id);
-  await loadCollectionEditor(id);
-  $('save-status').textContent = 'Collection saved';
-}
-
-function renderFolderEditor(node, collectionId) {
-  setMode('folder');
-  const editor = $('editor');
-  editor.innerHTML = '';
-  panelHeading(editor, node.name, 'Folder · ' + (node.path || '(root)'));
-  const actions = document.createElement('div');
-  actions.className = 'panel-actions';
-  const add = (label, handler, primary) => {
-    const button = document.createElement('button');
-    button.className = primary ? 'primary' : 'secondary';
-    button.textContent = label;
-    button.addEventListener('click', () => handler().catch(showError));
-    actions.appendChild(button);
-  };
-  const scoped = { ...node, collectionId };
-  add('New request here', async () => { state.selectedNode = scoped; await createRequest(); }, true);
-  add('New folder here', async () => { state.selectedNode = scoped; await createFolder(); });
-  add('Rename folder', async () => { state.selectedNode = scoped; await renameItem(); });
-  add('Delete folder', async () => { state.selectedNode = scoped; await deleteItem(); });
-  add('Run folder', async () => runFolderFor(collectionId, node.path), true);
-  editor.appendChild(actions);
-  const note = document.createElement('p');
-  note.className = 'muted';
-  note.textContent = 'Requests and subfolders are shown in the Collections tree on the left.';
-  editor.appendChild(note);
-}
-
-async function loadSuiteEditor(suiteId) {
-  state.suiteDetail = await api('/api/suites/' + encodeURIComponent(suiteId));
-  renderSuiteEditor(state.suiteDetail);
-}
-
-function renderSuiteEditor(suite) {
-  setMode('suite');
-  const editor = $('editor');
-  editor.innerHTML = '';
-  panelHeading(editor, suite.name, 'Test suite · ' + (suite.folderPath || 'root'));
-  const textarea = document.createElement('textarea');
-  textarea.id = 'suite-json-editor';
-  textarea.value = JSON.stringify(suite, null, 2);
-  editor.appendChild(textarea);
-  const actions = document.createElement('div');
-  actions.className = 'panel-actions';
-  const save = document.createElement('button');
-  save.className = 'primary';
-  save.textContent = 'Save suite';
-  save.addEventListener('click', () => saveSuiteEditor().catch(showError));
-  const run = document.createElement('button');
-  run.className = 'secondary';
-  run.textContent = 'Run suite';
-  run.addEventListener('click', () => { state.selectedSuiteId = suite.id; runSelectedSuite(); });
-  actions.append(save, run);
-  editor.appendChild(actions);
-}
-
-async function saveSuiteEditor() {
-  const suiteId = state.suiteDetail.id;
-  const parsed = JSON.parse($('suite-json-editor').value);
-  await api('/api/suites/' + encodeURIComponent(suiteId), {
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ suite: parsed }),
-  });
-  await loadTree();
-  await loadSuiteEditor(suiteId);
-  $('save-status').textContent = 'Suite saved';
-}
-
-async function loadEnvironmentEditor(name) {
-  state.environmentDetail = await api('/api/environments/' + encodeURIComponent(name));
-  renderEnvironmentEditor(state.environmentDetail);
-}
-
-function renderEnvironmentEditor(data) {
-  setMode('environment');
-  const editor = $('editor');
-  editor.innerHTML = '';
-  panelHeading(editor, data.name, 'Environment variables');
-  const variables = document.createElement('div');
-  variables.id = 'environment-vars-editor';
-  variables.className = 'kv';
-  editor.appendChild(variables);
-  kvEditor(variables, Object.entries(data.variables || {}).map(([key, value]) => ({ key, value: String(value) })), {
-    keyProvider: inputCompletionProvider('variable'),
-    valueProvider: inputCompletionProvider('variable'),
-  });
-  const actions = document.createElement('div');
-  actions.className = 'panel-actions';
-  const save = document.createElement('button');
-  save.className = 'primary';
-  save.textContent = 'Save environment';
-  save.addEventListener('click', () => saveEnvironmentEditor().catch(showError));
-  const activate = document.createElement('button');
-  activate.className = 'secondary';
-  activate.textContent = 'Set active';
-  activate.addEventListener('click', () => selectEnvironment(data.name).catch(showError));
-  actions.append(save, activate);
-  editor.appendChild(actions);
-}
-
-async function saveEnvironmentEditor() {
-  const name = state.environmentDetail.name;
-  await api('/api/environments/' + encodeURIComponent(name), {
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ variables: collectKv($('environment-vars-editor')) }),
-  });
-  await loadTree();
-  await loadEnvironmentEditor(name);
-  $('save-status').textContent = 'Environment saved';
-}
-
-async function openEnvironment(name) {
-  await selectEnvironment(name);
-  setMode('environment');
-  await loadEnvironmentEditor(name);
-  renderEnvironmentTree();
 }
 
 async function loadRequests() {
@@ -1311,22 +1142,8 @@ async function saveSelected() {
     },
     settings: collectSettings(),
   };
-  const authType = $('auth-type')?.value;
-  if (authType) {
-    const auth = { type: authType };
-    if (authType === 'bearer') auth.bearerToken = $('auth-bearer')?.value || '';
-    else if (authType === 'basic') auth.basicAuth = {
-      username: $('auth-basic-user')?.value || '',
-      password: $('auth-basic-pass')?.value || '',
-    };
-    else if (authType === 'apikey') auth.apikey = {
-      key: $('auth-apikey-key')?.value || '',
-      value: $('auth-apikey-value')?.value || '',
-      in: $('auth-apikey-in')?.value === 'query' ? 'query' : 'header',
-    };
-    else if (authType === 'oauth2') auth.oauth2 = (state.detail.auth && state.detail.auth.oauth2) || { grantType: 'authorization_code' };
-    payload.auth = auth;
-  }
+  const auth = collectAuth('request', state.detail.auth);
+  if (auth) payload.auth = auth;
   if (bodyEditor) {
     payload.body = {
       type: (state.detail.body && state.detail.body.type) || 'raw',

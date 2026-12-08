@@ -14,7 +14,9 @@ import {
   runFolder,
   runRequest,
   runSuite,
+  ResultStorageService,
   type Collection,
+  type CollectionFolderItem,
   type CollectionRequestItem,
   type RequestAuth,
   type TestSuite,
@@ -33,9 +35,29 @@ import {
   toStringRecord,
   toUnknownRecord,
 } from './request-mappers';
+import { renderCollectionEditorPage } from './collection-editor-page';
+import { renderEnvironmentEditorPage } from './environment-editor-page';
+import { renderFolderEditorPage } from './folder-editor-page';
 import { renderRunnerPage, withViewerChrome } from './runner-page';
+import { renderSuiteEditorPage } from './suite-editor-page';
 import type { RunnerRequest, ViewArgs, ViewerWorkspace } from './types';
 import { buildSuiteTree, mapCollectionItems } from './workspace-tree';
+
+/** Depth-first folder lookup with its display path. */
+function findFolderEntry(
+  items: Collection['items'],
+  folderId: string,
+  parentPath = '',
+): { folder: CollectionFolderItem; path: string } | undefined {
+  for (const item of items) {
+    if (item.type !== 'folder') continue;
+    const path = parentPath ? `${parentPath}/${item.name}` : item.name;
+    if (item.id === folderId) return { folder: item, path };
+    const nested = findFolderEntry(item.items ?? [], folderId, path);
+    if (nested) return nested;
+  }
+  return undefined;
+}
 
 function openBrowserOnListen(url: string, shouldOpen: boolean): void {
   if (shouldOpen) openBrowser(url);
@@ -111,6 +133,10 @@ export async function startViewer(parsed: ViewArgs): Promise<void> {
     selectedEnvironment,
   };
   files.set('runner.html', renderRunnerPage(collection.name, workspace));
+  files.set('collection.html', renderCollectionEditorPage());
+  files.set('folder.html', renderFolderEditorPage());
+  files.set('suite.html', renderSuiteEditorPage());
+  files.set('environment.html', renderEnvironmentEditorPage());
 
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url ?? '/', 'http://localhost');
@@ -149,6 +175,35 @@ export async function startViewer(parsed: ViewArgs): Promise<void> {
         // Names only: never expose environment values (they may hold secrets).
         sendJson(res, 200, { variables: [...variableKeys].sort() });
         return;
+      }
+
+      if (pathname === '/api/globals') {
+        if (req.method === 'GET') {
+          sendJson(res, 200, {
+            variables: container.environmentConfig.getSharedConfig()?.globalVariables ?? {},
+          });
+          return;
+        }
+        if (req.method === 'PUT') {
+          const body = await readJsonObject(req);
+          if (!body.variables || typeof body.variables !== 'object' || Array.isArray(body.variables)) {
+            sendJson(res, 400, { error: 'variables object is required' });
+            return;
+          }
+          const shared = container.environmentConfig.getSharedConfig();
+          if (!shared) {
+            sendJson(res, 404, { error: 'Shared environment config not found' });
+            return;
+          }
+          shared.globalVariables = Object.fromEntries(
+            Object.entries(body.variables as Record<string, unknown>)
+              .map(([key, value]) => [key, String(value ?? '')]),
+          );
+          container.environmentConfig.saveSharedConfig(shared);
+          container.environmentConfig.clearGlobalVariables();
+          sendJson(res, 200, { updated: true, variables: shared.globalVariables });
+          return;
+        }
       }
 
       if (pathname === '/api/requests') {
@@ -275,6 +330,17 @@ export async function startViewer(parsed: ViewArgs): Promise<void> {
         return;
       }
 
+      if (pathname === '/api/runs' && req.method === 'GET') {
+        const suiteId = url.searchParams.get('suiteId');
+        if (!suiteId) {
+          sendJson(res, 400, { error: 'suiteId is required' });
+          return;
+        }
+        const storage = new ResultStorageService(container.config);
+        sendJson(res, 200, await storage.listRuns(suiteId));
+        return;
+      }
+
       if (pathname === '/api/suites' && req.method === 'GET') {
         const suites = await container.testSuite.getAllSuites();
         sendJson(res, 200, suites.map((suite) => ({
@@ -393,6 +459,7 @@ export async function startViewer(parsed: ViewArgs): Promise<void> {
                 description: target.description ?? '',
                 variables: target.variables ?? {},
                 auth: target.auth ?? { type: 'inherit' },
+                scripts: target.scripts ?? {},
                 requestCount: flattenRequests(target).length,
               });
               return;
@@ -415,6 +482,8 @@ export async function startViewer(parsed: ViewArgs): Promise<void> {
               if (body.auth && typeof body.auth === 'object' && !Array.isArray(body.auth)) {
                 target.auth = body.auth as RequestAuth;
               }
+              const scripts = toScripts(body.scripts);
+              if (scripts) target.scripts = scripts;
               await container.collection.saveCollection(target);
               sendJson(res, 200, { updated: true, id: target.id, name: target.name });
               return;
@@ -499,6 +568,40 @@ export async function startViewer(parsed: ViewArgs): Promise<void> {
 
           if (segments.length === 5 && segments[3] === 'folders') {
             const folderId = segments[4];
+            if (req.method === 'GET' || req.method === 'PUT') {
+              const target = container.collection.getCollectionById(collectionId);
+              const entry = target ? findFolderEntry(target.items, folderId) : undefined;
+              if (!target || !entry) {
+                sendJson(res, 404, { error: 'Folder not found' });
+                return;
+              }
+              const folder = entry.folder;
+              if (req.method === 'GET') {
+                sendJson(res, 200, {
+                  id: folder.id,
+                  name: folder.name,
+                  path: entry.path,
+                  description: folder.description ?? '',
+                  auth: folder.auth ?? { type: 'inherit' },
+                  scripts: folder.scripts ?? {},
+                  itemCount: folder.items?.length ?? 0,
+                  collectionId,
+                  collectionName: target.name,
+                });
+                return;
+              }
+              const body = await readJsonObject(req);
+              if (typeof body.name === 'string' && body.name.trim()) folder.name = body.name.trim();
+              if (typeof body.description === 'string') folder.description = body.description;
+              if (body.auth && typeof body.auth === 'object' && !Array.isArray(body.auth)) {
+                folder.auth = body.auth as RequestAuth;
+              }
+              const folderScripts = toScripts(body.scripts);
+              if (folderScripts) folder.scripts = folderScripts;
+              await container.collection.saveCollection(target);
+              sendJson(res, 200, { updated: true, id: folder.id, name: folder.name });
+              return;
+            }
             if (req.method === 'PATCH') {
               const body = await readJsonObject(req);
               const name = String(body.name ?? '').trim();

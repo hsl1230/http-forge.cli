@@ -582,10 +582,14 @@ documentation pages come from the same static bundle as `docs`; `/runner.html`
 adds:
 
 - extension-style collapsible trees for Collections, Test Suites, and Environments;
-- right-click context menus per tree node (collection, folder, request, suite, environment);
+- right-click context menus per tree node (collection, folder, request, suite, environment), including new request/folder on collections;
 - multi-collection switching and environment selection (loaded from the workspace);
 - collection/folder/request create, rename, and delete actions;
-- main-area editors for collection metadata/variables, folder actions, suite JSON (save + run), and environment variables;
+- dedicated editor pages with separate scripts:
+  - `collection.html`: Overview, Variables, Authorization, Scripts
+  - `folder.html`: Overview, Authorization, Scripts
+  - `suite.html`: extension-style suite layout with a flow-node panel, config/results/statistics/history tabs, and node type/editor modals
+  - `environment.html`: Variables, Globals
 - a filterable workspace tree;
 - request saving back to the collection;
 - editable method, URL, query parameters, headers, body, variables, pre-request
