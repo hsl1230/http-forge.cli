@@ -73,6 +73,9 @@ http-forge discover --path ./backend --output json
 # Build a source-agnostic inventory (code + OpenAPI + HAR + cURL + collections)
 http-forge inventory build --path ./backend --openapi ./openapi.yaml --out .http-forge/inventory.json
 
+# Capture browser traffic into a HAR file (requires Playwright)
+http-forge capture --url http://localhost:3000 --out capture.har
+
 # Generate static HTML docs for a collection
 http-forge docs --collection "My API" --out .http-forge/docs/my-api
 
@@ -161,6 +164,7 @@ npm run build
 | `http-forge import ...` | Import collections and Postman environment files |
 | `http-forge generate-collection` | Alias for `import collection` (supports `--from-discovery`) |
 | `http-forge inventory <build\|add\|list>` | Build, merge, or inspect a source-agnostic API inventory |
+| `http-forge capture ...` | Record browser traffic into a HAR file (requires Playwright) |
 | `http-forge docs ...` | Generate static HTML documentation for a collection |
 | `http-forge view ...` | Serve a local read-only web viewer + request runner |
 | `http-forge generate ...` | Generate typed TypeScript API clients from collections |

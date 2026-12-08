@@ -12,6 +12,7 @@
 
 import {
   handleArchitect,
+  handleCapture,
   handleCopyAs,
   handleDiscover,
   handleDocs,
@@ -212,6 +213,14 @@ export async function main(): Promise<void> {
           break;
         }
         await handleInventory(subArgs);
+        break;
+
+      case 'capture':
+        if (isHelpFlag(subArgs[0])) {
+          await handleCapture(['--help']);
+          break;
+        }
+        await handleCapture(subArgs);
         break;
 
       case 'docs':
@@ -517,6 +526,18 @@ COMMANDS:
     Common options:
       --workspace <path>  Workspace folder (default: $HTTP_FORGE_WORKSPACE or cwd)
       --output <fmt>      Output format: json or table (default: json)
+
+  capture                 Record browser traffic into a HAR file (needs Playwright)
+    Options:
+      --url <url>          Page URL to open (required)
+      --out <file>         Output HAR file (default: capture.har)
+      --headed             Show the browser window
+      --interactive        Keep the browser open until Enter is pressed
+      --wait <ms>          Wait after page load (default: 1000)
+      --timeout <ms>       Navigation timeout (default: 30000)
+      --playwright-path <dir> Explicit node_modules directory containing Playwright
+      --executable-path <file> Explicit Chromium executable (advanced)
+      --workspace <path>   Workspace folder (default: $HTTP_FORGE_WORKSPACE or cwd)
 
   docs                    Generate static HTML documentation for a collection
     Options:

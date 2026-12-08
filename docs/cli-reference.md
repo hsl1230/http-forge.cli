@@ -13,6 +13,7 @@ Command-line interface for executing HTTP Forge collections, test suites, and MC
   - [suggest-env](#suggest-env)
   - [discover](#discover)
   - [inventory](#inventory)
+  - [capture](#capture)
   - [docs](#docs)
   - [view](#view)
   - [architect](#architect)
@@ -525,6 +526,31 @@ http-forge inventory list --inventory .http-forge/inventory.json --output table
 - `--inventory <file>` — Existing inventory to merge (`add`) or read (`list`) (default: `.http-forge/inventory.json`)
 - `--workspace <path>` — Workspace folder (default: `$HTTP_FORGE_WORKSPACE` or cwd)
 - `--output json|table` — Output format (default: `json`)
+
+---
+
+### `capture`
+
+Record browser traffic into a **HAR 1.2** file using Playwright. Playwright is an
+optional peer dependency; install it with `npm install --save-dev playwright`.
+The command only captures traffic — use `inventory build --har` or
+`import collection --har` to consume it.
+
+```bash
+http-forge capture --url https://app.example.com --out capture.har
+http-forge capture --url https://app.example.com --interactive --out login.har
+```
+
+**Options:**
+- `--url, -u <url>` — Page URL to open (required)
+- `--out, -o <file>` — Output HAR file (default: `capture.har`)
+- `--workspace <path>` — Workspace folder used to resolve Playwright
+- `--playwright-path <dir>` — Explicit `node_modules` directory containing Playwright
+- `--executable-path <file>` — Explicit Chromium executable (advanced)
+- `--headed` / `--headless` — Show or hide the browser (headless by default)
+- `--interactive` — Keep the browser open until Enter is pressed (implies headed)
+- `--wait <ms>` — Wait after page load before closing (default: `1000`)
+- `--timeout <ms>` — Navigation timeout (default: `30000`)
 
 ---
 

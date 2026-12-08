@@ -15,6 +15,7 @@ export { handleDocs } from './commands/docs';
 export { handleInventory } from './commands/inventory';
 export { handleView } from './commands/view';
 export { handleArchitect } from './commands/architect';
+export { handleCapture } from './commands/capture';
 export { handleGenerateSuite } from './commands/generate-suite';
 export { handleGenerateWorkflow } from './commands/generate-workflow';
 export { handleDrift } from './commands/drift';
