@@ -4,8 +4,30 @@ export const RUNNER_STYLES = `
 header{display:flex;gap:1rem;align-items:center;justify-content:space-between;padding:.7rem 1.2rem;border-bottom:1px solid var(--line);position:sticky;top:0;background:Canvas;z-index:2}
 header .brand{font-weight:700}header .muted,.muted{color:#777;font-size:.9rem}
 header .env{display:flex;gap:.4rem;align-items:center;font-size:.9rem}
-.layout{display:grid;grid-template-columns:300px minmax(0,1fr);min-height:calc(100vh - 53px)}
-aside{border-right:1px solid var(--line);padding:.8rem;overflow:auto;max-height:calc(100vh - 53px)}
+.layout{display:grid;grid-template-columns:var(--sidebar-width,320px) 4px minmax(0,1fr);height:calc(100vh - 53px);min-height:0;overflow:hidden}
+aside{border-right:1px solid var(--line);padding:.8rem;overflow:auto;height:100%;max-height:none}
+.resize-handle{background:var(--line);position:relative;z-index:5;flex:0 0 auto}
+.resize-handle:hover{background:var(--vscode-focusBorder,#007acc)}
+.resize-v{cursor:ew-resize}.resize-h{cursor:ns-resize;height:4px}
+.right-stack{display:grid;grid-template-rows:minmax(0,1fr) 4px var(--console-height,220px);min-width:0;min-height:0}
+.editor-area{display:flex;flex-direction:column;min-height:0;overflow:hidden}
+.editor-tabs{display:flex;background:var(--vscode-tab-inactiveBackground,#2d2d2d);border-bottom:1px solid var(--line);min-height:32px;overflow-x:auto}
+.editor-tab{display:flex;align-items:center;gap:.35rem;padding:.3rem .6rem;border:0;border-right:1px solid var(--line);border-radius:0;background:transparent;color:#808080;white-space:nowrap}
+.editor-tab.active{background:var(--vscode-editor-background,#1e1e1e);color:#fff;border-bottom:2px solid var(--vscode-focusBorder,#007acc)}
+.editor-tab .close{padding:0 .2rem;border:0;background:transparent;color:inherit}
+.editor-content{flex:1;min-height:0;overflow:hidden;position:relative}
+.request-pane{height:100%;overflow:auto;padding:1rem 1.2rem}
+.request-pane #response-content pre,.request-pane #editor pre{max-height:none;overflow:visible}
+.request-pane textarea{field-sizing:content;max-height:none}
+.resizing{user-select:none}.resizing iframe,.resizing #editor-frame{pointer-events:none}
+#editor-frame{width:100%;height:100%;border:0;display:block;background:var(--vscode-editor-background,#1e1e1e)}
+.console-area{display:flex;flex-direction:column;min-height:0;border-top:1px solid var(--line);background:var(--vscode-editor-background,#1e1e1e)}
+.console-header{display:flex;justify-content:space-between;align-items:center;padding:.3rem .7rem;border-bottom:1px solid var(--line);font-weight:600;font-size:.85rem}
+.console-output{flex:1;margin:0;overflow:auto;padding:.5rem .7rem;font-size:.8rem;background:transparent;border:0;border-radius:0;max-height:none;white-space:pre-wrap}
+.console-line{padding:.1rem 0;border-bottom:1px solid #ffffff08}
+.console-line.error{color:var(--vscode-errorForeground,#f14c4c)}
+.console-line.warn{color:#ff9800}
+.console-line.info{color:var(--vscode-foreground,#ccc)}
 aside input{width:100%;padding:.45rem .6rem;font:inherit;margin-bottom:.6rem}
 .manage{margin-bottom:.7rem;font-size:.85rem}.manage summary{cursor:pointer;color:#777;margin-bottom:.4rem}
 .manage-actions{display:flex;flex-wrap:wrap;gap:.3rem}.manage-actions button{font-size:.78rem;padding:.28rem .45rem}
@@ -60,5 +82,5 @@ button.secondary{font-size:.85rem}.actions{display:flex;gap:.6rem;align-items:ce
 table{border-collapse:collapse;width:100%;margin:.4rem 0}th,td{border:1px solid var(--line);padding:.35rem .5rem;text-align:left;vertical-align:top;font-size:.88rem}
 pre{background:var(--bg);padding:.8rem;overflow:auto;border-radius:.4rem;max-height:55vh;white-space:pre-wrap;overflow-wrap:anywhere}
 .empty{padding:2rem;text-align:center;color:#777}
-@media(max-width:820px){.layout{grid-template-columns:1fr}aside{max-height:35vh;border-right:0;border-bottom:1px solid var(--line)}}
+@media(max-width:820px){.layout{grid-template-columns:1fr;grid-template-rows:35vh 4px minmax(0,1fr)}.resize-v{display:none}aside{border-right:0;border-bottom:1px solid var(--line)}.right-stack{grid-template-rows:minmax(0,1fr) 4px 35vh}}
 `;

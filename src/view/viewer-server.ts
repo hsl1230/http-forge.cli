@@ -19,6 +19,7 @@ import {
   type CollectionFolderItem,
   type CollectionRequestItem,
   type RequestAuth,
+  type ResultSummary,
   type TestSuite,
 } from '@http-forge/core';
 import * as http from 'node:http';
@@ -338,6 +339,28 @@ export async function startViewer(parsed: ViewArgs): Promise<void> {
         }
         const storage = new ResultStorageService(container.config);
         sendJson(res, 200, await storage.listRuns(suiteId));
+        return;
+      }
+
+      if (pathname === '/api/runs/detail' && req.method === 'GET') {
+        const suiteId = url.searchParams.get('suiteId');
+        const runId = url.searchParams.get('runId');
+        if (!suiteId || !runId) {
+          sendJson(res, 400, { error: 'suiteId and runId are required' });
+          return;
+        }
+        const storage = new ResultStorageService(container.config);
+        const manifest = await storage.getManifest(suiteId, runId);
+        const summaries: ResultSummary[] = [];
+        for (let page = 1; page <= Math.max(1, manifest.totalIndexPages); page++) {
+          try {
+            const indexPage = await storage.getIndexPage(suiteId, runId, page);
+            summaries.push(...indexPage.summaries);
+          } catch {
+            // Skip a missing page; return the rest.
+          }
+        }
+        sendJson(res, 200, { manifest, summaries });
         return;
       }
 

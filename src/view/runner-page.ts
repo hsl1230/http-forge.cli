@@ -27,6 +27,7 @@ export function renderRunnerPage(collectionName: string, workspace: ViewerWorksp
           <span>Collections</span>
           <div class="tree-actions">
             <button id="new-collection" title="New collection">＋</button>
+            <button id="run-collection" title="Run selected collection">▶</button>
             <button id="refresh-collections" title="Refresh collections">⟳</button>
           </div>
         </div>
@@ -115,7 +116,7 @@ export function renderRunnerPage(collectionName: string, workspace: ViewerWorksp
 
       <section class="console-area" id="console-area">
         <div class="console-header">
-          <span>Console</span>
+          <span title="HTTP Forge output channel">HTTP Forge</span>
           <button id="clear-console" class="secondary">Clear</button>
         </div>
         <pre id="console-output" class="console-output"></pre>

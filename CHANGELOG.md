@@ -21,6 +21,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `http-forge view` left rail now uses extension-style collapsible trees for Collections, Test Suites, and Environments, with per-section management actions (create, rename, delete, run).
 - Refactored the `view` command into focused modules: CLI adapter, argument parsing, HTTP server/routes, workspace tree projection, request mappers, HTTP helpers, page rendering, browser assets, and shared types.
 - Applied the extension's VS Code dark design language to the browser workbench (title-bar header, sidebar/list colors, tabs, inputs, buttons, tables, badges, modals, context menus) for consistent visual UX across runner and editor pages.
+- Restructured the runner into three resizable panes: workspace trees on the left, tabbed request/editor host on the top right, and a console log pane on the bottom right. Collection/folder/suite/environment editors remain separate page modules but render embedded in the editor host via tabs; request and run logs stream into the console pane.
+- Limited right-side scrolling to the active editor pane and the HTTP Forge console pane, fixed drag-resizing while an iframe editor is open, and kept console output to concise HTTP Forge channel-style messages instead of full JSON payloads.
+- Suite page Results/Statistics/History now render summary cards, per-request pass/fail rows, response-time min/avg/P95/P99/max tables, error summaries, and loadable run history.
 
 ### Fixed
 

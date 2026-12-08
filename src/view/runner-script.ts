@@ -9,6 +9,9 @@ const state = {
   selectedSuiteId: null,
   selectedEnvironment: null,
   expanded: new Set(),
+  tabs: [],
+  activeTab: null,
+  tabSeq: 0,
   mode: 'request',
   detail: null,
   collectionDetail: null,
@@ -632,8 +635,13 @@ async function runSelected() {
       body: JSON.stringify(payload),
     });
     state.responseTab = 'body';
+    setRunOutput(
+      payload.method + ' ' + payload.url + ' → ' + state.response.status + ' (' + state.response.duration + ')',
+      state.response.ok ? 'info' : 'warn',
+    );
   } catch (error) {
     state.response = { error: String(error && error.message ? error.message : error) };
+    setRunOutput(state.response.error, 'error');
   } finally {
     runButton.disabled = false;
     runButton.textContent = 'Run request';
@@ -824,7 +832,8 @@ function renderSuiteNodes(nodes, parent, level, query) {
       },
       onClick: () => {
         if (node.type === 'suite') {
-          location.href = '/suite.html?id=' + encodeURIComponent(node.id);
+          state.selectedSuiteId = node.id;
+          openEditorTab({ key: 'suite:' + node.id, title: 'Suite: ' + node.name, type: 'iframe', url: '/suite.html?id=' + encodeURIComponent(node.id) + '&embedded=1' });
         }
       },
       onContextMenu: (event) => suiteContextMenu(event, node),
@@ -869,7 +878,7 @@ function renderEnvironmentTree() {
       badge: environment.active ? 'active' : '',
       selected: state.selectedEnvironment === environment.name,
       onToggle: () => undefined,
-      onClick: () => { location.href = '/environment.html?name=' + encodeURIComponent(environment.name); },
+      onClick: () => { openEditorTab({ key: 'environment:' + environment.name, title: 'Env: ' + environment.name, type: 'iframe', url: '/environment.html?name=' + encodeURIComponent(environment.name) + '&embedded=1' }); },
       onContextMenu: (event) => environmentContextMenu(event, environment),
     }));
     root.appendChild(li);
@@ -935,14 +944,13 @@ async function selectTreeNode(node, collectionId) {
   $('collection-name').textContent = current ? current.name : '';
 
   if (node.type === 'collection') {
-    location.href = '/collection.html?id=' + encodeURIComponent(collectionId);
+    openEditorTab({ key: 'collection:' + collectionId, title: 'Collection: ' + node.name, type: 'iframe', url: '/collection.html?id=' + encodeURIComponent(collectionId) + '&embedded=1' });
     return;
   } else if (node.type === 'folder') {
-    location.href = '/folder.html?collectionId=' + encodeURIComponent(collectionId) + '&id=' + encodeURIComponent(node.id);
+    openEditorTab({ key: 'folder:' + collectionId + ':' + node.id, title: 'Folder: ' + node.name, type: 'iframe', url: '/folder.html?collectionId=' + encodeURIComponent(collectionId) + '&id=' + encodeURIComponent(node.id) + '&embedded=1' });
     return;
   } else if (node.type === 'request') {
-    setMode('request');
-    await selectRequest(node.id);
+    openEditorTab({ key: 'request:' + collectionId + ':' + node.id, title: node.method + ' ' + node.name, type: 'request', requestId: node.id });
   }
 
   renderCollectionTree();
@@ -958,7 +966,7 @@ async function selectEnvironment(name) {
 }
 
 function showError(error) {
-  $('run-output').textContent = String(error && error.message ? error.message : error);
+  setRunOutput(String(error && error.message ? error.message : error), 'error');
 }
 
 function setMode(mode) {
@@ -1035,26 +1043,28 @@ function collectAuth(prefix, existing) {
 async function runCollectionById(collectionId) {
   setRunOutput('Running collection…');
   try {
-    setRunOutput(await api('/api/run/collection', {
+    const result = await api('/api/run/collection', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ collectionId, environment: $('environment').value || undefined }),
-    }));
+    });
+    logRunSummary('Collection run', result);
   } catch (error) {
-    setRunOutput(String(error && error.message ? error.message : error));
+    setRunOutput(String(error && error.message ? error.message : error), 'error');
   }
 }
 
 async function runFolderFor(collectionId, folderPath) {
   setRunOutput('Running folder…');
   try {
-    setRunOutput(await api('/api/run/folder', {
+    const result = await api('/api/run/folder', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ collectionId, folderPath, environment: $('environment').value || undefined }),
-    }));
+    });
+    logRunSummary('Folder run', result);
   } catch (error) {
-    setRunOutput(String(error && error.message ? error.message : error));
+    setRunOutput(String(error && error.message ? error.message : error), 'error');
   }
 }
 
@@ -1062,12 +1072,12 @@ function collectionContextMenu(event, node, collectionId) {
   const scoped = { ...node, collectionId };
   const items = [];
   if (node.type === 'collection') {
-    items.push({ label: 'Open collection editor', action: () => { location.href = '/collection.html?id=' + encodeURIComponent(collectionId); } });
+    items.push({ label: 'Open collection editor', action: () => openEditorTab({ key: 'collection:' + collectionId, title: 'Collection: ' + node.name, type: 'iframe', url: '/collection.html?id=' + encodeURIComponent(collectionId) + '&embedded=1' }) });
     items.push({ label: 'New request', action: () => { state.selectedNode = scoped; return createRequest(); } });
     items.push({ label: 'New folder', action: () => { state.selectedNode = scoped; return createFolder(); } });
     items.push({ label: 'Run collection', action: () => runCollectionById(collectionId) });
   } else if (node.type === 'folder') {
-    items.push({ label: 'Open folder editor', action: () => { location.href = '/folder.html?collectionId=' + encodeURIComponent(collectionId) + '&id=' + encodeURIComponent(node.id); } });
+    items.push({ label: 'Open folder editor', action: () => openEditorTab({ key: 'folder:' + collectionId + ':' + node.id, title: 'Folder: ' + node.name, type: 'iframe', url: '/folder.html?collectionId=' + encodeURIComponent(collectionId) + '&id=' + encodeURIComponent(node.id) + '&embedded=1' }) });
     items.push({ label: 'New request here', action: () => { state.selectedNode = scoped; return createRequest(); } });
     items.push({ label: 'New folder here', action: () => { state.selectedNode = scoped; return createFolder(); } });
     items.push({ label: 'Run folder', action: () => runFolderFor(collectionId, node.path) });
@@ -1086,7 +1096,7 @@ function collectionContextMenu(event, node, collectionId) {
 function suiteContextMenu(event, node) {
   if (node.type === 'suite') {
     showContextMenu(event, [
-      { label: 'Open suite editor', action: () => { location.href = '/suite.html?id=' + encodeURIComponent(node.id); } },
+      { label: 'Open suite editor', action: () => openEditorTab({ key: 'suite:' + node.id, title: 'Suite: ' + node.name, type: 'iframe', url: '/suite.html?id=' + encodeURIComponent(node.id) + '&embedded=1' }) },
       { label: 'Run suite', action: () => { state.selectedSuiteId = node.id; return runSelectedSuite(); } },
       { label: 'Rename suite', action: () => { state.selectedSuiteId = node.id; state.selectedNode = { type: 'suite', id: node.id, name: node.name }; return renameSuite(); } },
       { label: 'Delete suite', action: () => { state.selectedSuiteId = node.id; return deleteSuite(); } },
@@ -1100,7 +1110,7 @@ function suiteContextMenu(event, node) {
 
 function environmentContextMenu(event, environment) {
   showContextMenu(event, [
-    { label: 'Edit environment', action: () => { location.href = '/environment.html?name=' + encodeURIComponent(environment.name); } },
+    { label: 'Edit environment', action: () => openEditorTab({ key: 'environment:' + environment.name, title: 'Env: ' + environment.name, type: 'iframe', url: '/environment.html?name=' + encodeURIComponent(environment.name) + '&embedded=1' }) },
     { label: 'Set active', action: () => selectEnvironment(environment.name) },
     { label: 'Delete environment', action: () => { state.selectedEnvironment = environment.name; return deleteEnvironment(); } },
   ]);
@@ -1354,8 +1364,24 @@ async function deleteEnvironment() {
   await loadTree();
 }
 
-function setRunOutput(value) {
-  $('run-output').textContent = typeof value === 'string' ? value : JSON.stringify(value, null, 2);
+function setRunOutput(value, level) {
+  const output = $('console-output');
+  if (!output) return;
+  const line = document.createElement('div');
+  line.className = 'console-line ' + (level || 'info');
+  line.textContent = typeof value === 'string' ? value : JSON.stringify(value, null, 2);
+  output.appendChild(line);
+  output.scrollTop = output.scrollHeight;
+}
+
+function logRunSummary(label, result) {
+  const summary = result && result.summary ? result.summary : {};
+  const total = summary.total !== undefined ? ' (' + summary.total + ' total)' : '';
+  setRunOutput(
+    label + ': ' + (summary.passed || 0) + ' passed, ' + (summary.failed || 0) + ' failed, ' +
+    (summary.warned || 0) + ' warned' + total,
+    (summary.failed || 0) > 0 ? 'warn' : 'info',
+  );
 }
 
 async function runSelectedSuite() {
@@ -1367,13 +1393,14 @@ async function runSelectedSuite() {
   $('run-suite').disabled = true;
   setRunOutput('Running suite…');
   try {
-    setRunOutput(await api('/api/run/suite', {
+    const result = await api('/api/run/suite', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ suiteId, environment: $('environment').value || undefined }),
-    }));
+    });
+    logRunSummary('Suite run', result);
   } catch (error) {
-    setRunOutput(String(error && error.message ? error.message : error));
+    setRunOutput(String(error && error.message ? error.message : error), 'error');
   } finally {
     $('run-suite').disabled = false;
   }
@@ -1387,6 +1414,119 @@ async function runSelectedCollection() {
   } finally {
     $('run-collection').disabled = false;
   }
+}
+
+function openEditorTab(tab) {
+  const existing = state.tabs.find((entry) => entry.key === tab.key);
+  if (existing) {
+    state.activeTab = existing.id;
+  } else {
+    const entry = { ...tab, id: state.tabSeq++ };
+    state.tabs.push(entry);
+    state.activeTab = entry.id;
+  }
+  renderEditorTabs();
+}
+
+function closeEditorTab(id) {
+  state.tabs = state.tabs.filter((tab) => tab.id !== id);
+  if (state.activeTab === id) {
+    state.activeTab = state.tabs.length ? state.tabs[state.tabs.length - 1].id : null;
+  }
+  renderEditorTabs();
+}
+
+function renderEditorTabs() {
+  const bar = $('editor-tabs');
+  if (!bar) return;
+  bar.innerHTML = '';
+  for (const tab of state.tabs) {
+    const button = document.createElement('button');
+    button.className = 'editor-tab' + (tab.id === state.activeTab ? ' active' : '');
+    const label = document.createElement('span');
+    label.textContent = tab.title;
+    const close = document.createElement('button');
+    close.className = 'close';
+    close.textContent = '×';
+    close.title = 'Close';
+    close.addEventListener('click', (event) => {
+      event.stopPropagation();
+      closeEditorTab(tab.id);
+    });
+    button.append(label, close);
+    button.addEventListener('click', () => {
+      state.activeTab = tab.id;
+      renderEditorTabs();
+    });
+    bar.appendChild(button);
+  }
+  renderEditorContent();
+}
+
+function renderEditorContent() {
+  const active = state.tabs.find((tab) => tab.id === state.activeTab);
+  const requestPane = $('request-pane');
+  const frame = $('editor-frame');
+  if (!requestPane || !frame) return;
+  if (!active || active.type === 'request') {
+    requestPane.hidden = false;
+    frame.hidden = true;
+    frame.removeAttribute('src');
+    if (active && active.requestId && active.requestId !== state.selectedId) {
+      selectRequest(active.requestId).catch(showError);
+    }
+    return;
+  }
+  requestPane.hidden = true;
+  frame.hidden = false;
+  frame.src = active.url;
+}
+
+function initResizers() {
+  const layout = $('layout');
+  const sidebar = $('sidebar');
+  const consoleArea = $('console-area');
+  if (!layout || !sidebar || !consoleArea) return;
+
+  try {
+    const saved = JSON.parse(localStorage.getItem('hf-viewer-layout') || '{}');
+    if (saved.sidebar) layout.style.setProperty('--sidebar-width', saved.sidebar + 'px');
+    if (saved.console) layout.style.setProperty('--console-height', saved.console + 'px');
+  } catch (error) { /* ignore corrupt layout state */ }
+
+  let drag = null;
+  $('resize-v').addEventListener('mousedown', (event) => {
+    drag = { type: 'v', start: event.clientX, size: sidebar.offsetWidth };
+    document.body.style.cursor = 'ew-resize';
+    document.body.classList.add('resizing');
+    event.preventDefault();
+  });
+  $('resize-h').addEventListener('mousedown', (event) => {
+    drag = { type: 'h', start: event.clientY, size: consoleArea.offsetHeight };
+    document.body.style.cursor = 'ns-resize';
+    document.body.classList.add('resizing');
+    event.preventDefault();
+  });
+  document.addEventListener('mousemove', (event) => {
+    if (!drag) return;
+    if (drag.type === 'v') {
+      const width = Math.max(200, Math.min(window.innerWidth - 300, drag.size + event.clientX - drag.start));
+      layout.style.setProperty('--sidebar-width', width + 'px');
+    } else {
+      const height = Math.max(80, Math.min(window.innerHeight - 200, drag.size - (event.clientY - drag.start)));
+      layout.style.setProperty('--console-height', height + 'px');
+    }
+  });
+  document.addEventListener('mouseup', () => {
+    if (!drag) return;
+    drag = null;
+    document.body.style.cursor = '';
+    document.body.classList.remove('resizing');
+    localStorage.setItem('hf-viewer-layout', JSON.stringify({
+      sidebar: sidebar.offsetWidth,
+      console: consoleArea.offsetHeight,
+    }));
+  });
 }
 
 async function init() {
@@ -1406,7 +1546,13 @@ async function init() {
 
   await loadTree();
   await loadRequests();
+  initResizers();
+  if (state.requests[0]) {
+    const first = state.requests[0];
+    openEditorTab({ key: 'request:' + state.collectionId + ':' + first.id, title: first.method + ' ' + first.name, type: 'request', requestId: first.id });
+  }
 
+  $('clear-console').addEventListener('click', () => { $('console-output').innerHTML = ''; });
   $('search').addEventListener('input', () => {
     renderCollectionTree();
     renderSuiteTree();
@@ -1450,6 +1596,7 @@ async function init() {
 }
 
 init().catch((error) => {
-  document.body.innerHTML = '<pre style="padding:1rem;color:#b91c1c">' + esc(String(error)) + '</pre>';
+  console.error(error);
+  document.body.innerHTML = '<pre style="padding:1rem;color:#b91c1c">' + esc(String(error && error.stack ? error.stack : error)) + '</pre>';
 });
 `;

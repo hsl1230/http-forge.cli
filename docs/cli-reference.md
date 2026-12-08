@@ -581,6 +581,9 @@ Serve a collection as a **local web viewer and request workbench**. The
 documentation pages come from the same static bundle as `docs`; `/runner.html`
 adds:
 
+- three resizable panes: workspace trees on the left, tabbed request/editor host on the top right, and console logs on the bottom right;
+- a concise HTTP Forge console pane (full result payloads stay in the suite page, not the console);
+- editor tabs that embed the separate collection/folder/suite/environment pages inside the top-right pane;
 - extension-style collapsible trees for Collections, Test Suites, and Environments;
 - right-click context menus per tree node (collection, folder, request, suite, environment), including new request/folder on collections;
 - multi-collection switching and environment selection (loaded from the workspace);
@@ -588,7 +591,7 @@ adds:
 - dedicated editor pages with separate scripts:
   - `collection.html`: Overview, Variables, Authorization, Scripts
   - `folder.html`: Overview, Authorization, Scripts
-  - `suite.html`: extension-style suite layout with a flow-node panel, config/results/statistics/history tabs, and node type/editor modals
+  - `suite.html`: extension-style suite layout with a flow-node panel, node type/editor modals, and structured Results (summary cards + per-request rows), Statistics (response-time percentiles + error summary), and History (loadable runs) tabs
   - `environment.html`: Variables, Globals
 - a filterable workspace tree;
 - VS Code dark-theme styling aligned with the extension (header, sidebar, tabs, inputs, buttons, tables, badges, modals, context menus);

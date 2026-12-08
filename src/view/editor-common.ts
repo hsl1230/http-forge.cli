@@ -13,6 +13,7 @@ import { RUNNER_STYLES } from './runner-styles';
 export const EDITOR_STYLES = `
 [hidden]{display:none !important}
 .editor-page{max-width:1280px;margin:0 auto;padding:1rem 1.2rem}
+.embedded .editor-page{max-width:none;padding:.5rem .8rem}
 .editor-header{display:flex;gap:1rem;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line);padding:.7rem 1.2rem;margin-bottom:1rem;flex-wrap:wrap}
 .editor-header h1{font-size:1.1rem;margin:0}.editor-header .muted{color:#777;font-size:.85rem}
 .suite-layout{display:grid;grid-template-columns:minmax(300px,440px) minmax(0,1fr);min-height:72vh;border:1px solid var(--line);border-radius:.5rem;overflow:hidden}
@@ -29,6 +30,12 @@ export const EDITOR_STYLES = `
 .config-item{display:flex;flex-direction:column;gap:.2rem}.config-item label{font-size:.8rem;color:#777}
 .summary-cards{display:flex;gap:.5rem;flex-wrap:wrap;margin:.6rem 0}.summary-card{border:1px solid var(--line);border-radius:.4rem;padding:.4rem .7rem;min-width:80px}
 .summary-card .value{font-size:1.2rem;font-weight:700}.summary-card .label{font-size:.75rem;color:#777}
+.results-list{display:flex;flex-direction:column;gap:.15rem}
+.result-item{display:flex;gap:.5rem;align-items:center;padding:.3rem .4rem;border-bottom:1px solid var(--line);font-size:.85rem}
+.result-item .status-icon{width:1rem;text-align:center}.result-item.pass .status-icon{color:#4caf50}.result-item.fail .status-icon{color:#f44336}
+.result-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.history-item{display:flex;gap:.5rem;align-items:center;padding:.4rem;border-bottom:1px solid var(--line);font-size:.85rem}
+.history-item .grow{flex:1;min-width:0}.history-item .muted{color:#777}
 .status-line{min-height:1.2em;color:#777;font-size:.85rem;margin:.3rem 0}.status-line.error{color:var(--bad)}
 @media(max-width:900px){.suite-layout{grid-template-columns:1fr}.suite-left{border-right:0;border-bottom:1px solid var(--line)}}
 `;
@@ -45,6 +52,12 @@ async function api(url, options) {
 }
 
 function queryParam(name) { return new URLSearchParams(location.search).get(name); }
+
+if (queryParam('embedded') === '1') {
+  document.body.classList.add('embedded');
+  const header = document.querySelector('.editor-header');
+  if (header) header.style.display = 'none';
+}
 
 function showStatus(message, isError) {
   const status = $('status');

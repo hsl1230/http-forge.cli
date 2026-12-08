@@ -36,9 +36,9 @@ const SUITE_BODY = `
       <button data-tab="statistics">Statistics</button>
       <button data-tab="history">History</button>
     </div>
-    <div id="results-panel"><pre id="run-results">No results yet.</pre></div>
-    <div id="statistics-panel" style="display:none"><pre id="run-statistics">No statistics yet.</pre></div>
-    <div id="history-panel" style="display:none"><pre id="run-history">No history loaded.</pre></div>
+    <div id="results-panel"><div id="run-results" class="results-list">No results yet.</div></div>
+    <div id="statistics-panel" style="display:none"><div id="run-statistics">No statistics yet.</div></div>
+    <div id="history-panel" style="display:none"><div id="run-history">No history loaded.</div></div>
   </main>
 </div>
 
@@ -313,8 +313,12 @@ async function saveSuite() {
   showStatus('Suite saved.');
 }
 
-function renderRun(result) {
-  const summary = result.summary || {};
+function parseMs(value) {
+  const parsed = parseFloat(String(value ?? '0'));
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
+function renderSummaryCards(summary) {
   const cards = $('summary-cards');
   cards.hidden = false;
   cards.innerHTML = '';
@@ -327,26 +331,88 @@ function renderRun(result) {
   add('Passed', summary.passed || 0);
   add('Failed', summary.failed || 0);
   add('Warned', summary.warned || 0);
-  add('Total', summary.total || 0);
-  add('Pass rate', summary.total ? Math.round((((summary.passed || 0) + (summary.warned || 0)) / summary.total) * 100) + '%' : '0%');
+  add('Skipped', summary.skipped || 0);
+  add('Total', summary.total ?? summary.totalRequests ?? 0);
+  const total = summary.total ?? summary.totalRequests ?? 0;
+  add('Pass rate', total ? Math.round((((summary.passed || 0) + (summary.warned || 0)) / total) * 100) + '%' : '0%');
+}
 
-  const results = result.results || [];
-  if (results.length) {
-    const table = document.createElement('table');
-    table.innerHTML = '<thead><tr><th>Request</th><th>Method</th><th>Status</th><th>Result</th><th>Duration</th></tr></thead>';
-    const tbody = document.createElement('tbody');
-    for (const entry of results) {
-      const row = document.createElement('tr');
-      row.innerHTML = '<td>' + esc(entry.name || entry.request || '') + '</td><td>' + esc(entry.method || '') + '</td><td>' + esc(entry.status || '') + '</td><td>' + esc(entry.ok === false || entry.allPassed === false ? 'failed' : 'passed') + '</td><td>' + esc(entry.duration || '') + '</td>';
-      tbody.appendChild(row);
-    }
-    table.appendChild(tbody);
-    $('run-results').innerHTML = '';
-    $('run-results').appendChild(table);
-  } else {
-    $('run-results').textContent = JSON.stringify(result, null, 2);
+function renderResults(results) {
+  const box = $('run-results');
+  box.innerHTML = '';
+  if (!results.length) {
+    box.textContent = 'No per-request results.';
+    return;
   }
-  $('run-statistics').textContent = JSON.stringify(result.summary || {}, null, 2);
+  for (const entry of results) {
+    const passed = entry.allPassed !== false && entry.p !== false;
+    const row = document.createElement('div');
+    row.className = 'result-item ' + (passed ? 'pass' : 'fail');
+    const icon = document.createElement('span');
+    icon.className = 'status-icon';
+    icon.textContent = passed ? '✓' : '✗';
+    const name = document.createElement('span');
+    name.className = 'result-name';
+    name.textContent = entry.name || entry.n || 'request';
+    const status = document.createElement('span');
+    status.textContent = entry.status ?? entry.s ?? '';
+    const duration = document.createElement('span');
+    duration.className = 'muted';
+    duration.textContent = entry.duration ?? (entry.d !== undefined ? entry.d + 'ms' : '');
+    row.append(icon, name, status, duration);
+    if (Array.isArray(entry.consoleOutput) && entry.consoleOutput.length) {
+      const details = document.createElement('details');
+      const pre = document.createElement('pre');
+      pre.textContent = entry.consoleOutput.join('\\n');
+      details.appendChild(pre);
+      row.appendChild(details);
+    }
+    box.appendChild(row);
+  }
+}
+
+function renderStatistics(results, failedRequests) {
+  const box = $('run-statistics');
+  box.innerHTML = '';
+  const byName = new Map();
+  for (const entry of results) {
+    const key = entry.name || entry.n || 'unknown';
+    const list = byName.get(key) || [];
+    list.push(parseMs(entry.duration ?? entry.d));
+    byName.set(key, list);
+  }
+  if (!byName.size) {
+    box.textContent = 'No statistics for this run.';
+    return;
+  }
+
+  const table = document.createElement('table');
+  table.innerHTML = '<thead><tr><th>Request</th><th>Calls</th><th>Min</th><th>Avg</th><th>P95</th><th>P99</th><th>Max</th></tr></thead>';
+  const tbody = document.createElement('tbody');
+  const percentile = (sorted, p) => sorted[Math.max(0, Math.min(sorted.length - 1, Math.ceil((p / 100) * sorted.length) - 1))] || 0;
+  for (const [name, durations] of byName) {
+    const sorted = [...durations].sort((a, b) => a - b);
+    const avg = durations.reduce((sum, value) => sum + value, 0) / durations.length;
+    const row = document.createElement('tr');
+    row.innerHTML = '<td>' + esc(name) + '</td><td>' + durations.length + '</td><td>' + sorted[0] + 'ms</td><td>' + Math.round(avg) + 'ms</td><td>' + percentile(sorted, 95) + 'ms</td><td>' + percentile(sorted, 99) + 'ms</td><td>' + sorted[sorted.length - 1] + 'ms</td>';
+    tbody.appendChild(row);
+  }
+  table.appendChild(tbody);
+  box.appendChild(table);
+
+  if (failedRequests && failedRequests.length) {
+    const heading = document.createElement('h4');
+    heading.textContent = 'Error Summary';
+    const pre = document.createElement('pre');
+    pre.textContent = JSON.stringify(failedRequests, null, 2);
+    box.append(heading, pre);
+  }
+}
+
+function renderRun(result) {
+  renderSummaryCards(result.summary || {});
+  renderResults(result.results || []);
+  renderStatistics(result.results || [], result.failedRequests || []);
 }
 
 async function runSuite() {
@@ -356,13 +422,48 @@ async function runSuite() {
     body: JSON.stringify({ suiteId, environment: $('environment').value || undefined }),
   });
   renderRun(result);
+  switchResultTab('results');
   showStatus('Suite run complete.');
   await loadHistory();
 }
 
 async function loadHistory() {
   const runs = await api('/api/runs?suiteId=' + encodeURIComponent(suiteId));
-  $('run-history').textContent = JSON.stringify(runs, null, 2);
+  const box = $('run-history');
+  box.innerHTML = '';
+  if (!runs.length) {
+    box.textContent = 'No run history.';
+    return;
+  }
+  for (const run of runs) {
+    const row = document.createElement('div');
+    row.className = 'history-item';
+    const label = document.createElement('span');
+    label.className = 'grow';
+    label.textContent = new Date(run.startTime).toLocaleString() + ' · ' + run.status + ' · ' +
+      (run.stats?.passed || 0) + ' passed / ' + (run.stats?.failed || 0) + ' failed / ' +
+      (run.stats?.totalRequests || 0) + ' total';
+    const load = document.createElement('button');
+    load.className = 'secondary';
+    load.textContent = 'Load';
+    load.addEventListener('click', () => loadHistoryRun(run.runId).catch((error) => showStatus(String(error), true)));
+    row.append(label, load);
+    box.appendChild(row);
+  }
+}
+
+async function loadHistoryRun(runId) {
+  const data = await api('/api/runs/detail?suiteId=' + encodeURIComponent(suiteId) + '&runId=' + encodeURIComponent(runId));
+  renderSummaryCards(data.manifest.stats || {});
+  const results = (data.summaries || []).map((summary) => ({
+    name: summary.n,
+    status: summary.s,
+    allPassed: summary.p,
+    duration: summary.d + 'ms',
+  }));
+  renderResults(results);
+  renderStatistics(results, []);
+  switchResultTab('results');
 }
 
 function switchResultTab(tab) {
