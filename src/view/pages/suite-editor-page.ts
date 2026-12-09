@@ -883,7 +883,7 @@ function renderTestResults(assertions) {
 function renderRequestDetails(details, entry) {
   const method = details ? details.method : entry.method;
   const url = details ? details.url : entry.url;
-  const duration = details ? details.duration : entry.duration;
+  const duration = details ? (details.response && details.response.time !== undefined ? details.response.time : details.duration) : (entry.httpDuration ?? entry.duration);
   $('result-request-url').textContent = url || '';
   $('result-request-method-duration').textContent = [method, durationLabel(duration)]
     .filter(Boolean).join(' • ');
@@ -912,9 +912,10 @@ function populateResultDetails(details) {
   icon.textContent = resultStatusIcon(status);
   icon.className = 'result-modal-status-icon ' + status;
   $('result-modal-title').textContent = details.name || 'request';
+  const detailDuration = details.response && details.response.time !== undefined ? details.response.time : details.duration;
   $('result-modal-meta').textContent = [details.method, details.status]
     .filter((value) => value !== undefined && value !== null && value !== '').join(' ') +
-    (details.duration !== undefined && details.duration !== null ? ' • ' + details.duration + 'ms' : '');
+    (detailDuration !== undefined && detailDuration !== null ? ' • ' + detailDuration + 'ms' : '');
   renderResponseBody();
   renderHeadersTable('result-headers-table', details.response ? details.response.headers : undefined);
   renderRequestDetails(details, modalResult || {});
@@ -1017,7 +1018,7 @@ function renderResults(results) {
     status.textContent = entry.status ?? entry.s ?? '';
     const duration = document.createElement('span');
     duration.className = 'muted';
-    duration.textContent = entry.duration ?? (entry.d !== undefined ? entry.d + 'ms' : '');
+    duration.textContent = entry.httpDuration ?? entry.duration ?? (entry.ht !== undefined ? entry.ht + 'ms' : (entry.d !== undefined ? entry.d + 'ms' : ''));
     row.title = 'Click to view details';
     row.addEventListener('click', () => showResultModal(entry));
     row.addEventListener('contextmenu', (e) => {
@@ -1052,7 +1053,7 @@ function renderStatistics(results, failedRequests) {
   for (const entry of results) {
     const key = entry.name || entry.n || 'unknown';
     const list = byName.get(key) || [];
-    list.push(parseMs(entry.duration ?? entry.d));
+    list.push(parseMs(entry.httpDuration ?? entry.duration ?? entry.d));
     byName.set(key, list);
   }
   if (!byName.size) {
@@ -1268,6 +1269,7 @@ async function loadHistoryRun(runId) {
     status: summary.s,
     allPassed: summary.p,
     duration: summary.d + 'ms',
+    httpDuration: (summary.ht !== undefined ? summary.ht : summary.d) + 'ms',
     collectionName: summary.cn,
     resultFile: summary.resultFile,
   }));

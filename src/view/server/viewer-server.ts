@@ -136,6 +136,7 @@ function createLiveObserver(record: LiveRunRecord): ISuiteRunObserver {
         collectionId: info.collectionId,
         collectionName: info.collectionName,
         groupPath: info.groupPath,
+        httpDuration: result.response?.time ?? result.duration,
         resultFile: buildResultFileName(info.summary.i, info.summary.it, info.summary.r),
       });
       pushLiveLog(
@@ -496,7 +497,7 @@ export async function startViewer(parsed: ViewArgs): Promise<void> {
               response: {
                 status: result.status,
                 statusText: result.statusText || '',
-                time: result.duration ? parseInt(String(result.duration).replace('ms', ''), 10) : 0,
+                time: result.responseTime ?? (result.duration ? parseInt(String(result.duration).replace('ms', ''), 10) : 0),
               },
             },
           );
@@ -512,7 +513,7 @@ export async function startViewer(parsed: ViewArgs): Promise<void> {
               headers: result.headers || {},
               cookies: result.cookies || [],
               body: result.body,
-              time: result.duration ? parseInt(String(result.duration).replace('ms', ''), 10) : 0,
+              time: result.responseTime ?? (result.duration ? parseInt(String(result.duration).replace('ms', ''), 10) : 0),
             },
           );
         } catch (error) {

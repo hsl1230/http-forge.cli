@@ -845,7 +845,7 @@ async function runSelected() {
       }
     }
     setRunOutput(
-      payload.method + ' ' + payload.url + ' → ' + state.response.status + ' (' + state.response.duration + ')',
+      payload.method + ' ' + payload.url + ' → ' + state.response.status + ' (' + (state.response.responseTime ?? state.response.duration) + 'ms)',
       state.response.ok ? 'info' : 'warn',
     );
   } catch (error) {
