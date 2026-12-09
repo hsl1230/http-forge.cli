@@ -1277,8 +1277,13 @@ function suiteContextMenu(event, node) {
     ]);
     return;
   }
+  // suite folder
+  const folderPath = node.path || node.id;
   showContextMenu(event, [
-    { label: 'New suite', action: () => createSuite() },
+    { label: 'New suite here', action: () => { state.selectedNode = { type: 'suite-folder', path: folderPath }; return createSuite(folderPath); } },
+    { label: 'New subfolder', action: () => createSuiteFolder(folderPath) },
+    { label: 'Rename folder', action: () => renameSuiteFolder(folderPath) },
+    { label: 'Delete folder', action: () => deleteSuiteFolder(folderPath) },
   ]);
 }
 
@@ -1584,15 +1589,55 @@ async function createRequest() {
   await selectRequest(created.id);
 }
 
-async function createSuite() {
+async function createSuite(folderPath) {
   const name = window.prompt('Test suite name');
   if (!name || !name.trim()) return;
   await api('/api/suites', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ name: name.trim() }),
+    body: JSON.stringify({ name: name.trim(), folderPath: folderPath || '' }),
   });
   await loadTree();
+}
+
+async function createSuiteFolder(parentPath) {
+  const name = window.prompt('New folder name');
+  if (!name || !name.trim()) return;
+  const fullPath = parentPath ? parentPath + '/' + name.trim() : name.trim();
+  await api('/api/suite-folders', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ path: fullPath }),
+  });
+  await loadTree();
+  showStatus('Folder created.');
+}
+
+async function renameSuiteFolder(folderPath) {
+  const current = folderPath.split('/').pop() || folderPath;
+  const newName = window.prompt('New folder name', current);
+  if (!newName || !newName.trim() || newName.trim() === current) return;
+  const parts = folderPath.split('/');
+  parts[parts.length - 1] = newName.trim();
+  const newPath = parts.join('/');
+  await api('/api/suite-folders/rename', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ oldPath: folderPath, newPath }),
+  });
+  await loadTree();
+  showStatus('Folder renamed.');
+}
+
+async function deleteSuiteFolder(folderPath) {
+  if (!window.confirm('Delete folder "' + folderPath + '"? Suites inside will be moved to the parent folder.')) return;
+  await api('/api/suite-folders/delete', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ path: folderPath, deleteSuites: false }),
+  });
+  await loadTree();
+  showStatus('Folder deleted.');
 }
 
 async function renameSuite() {

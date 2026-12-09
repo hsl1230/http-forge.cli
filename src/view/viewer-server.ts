@@ -1096,6 +1096,11 @@ export async function startViewer(parsed: ViewArgs): Promise<void> {
             return;
           }
           const suite = await container.testSuite.createSuite(name);
+          const folderPath = typeof body.folderPath === 'string' ? body.folderPath.trim() : '';
+          if (folderPath) {
+            suite.folderPath = folderPath;
+            await container.testSuite.updateSuite(suite);
+          }
           sendJson(res, 201, { id: suite.id, name: suite.name });
           return;
         }
@@ -1151,6 +1156,42 @@ export async function startViewer(parsed: ViewArgs): Promise<void> {
             sendJson(res, 200, { deleted: await container.testSuite.deleteSuite(suiteId) });
             return;
           }
+        }
+      }
+
+      if (segments[0] === 'api' && segments[1] === 'suite-folders') {
+        if (segments.length === 2 && req.method === 'POST') {
+          const body = await readJsonObject(req);
+          const folderPath = String(body.path ?? '').trim();
+          if (!folderPath) { sendJson(res, 400, { error: 'path is required' }); return; }
+          await container.testSuite.createFolder(folderPath);
+          sendJson(res, 201, { path: folderPath });
+          return;
+        }
+        if (segments.length === 3 && segments[2] === 'rename' && req.method === 'POST') {
+          const body = await readJsonObject(req);
+          const oldPath = String(body.oldPath ?? '').trim();
+          const newPath = String(body.newPath ?? '').trim();
+          if (!oldPath || !newPath) { sendJson(res, 400, { error: 'oldPath and newPath are required' }); return; }
+          await container.testSuite.renameFolder(oldPath, newPath);
+          sendJson(res, 200, { renamed: true, path: newPath });
+          return;
+        }
+        if (segments.length === 3 && segments[2] === 'delete' && req.method === 'POST') {
+          const body = await readJsonObject(req);
+          const folderPath = String(body.path ?? '').trim();
+          const deleteSuites = body.deleteSuites === true;
+          if (!folderPath) { sendJson(res, 400, { error: 'path is required' }); return; }
+          await container.testSuite.deleteFolder(folderPath, deleteSuites);
+          sendJson(res, 200, { deleted: true });
+          return;
+        }
+        // DELETE /api/suite-folders/<path>
+        if (segments.length >= 3 && req.method === 'DELETE') {
+          const folderPath = segments.slice(2).join('/');
+          await container.testSuite.deleteFolder(folderPath, false);
+          sendJson(res, 200, { deleted: true });
+          return;
         }
       }
 
