@@ -1012,9 +1012,15 @@ async function selectTreeNode(node, collectionId) {
 async function selectEnvironment(name) {
   await api('/api/environments/' + encodeURIComponent(name) + '/select', { method: 'POST' });
   state.selectedEnvironment = name;
-  if (state.tree) state.tree.selectedEnvironment = name;
+  if (state.tree) {
+    state.tree.selectedEnvironment = name;
+    for (const environment of state.tree.environments) {
+      environment.active = environment.name === name;
+    }
+  }
   $('environment').value = name;
   renderEnvironmentTree();
+  syncEnvironmentSelect();
 }
 
 function showError(error) {
@@ -1112,11 +1118,17 @@ async function runCollectionById(collectionId, collectionName) {
 
 async function runFolderFor(collectionId, folderPath) {
   try {
-    await startLiveRun(
-      '/api/live/run/folder',
-      { collectionId, folderPath, environment: $('environment').value || undefined },
-      'folder run',
-    );
+    const created = await api('/api/suites/temp', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ collectionId, folderPath, recursive: true }),
+    });
+    openEditorTab({
+      key: 'suite:' + created.id,
+      title: 'Suite: ' + (created.name || 'Folder'),
+      type: 'iframe',
+      url: '/suite.html?id=' + encodeURIComponent(created.id) + '&embedded=1',
+    });
   } catch (error) {
     setRunOutput(String(error && error.message ? error.message : error), 'error');
   }
@@ -1692,6 +1704,7 @@ async function init() {
     const data = event.data || {};
     if (data.type === 'http-forge-log') setRunOutput(data.line);
     if (data.type === 'http-forge-open-request') openRequestTarget(data).catch(showError);
+    if (data.type === 'http-forge-environment-activated' && data.name) selectEnvironment(data.name).catch(showError);
   });
   $('search').addEventListener('input', () => {
     renderCollectionTree();

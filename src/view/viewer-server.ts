@@ -564,9 +564,13 @@ export async function startViewer(parsed: ViewArgs): Promise<void> {
           sendJson(res, 400, { error: 'collectionId is required' });
           return;
         }
-        const suite = await container.testSuite.createTempSuiteFromCollection(collectionId);
+        const folderPath = typeof body.folderPath === 'string' ? body.folderPath.trim() : '';
+        const recursive = body.recursive !== false;
+        const suite = folderPath
+          ? await container.testSuite.createTempSuiteFromFolder(collectionId, folderPath, recursive)
+          : await container.testSuite.createTempSuiteFromCollection(collectionId);
         if (!suite) {
-          sendJson(res, 404, { error: 'Collection not found' });
+          sendJson(res, 404, { error: folderPath ? 'No requests found under folder' : 'Collection not found' });
           return;
         }
         sendJson(res, 201, { id: suite.id, name: suite.name });

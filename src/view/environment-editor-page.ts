@@ -53,6 +53,13 @@ async function saveEnvironment() {
 async function activateEnvironment() {
   await api('/api/environments/' + encodeURIComponent(environmentName) + '/select', { method: 'POST' });
   showStatus('Environment is now active.');
+  if (window.parent && window.parent !== window) {
+    try {
+      window.parent.postMessage({ type: 'http-forge-environment-activated', name: environmentName }, '*');
+    } catch (error) {
+      // Ignore cross-frame messaging failures.
+    }
+  }
 }
 
 async function deleteEnvironment() {
