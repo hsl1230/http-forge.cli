@@ -18,6 +18,8 @@ export const EDITOR_STYLES = `
 .editor-header h1{font-size:1.1rem;margin:0}.editor-header .muted{color:#777;font-size:.85rem}
 .suite-toolbar{display:flex;gap:.5rem;align-items:center;margin-bottom:.6rem;flex-wrap:wrap}
 .suite-toolbar .context-menu{top:2rem;left:0}
+.editor-context-menu{position:fixed;z-index:1000}
+.editor-context-menu button.danger{color:var(--vscode-errorForeground,#f48771)}
 .progress-section{border:1px solid var(--line);border-radius:.4rem;padding:.5rem .6rem;margin:.6rem 0}
 .progress-header{display:flex;justify-content:space-between;font-size:.85rem;margin-bottom:.3rem}
 .progress-bar-container{height:10px;background:var(--bg);border-radius:999px;overflow:hidden}

@@ -5,6 +5,7 @@ const state = {
   collectionId: null,
   requests: [],
   selectedId: null,
+  suiteRequest: null,
   selectedNode: null,
   selectedSuiteId: null,
   selectedEnvironment: null,
@@ -424,6 +425,7 @@ function renderRequest() {
   $('url-editor').value = detail.url;
   const authType = detail.auth ? detail.auth.type : undefined;
   $('request-meta').textContent = [
+    state.suiteRequest ? 'Suite request' : '',
     detail.folderPath,
     authType && authType !== 'none' && authType !== 'inherit' ? 'auth: ' + authType : '',
   ].filter(Boolean).join(' · ');
@@ -580,6 +582,7 @@ function renderResponse() {
 }
 
 async function selectRequest(id) {
+  state.suiteRequest = null;
   state.selectedId = id;
   state.detail = await api('/api/request?collectionId=' + encodeURIComponent(state.collectionId) + '&id=' + encodeURIComponent(id));
   state.response = null;
@@ -588,6 +591,52 @@ async function selectRequest(id) {
   renderList();
   renderRequest();
   renderResponse();
+}
+
+async function openSuiteRequest(suiteId, slug) {
+  const detail = await api('/api/suites/' + encodeURIComponent(suiteId) + '/requests/' + encodeURIComponent(slug));
+  await loadCollectionForRequest(detail.collectionId);
+  state.suiteRequest = { suiteId, slug, name: detail.name };
+  state.selectedId = detail.requestId;
+  state.detail = detail;
+  state.response = null;
+  state.tab = 'params';
+  state.responseTab = 'body';
+  renderList();
+  renderRequest();
+  renderResponse();
+  openEditorTab({
+    key: 'suite-request:' + suiteId + ':' + slug,
+    title: 'Suite: ' + (detail.name || slug),
+    type: 'request',
+    requestId: detail.requestId,
+    suiteId,
+    slug,
+  });
+}
+
+async function loadCollectionForRequest(collectionId) {
+  if (!collectionId || collectionId === state.collectionId) return;
+  state.selectedNode = null;
+  await loadTree(collectionId);
+  await loadRequests({ selectFirst: false });
+}
+
+async function openRequestTarget(data) {
+  await loadCollectionForRequest(data.collectionId);
+  if (data.mode === 'suite' && data.suiteId && data.slug) {
+    await openSuiteRequest(data.suiteId, data.slug);
+    return;
+  }
+  if (!data.requestId) return;
+  await selectRequest(data.requestId);
+  const summary = state.requests.find((request) => request.id === data.requestId);
+  openEditorTab({
+    key: 'request:' + state.collectionId + ':' + data.requestId,
+    title: summary ? summary.method + ' ' + summary.name : (data.name || 'Request'),
+    type: 'request',
+    requestId: data.requestId,
+  });
 }
 
 function collectSettings() {
@@ -1115,7 +1164,7 @@ function environmentContextMenu(event, environment) {
   ]);
 }
 
-async function loadRequests() {
+async function loadRequests(options) {
   if (!state.collectionId) {
     state.requests = [];
     state.selectedId = null;
@@ -1133,7 +1182,8 @@ async function loadRequests() {
   renderList();
   renderRequest();
   renderResponse();
-  if (state.requests[0]) await selectRequest(state.requests[0].id);
+  const selectFirst = !options || options.selectFirst !== false;
+  if (selectFirst && state.requests[0]) await selectRequest(state.requests[0].id);
 }
 
 async function saveSelected() {
@@ -1159,6 +1209,25 @@ async function saveSelected() {
       format: (state.detail.body && state.detail.body.format) || 'json',
       content: bodyEditor.value,
     };
+  }
+  if (state.suiteRequest) {
+    await api(
+      '/api/suites/' + encodeURIComponent(state.suiteRequest.suiteId) +
+      '/requests/' + encodeURIComponent(state.suiteRequest.slug),
+      {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ request: payload }),
+      },
+    );
+    state.detail = await api(
+      '/api/suites/' + encodeURIComponent(state.suiteRequest.suiteId) +
+      '/requests/' + encodeURIComponent(state.suiteRequest.slug),
+    );
+    renderRequest();
+    $('save-status').textContent = 'Saved to suite';
+    setTimeout(() => { $('save-status').textContent = 'Ctrl/Cmd+Enter to run'; }, 1500);
+    return;
   }
   await api(
     '/api/collections/' + encodeURIComponent(state.collectionId) +
@@ -1516,7 +1585,15 @@ function renderEditorContent() {
     requestPane.hidden = false;
     frame.hidden = true;
     frame.removeAttribute('src');
-    if (active && active.requestId && active.requestId !== state.selectedId) {
+    if (active && active.suiteId && active.slug) {
+      if (
+        !state.suiteRequest
+        || state.suiteRequest.suiteId !== active.suiteId
+        || state.suiteRequest.slug !== active.slug
+      ) {
+        openSuiteRequest(active.suiteId, active.slug).catch(showError);
+      }
+    } else if (active && active.requestId && active.requestId !== state.selectedId) {
       selectRequest(active.requestId).catch(showError);
     }
     return;
@@ -1589,16 +1666,26 @@ async function init() {
   variableKeys = variablePayload.variables || [];
 
   await loadTree();
-  await loadRequests();
+  await loadRequests({ selectFirst: false });
   initResizers();
-  if (state.requests[0]) {
+  const initialParams = new URLSearchParams(location.search);
+  const initialSuiteId = initialParams.get('suiteId');
+  const initialSlug = initialParams.get('slug');
+  const initialRequestId = initialParams.get('requestId');
+  if (initialSuiteId && initialSlug) {
+    await openSuiteRequest(initialSuiteId, initialSlug);
+  } else if (initialRequestId) {
+    await openRequestTarget({ collectionId: state.collectionId, requestId: initialRequestId });
+  } else if (state.requests[0]) {
     const first = state.requests[0];
     openEditorTab({ key: 'request:' + state.collectionId + ':' + first.id, title: first.method + ' ' + first.name, type: 'request', requestId: first.id });
   }
 
   $('clear-console').addEventListener('click', () => { $('console-output').innerHTML = ''; });
   window.addEventListener('message', (event) => {
-    if (event.data && event.data.type === 'http-forge-log') setRunOutput(event.data.line);
+    const data = event.data || {};
+    if (data.type === 'http-forge-log') setRunOutput(data.line);
+    if (data.type === 'http-forge-open-request') openRequestTarget(data).catch(showError);
   });
   $('search').addEventListener('input', () => {
     renderCollectionTree();
@@ -1607,7 +1694,10 @@ async function init() {
   $('environment').addEventListener('change', () => { selectEnvironment($('environment').value).catch(showError); });
   $('run').addEventListener('click', runSelected);
   $('save').addEventListener('click', saveSelected);
-  $('reset').addEventListener('click', () => { if (state.selectedId) selectRequest(state.selectedId); });
+  $('reset').addEventListener('click', () => {
+    if (state.suiteRequest) openSuiteRequest(state.suiteRequest.suiteId, state.suiteRequest.slug).catch(showError);
+    else if (state.selectedId) selectRequest(state.selectedId).catch(showError);
+  });
   $('new-collection').addEventListener('click', createCollection);
   $('new-folder').addEventListener('click', createFolder);
   $('new-request').addEventListener('click', createRequest);

@@ -15,12 +15,17 @@ import {
   runRequest,
   runSuite,
   ResultStorageService,
+  resolveSuiteDirectory,
+  TestSuiteStore,
   type Collection,
   type CollectionFolderItem,
+  type CollectionRequest,
   type CollectionRequestItem,
   type ISuiteRunObserver,
   type RequestAuth,
   type ResultSummary,
+  type SuiteFlowNode,
+  type SuiteRequestNode,
   type TestSuite,
 } from '@http-forge/core';
 import { randomUUID } from 'node:crypto';
@@ -32,8 +37,8 @@ import { readBody, readJsonObject, sendJson } from './http-helpers';
 import {
   HTTP_METHODS,
   toKeyValueEntries,
-  toParamRecord,
   toRequestBody,
+  toRequestDetail,
   toScripts,
   toSettings,
   toStringRecord,
@@ -116,6 +121,7 @@ function createLiveObserver(record: LiveRunRecord): ISuiteRunObserver {
       const passed = result.passed;
       record.results.push({
         name: result.name,
+        requestId: result.requestId,
         method,
         url: result.executedRequest?.url,
         status: result.response?.status,
@@ -125,6 +131,7 @@ function createLiveObserver(record: LiveRunRecord): ISuiteRunObserver {
         assertions: result.assertions?.length ?? 0,
         failedAssertions: result.assertions?.filter((assertion) => !assertion.passed).length ?? 0,
         iteration: info.iteration,
+        collectionId: info.collectionId,
         collectionName: info.collectionName,
         groupPath: info.groupPath,
       });
@@ -191,6 +198,49 @@ export async function startViewer(parsed: ViewArgs): Promise<void> {
     }));
   const resolveCollection = (id?: string | null): Collection | undefined =>
     id ? container.collection.getCollectionById(id) : collection;
+
+  /** Depth-first search for a suite request node by its folder slug. */
+  const findSuiteRequestNode = (
+    nodes: SuiteFlowNode[] | undefined,
+    slug: string,
+  ): SuiteRequestNode | undefined => {
+    for (const node of nodes ?? []) {
+      if (node.type === 'request' && node.request?.slug === slug) return node;
+
+      const childLists: Array<SuiteFlowNode[] | undefined> = [];
+      if ('nodes' in node) childLists.push(node.nodes);
+      if ('then' in node) childLists.push(node.then);
+      if ('else' in node) childLists.push(node.else);
+      if ('default' in node) childLists.push(node.default);
+      if ('elseif' in node && Array.isArray(node.elseif)) {
+        for (const branch of node.elseif) childLists.push(branch.nodes);
+      }
+      if ('cases' in node && Array.isArray(node.cases)) {
+        for (const entry of node.cases) childLists.push(entry.nodes);
+      }
+      for (const list of childLists) {
+        const found = findSuiteRequestNode(list, slug);
+        if (found) return found;
+      }
+    }
+    return undefined;
+  };
+
+  const suiteStore = (suite: TestSuite): TestSuiteStore => {
+    const store = new TestSuiteStore(container.collection);
+    store.setSuite(suite);
+    store.setSuiteDir(resolveSuiteDirectory(container.config.getSuitesPath(), suite));
+    return store;
+  };
+
+  const loadSuiteRequestTarget = async (suiteId: string, slug: string) => {
+    const suite = await container.testSuite.getSuite(suiteId);
+    if (!suite) return undefined;
+    const node = findSuiteRequestNode(suite.nodes, slug);
+    if (!node) return undefined;
+    const store = suiteStore(suite);
+    return { suite, node, store, entry: store.resolveRequestEntry(node.request) };
+  };
   const collectionList = () => container.collection.getAllCollections().map((candidate) => ({
     id: candidate.id,
     name: candidate.name,
@@ -326,28 +376,7 @@ export async function startViewer(parsed: ViewArgs): Promise<void> {
           sendJson(res, 404, { error: `Request detail not found: ${id}` });
           return;
         }
-        const body = request.body;
-        sendJson(res, 200, {
-          ...summary,
-          auth: request.auth ?? { type: 'inherit' },
-          headers: (request.headers ?? []).filter((header) => header.enabled !== false).map(({ key, value }) => ({ key, value })),
-          query: (request.query ?? []).filter((entry) => entry.enabled !== false).map(({ key, value }) => ({ key, value })),
-          params: toParamRecord(request.params),
-          scripts: {
-            preRequest: request.scripts?.preRequest ?? '',
-            postResponse: request.scripts?.postResponse ?? '',
-          },
-          settings: request.settings ?? {},
-          body: body
-            ? {
-                type: body.type,
-                format: body.format,
-                content: typeof body.content === 'string'
-                  ? body.content
-                  : JSON.stringify(body.content ?? '', null, 2),
-              }
-            : null,
-        });
+        sendJson(res, 200, toRequestDetail(summary, request));
         return;
       }
 
@@ -916,6 +945,80 @@ export async function startViewer(parsed: ViewArgs): Promise<void> {
       }
 
       if (segments[0] === 'api' && segments[1] === 'suites') {
+        if (segments.length >= 5 && segments[3] === 'requests') {
+          const suiteId = segments[2];
+          const slug = segments[4];
+          const target = await loadSuiteRequestTarget(suiteId, slug);
+          if (!target || !target.entry) {
+            sendJson(res, 404, { error: 'Suite request not found' });
+            return;
+          }
+          const current = target.entry.request;
+          const summary = {
+            id: target.node.request.requestId,
+            name: target.node.request.name,
+            method: target.node.request.method,
+            url: current.url,
+            folderPath: target.node.request.folderPath,
+          };
+          if (segments.length === 5 && req.method === 'GET') {
+            sendJson(res, 200, {
+              ...toRequestDetail(summary, current),
+              suiteId,
+              slug,
+              collectionId: target.node.request.collectionId,
+              requestId: target.node.request.requestId,
+            });
+            return;
+          }
+          if (segments.length === 5 && req.method === 'PUT') {
+            const body = await readJsonObject(req);
+            const patch = (body.request && typeof body.request === 'object' && !Array.isArray(body.request)
+              ? body.request
+              : body) as Record<string, unknown>;
+            const updated: CollectionRequest = { ...current };
+            if (typeof patch.name === 'string' && patch.name.trim()) updated.name = patch.name.trim();
+            if (typeof patch.method === 'string') updated.method = patch.method.toUpperCase();
+            if (typeof patch.url === 'string') updated.url = patch.url;
+            const headers = toKeyValueEntries(patch.headers);
+            if (headers) updated.headers = headers;
+            const query = toKeyValueEntries(patch.query);
+            if (query) updated.query = query;
+            const requestBody = toRequestBody(patch.body);
+            if (requestBody) updated.body = requestBody;
+            const scripts = toScripts(patch.scripts);
+            if (scripts) updated.scripts = scripts;
+            const settings = toSettings(patch.settings);
+            if (settings) updated.settings = settings;
+            const params = toStringRecord(patch.params);
+            if (params) updated.params = params;
+            if (patch.auth && typeof patch.auth === 'object' && !Array.isArray(patch.auth)) {
+              const auth = patch.auth as Record<string, unknown>;
+              if (
+                typeof auth.type === 'string'
+                && ['none', 'inherit', 'basic', 'bearer', 'apikey', 'oauth2'].includes(auth.type)
+              ) {
+                updated.auth = auth as RequestAuth;
+              }
+            }
+            target.store.updateSuiteRequest(slug, updated);
+            await container.testSuite.updateSuite(target.suite);
+            sendJson(res, 200, { updated: true, suiteId, slug });
+            return;
+          }
+          if (segments.length === 6 && segments[5] === 'reset' && req.method === 'POST') {
+            const resetRequest = target.store.resyncFromCollection(slug);
+            if (!resetRequest) {
+              sendJson(res, 400, { error: 'Request could not be reset from its collection' });
+              return;
+            }
+            await container.testSuite.updateSuite(target.suite);
+            sendJson(res, 200, { reset: true, suiteId, slug });
+            return;
+          }
+          sendJson(res, 405, { error: 'Unsupported suite request operation' });
+          return;
+        }
         if (segments.length === 2 && req.method === 'POST') {
           const body = await readJsonObject(req);
           const name = String(body.name ?? '').trim();

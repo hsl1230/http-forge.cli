@@ -1,6 +1,49 @@
-import type { KeyValueEntry, RequestBody, RequestScripts, RequestSettings } from '@http-forge/core';
+import type { CollectionRequest, KeyValueEntry, RequestBody, RequestScripts, RequestSettings } from '@http-forge/core';
 
 export const HTTP_METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'] as const;
+
+/** Minimal request summary shape shared by the collection and suite editors. */
+export interface RequestDetailSummary {
+  id: string;
+  name: string;
+  method: string;
+  url: string;
+  folderPath?: string;
+}
+
+/**
+ * Project a collection/suite request into the detail shape consumed by the
+ * runner request editor. Shared so `/api/request` and the suite-request routes
+ * cannot drift apart.
+ */
+export function toRequestDetail(summary: RequestDetailSummary, request: CollectionRequest) {
+  const body = request.body;
+  return {
+    ...summary,
+    auth: request.auth ?? { type: 'inherit' as const },
+    headers: (request.headers ?? [])
+      .filter((header) => header.enabled !== false)
+      .map(({ key, value }) => ({ key, value })),
+    query: (request.query ?? [])
+      .filter((entry) => entry.enabled !== false)
+      .map(({ key, value }) => ({ key, value })),
+    params: toParamRecord(request.params),
+    scripts: {
+      preRequest: request.scripts?.preRequest ?? '',
+      postResponse: request.scripts?.postResponse ?? '',
+    },
+    settings: request.settings ?? {},
+    body: body
+      ? {
+          type: body.type,
+          format: body.format,
+          content: typeof body.content === 'string'
+            ? body.content
+            : JSON.stringify(body.content ?? '', null, 2),
+        }
+      : null,
+  };
+}
 
 export function toScripts(value: unknown): RequestScripts | undefined {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;

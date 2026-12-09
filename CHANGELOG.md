@@ -25,13 +25,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Limited right-side scrolling to the active editor pane and the HTTP Forge console pane, fixed drag-resizing while an iframe editor is open, and kept console output to concise HTTP Forge channel-style messages instead of full JSON payloads.
 - Suite page Results/Statistics/History now render summary cards, per-request pass/fail rows, response-time min/avg/P95/P99/max tables, error summaries, and loadable run history.
 - Suite flow nodes are now a foldable tree: every node with children has an expand/collapse twisty, preserving state while editing nested blocks, conditionals, loops, switches, and requests.
-- Suite page now mirrors the extension's suite workflow more closely: Suites actions menu (open/new/rename/duplicate/delete/refresh), Run/Stop with abort support, live progress bar and counters, HTML/JUnit export for saved runs, deletable history entries, typed node forms for if/while/for/switch/block, and flow-node context menus (edit, duplicate, enable/disable, move up/down, remove).
+- Suite page now mirrors the extension's suite workflow more closely: Suites actions menu (open/new/rename/duplicate/delete/refresh), Run/Stop with abort support, live progress bar and counters, HTML/JUnit export for saved runs, deletable history entries, typed node forms for if/while/for/switch/block, and flow-node context menus matching the extension (edit, open original, reset to collection, enable/disable, remove).
 - Suite, collection, and folder runs now stream into the workbench through background live runs: the console receives observer and script logs as each request completes, and the suite page updates its summary, Results, and Statistics panels incrementally instead of waiting for the final JSON.
 
 ### Fixed
 
 - `http-forge view` normalizes a request method before selecting it in the editor dropdown, and uses the custom completion popup for URL, query-parameter, header, and variable inputs instead of unreliable native datalist hints.
-- `http-forge view` suite flow-node actions and result rows now respond: node context menus edit/duplicate/enable/disable/move/remove the selected node, result rows open a details modal, the result menu offers View details and Copy JSON, and both menus clamp to the viewport so bottom-row actions stay clickable.
+- `http-forge view` suite flow-node and result-row context menus now match the VS Code suite editor: request nodes expose Edit, Open Original, Reset to Collection, Enable/Disable, and Remove; result rows expose Edit and Open Original. Edit/Open Original open the suite request copy or the original collection request in the workbench request tester, Reset re-syncs the suite snapshot from the collection, and both menus clamp to the viewport so bottom-row actions stay clickable.
+- `http-forge view` suite request snapshots can be read, saved, and reset through `/api/suites/:id/requests/:slug` (GET/PUT and `POST …/reset`), reusing the core `TestSuiteStore` folder I/O. Saving from the request tester writes `<suite>/<slug>/request.json` instead of the collection.
 
 ## 1.1.5 - 2026-12-04
 

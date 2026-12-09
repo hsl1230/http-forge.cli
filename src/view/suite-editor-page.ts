@@ -246,50 +246,145 @@ function placeContextMenu(menu, event) {
   menu.style.top = top + 'px';
 }
 
-function showNodeContextMenu(event, node, siblings, nodePath) {
-  const existing = document.querySelector('.suite-node-context-menu');
+function showEditorContextMenu(event, items) {
+  const existing = document.querySelector('.editor-context-menu');
   if (existing) existing.remove();
   const menu = document.createElement('div');
-  menu.className = 'suite-node-context-menu';
-  menu.style.position = 'fixed';
-  menu.style.left = event.clientX + 'px';
-  menu.style.top = event.clientY + 'px';
-  menu.style.zIndex = '1000';
-  menu.style.background = '#2d2d2d';
-  menu.style.border = '1px solid #555';
-  menu.style.padding = '4px 0';
-  menu.style.minWidth = '160px';
-  const index = siblings.indexOf(node);
-  const items = [
-    { label: '\\u270E Edit', action: () => { openNodeEditor(node, nodePath).catch((error) => showStatus(String(error), true)); } },
-    { label: '\\u29C9 Duplicate', action: () => { siblings.splice(index + 1, 0, JSON.parse(JSON.stringify(node))); markDirty(true); renderFlow(); } },
-    { label: (node.enabled === false ? '\\u25CF Enable' : '\\u25CB Disable'), action: () => { node.enabled = node.enabled === false; markDirty(true); renderFlow(); } },
-  ];
-  if (index > 0) {
-    items.push({ label: '\\u2191 Move up', action: () => { siblings.splice(index - 1, 0, siblings.splice(index, 1)[0]); markDirty(true); renderFlow(); } });
-  }
-  if (index >= 0 && index < siblings.length - 1) {
-    items.push({ label: '\\u2193 Move down', action: () => { siblings.splice(index + 1, 0, siblings.splice(index, 1)[0]); markDirty(true); renderFlow(); } });
-  }
-  items.push({ label: '\\xD7 Remove', action: () => { const idx = siblings.indexOf(node); if (idx >= 0) siblings.splice(idx, 1); markDirty(true); renderFlow(); } });
+  menu.className = 'context-menu editor-context-menu';
   for (const item of items) {
-    const btn = document.createElement('button');
-    btn.textContent = item.label;
-    btn.style.display = 'block';
-    btn.style.width = '100%';
-    btn.style.textAlign = 'left';
-    btn.style.background = 'none';
-    btn.style.border = 'none';
-    btn.style.color = '#fff';
-    btn.style.padding = '6px 12px';
-    btn.style.cursor = 'pointer';
-    btn.addEventListener('mousedown', (ev) => { ev.stopPropagation(); ev.preventDefault(); menu.remove(); try { item.action(); } catch (e) { showStatus(String(e), true); } });
-    menu.appendChild(btn);
+    const button = document.createElement('button');
+    button.textContent = item.label;
+    if (item.danger) button.className = 'danger';
+    button.addEventListener('click', (clickEvent) => {
+      clickEvent.stopPropagation();
+      menu.remove();
+      Promise.resolve().then(item.action).catch((error) => showStatus(String(error), true));
+    });
+    menu.appendChild(button);
   }
   document.body.appendChild(menu);
   placeContextMenu(menu, event);
-  const close = (e) => { if (!menu.contains(e.target)) { menu.remove(); document.removeEventListener('click', close); } };
+  const close = (clickEvent) => {
+    if (!menu.contains(clickEvent.target)) {
+      menu.remove();
+      document.removeEventListener('click', close);
+    }
+  };
   setTimeout(() => document.addEventListener('click', close), 0);
+}
+
+function showNodeContextMenu(event, node, siblings, nodePath) {
+  const enabled = node.enabled !== false;
+  const items = [
+    { label: '\\u270E Edit', action: () => openNodeEditor(node, nodePath) },
+  ];
+  if (node.type === 'request') {
+    items.push(
+      { label: '\\u2197 Open Original', action: () => openRequestTester(node.request, 'original') },
+      { label: '\\u21BA Reset to Collection', action: () => resetSuiteRequest(node.request) },
+    );
+  }
+  items.push(
+    { label: enabled ? '\\u25CB Disable' : '\\u25CF Enable', action: () => { node.enabled = node.enabled === false ? undefined : false; markDirty(true); renderFlow(); } },
+    { label: '\\xD7 Remove', danger: true, action: () => { const idx = siblings.indexOf(node); if (idx >= 0) siblings.splice(idx, 1); markDirty(true); renderFlow(); } },
+  );
+  showEditorContextMenu(event, items);
+}
+
+function openRequestTester(request, scope) {
+  if (!request) {
+    showStatus('This result has no request reference.', true);
+    return;
+  }
+  const useSuiteCopy = scope === 'suite' && request.slug;
+  const message = {
+    type: 'http-forge-open-request',
+    mode: useSuiteCopy ? 'suite' : 'original',
+    suiteId,
+    slug: useSuiteCopy ? request.slug : undefined,
+    collectionId: request.collectionId,
+    requestId: request.requestId,
+    name: request.name,
+  };
+  if (window.parent !== window) {
+    window.parent.postMessage(message, '*');
+    return;
+  }
+  const params = new URLSearchParams();
+  if (useSuiteCopy) {
+    params.set('suiteId', suiteId);
+    params.set('slug', request.slug);
+  } else {
+    if (request.collectionId) params.set('collectionId', request.collectionId);
+    if (request.requestId) params.set('requestId', request.requestId);
+  }
+  if (![...params.keys()].length) {
+    showStatus('This result has no request reference.', true);
+    return;
+  }
+  window.location.href = '/runner.html?' + params.toString();
+}
+
+async function resetSuiteRequest(request) {
+  if (!request || !request.slug) {
+    showStatus('This request is not stored in the suite folder, so it cannot be reset.', true);
+    return;
+  }
+  if (!confirm('Reset to collection version? Your suite customizations will be lost.')) return;
+  await api(
+    '/api/suites/' + encodeURIComponent(suiteId) +
+    '/requests/' + encodeURIComponent(request.slug) + '/reset',
+    { method: 'POST' },
+  );
+  await reloadSuite();
+  showStatus('Reset ' + (request.name || request.slug) + ' to the collection version.');
+}
+
+function findSuiteRequest(nodes, entry) {
+  const requestId = entry.requestId || entry.r;
+  for (const node of nodes || []) {
+    if (node.type === 'request' && node.request) {
+      const request = node.request;
+      if (requestId && request.requestId === requestId) return request;
+      if (!requestId && entry.name && request.name === entry.name) return request;
+    }
+    const lists = [];
+    for (const key of ['nodes', 'then', 'else', 'default']) {
+      if (Array.isArray(node[key])) lists.push(node[key]);
+    }
+    if (Array.isArray(node.elseif)) {
+      for (const branch of node.elseif) if (Array.isArray(branch.nodes)) lists.push(branch.nodes);
+    }
+    if (Array.isArray(node.cases)) {
+      for (const entryCase of node.cases) if (Array.isArray(entryCase.nodes)) lists.push(entryCase.nodes);
+    }
+    for (const list of lists) {
+      const found = findSuiteRequest(list, entry);
+      if (found) return found;
+    }
+  }
+  return null;
+}
+
+async function resultRequestContext(entry) {
+  const requestId = entry.requestId || entry.r;
+  let collectionId = entry.collectionId;
+  if (!collectionId && entry.collectionName) {
+    const workspace = await api('/api/workspace');
+    const match = (workspace.collections || []).find((candidate) => candidate.name === entry.collectionName);
+    if (match) collectionId = match.id;
+  }
+  return { collectionId, requestId, name: entry.name || entry.n };
+}
+
+async function editResultRequest(entry) {
+  const request = findSuiteRequest(suiteData.nodes, entry) || await resultRequestContext(entry);
+  openRequestTester(request, 'suite');
+}
+
+async function openOriginalResultRequest(entry) {
+  const request = findSuiteRequest(suiteData.nodes, entry) || await resultRequestContext(entry);
+  openRequestTester(request, 'original');
 }
 
 function renderFlow() {
@@ -322,6 +417,19 @@ function defaultNode(type) {
   return { type: 'block', name: 'Block', nodes: [] };
 }
 
+function readonlyField(box, label, value) {
+  const row = document.createElement('label');
+  row.className = 'setting-row';
+  const name = document.createElement('span');
+  name.textContent = label;
+  const input = document.createElement('input');
+  input.type = 'text';
+  input.value = value === undefined || value === null ? '' : String(value);
+  input.readOnly = true;
+  row.append(name, input);
+  box.appendChild(row);
+}
+
 async function openNodeEditor(node, nodePath) {
   editing = { node, path: nodePath };
   $('node-modal-title').textContent = nodePath ? 'Edit ' + node.type + ' node' : 'Add ' + node.type + ' node';
@@ -329,39 +437,53 @@ async function openNodeEditor(node, nodePath) {
   body.innerHTML = '';
 
   if (node.type === 'request') {
-    const collections = await api('/api/collections');
-    const collectionSelect = document.createElement('select');
-    collectionSelect.id = 'node-request-collection';
-    for (const collection of collections) {
-      const option = document.createElement('option');
-      option.value = collection.id; option.textContent = collection.name;
-      collectionSelect.appendChild(option);
-    }
-    if (node.request && node.request.collectionId) collectionSelect.value = node.request.collectionId;
-    const requestRow = document.createElement('label'); requestRow.className = 'setting-row';
-    const requestLabel = document.createElement('span'); requestLabel.textContent = 'Collection';
-    requestRow.append(requestLabel, collectionSelect);
-    body.appendChild(requestRow);
-
-    const requestSelect = document.createElement('select');
-    requestSelect.id = 'node-request-id';
-    const requestRow2 = document.createElement('label'); requestRow2.className = 'setting-row';
-    const requestLabel2 = document.createElement('span'); requestLabel2.textContent = 'Request';
-    requestRow2.append(requestLabel2, requestSelect);
-    body.appendChild(requestRow2);
-    const loadRequests = async () => {
-      requestSelect.innerHTML = '';
-      const requests = await api('/api/requests?collectionId=' + encodeURIComponent(collectionSelect.value));
-      for (const request of requests) {
+    if (nodePath) {
+      const request = node.request || {};
+      hint(body, 'Request nodes reference collection requests. Open the request tester to edit the suite copy.');
+      readonlyField(body, 'Collection', request.collectionName || request.collectionId);
+      readonlyField(body, 'Request ID', request.requestId);
+      readonlyField(body, 'Name', request.name);
+      const openButton = document.createElement('button');
+      openButton.className = 'primary';
+      openButton.textContent = 'Open Request Tester Editor';
+      openButton.addEventListener('click', () => {
+        $('node-modal').hidden = true;
+        openRequestTester(request, request.slug ? 'suite' : 'original');
+      });
+      body.appendChild(openButton);
+    } else {
+      const collections = await api('/api/collections');
+      const collectionSelect = document.createElement('select');
+      collectionSelect.id = 'node-request-collection';
+      for (const collection of collections) {
         const option = document.createElement('option');
-        option.value = request.id;
-        option.textContent = request.method + ' ' + request.name + (request.folderPath ? ' — ' + request.folderPath : '');
-        requestSelect.appendChild(option);
+        option.value = collection.id; option.textContent = collection.name;
+        collectionSelect.appendChild(option);
       }
-      if (node.request && node.request.requestId) requestSelect.value = node.request.requestId;
-    };
-    collectionSelect.addEventListener('change', () => loadRequests().catch((error) => showStatus(String(error), true)));
-    await loadRequests();
+      const requestRow = document.createElement('label'); requestRow.className = 'setting-row';
+      const requestLabel = document.createElement('span'); requestLabel.textContent = 'Collection';
+      requestRow.append(requestLabel, collectionSelect);
+      body.appendChild(requestRow);
+
+      const requestSelect = document.createElement('select');
+      requestSelect.id = 'node-request-id';
+      const requestRow2 = document.createElement('label'); requestRow2.className = 'setting-row';
+      const requestLabel2 = document.createElement('span'); requestLabel2.textContent = 'Request';
+      requestRow2.append(requestLabel2, requestSelect);
+      body.appendChild(requestRow2);
+      const loadRequests = async () => {
+        requestSelect.innerHTML = '';
+        const requests = await api('/api/requests?collectionId=' + encodeURIComponent(collectionSelect.value));
+        for (const request of requests) {
+          const option = document.createElement('option');
+          option.value = request.id;
+          option.textContent = request.method + ' ' + request.name + (request.folderPath ? ' — ' + request.folderPath : '');
+          requestSelect.appendChild(option);
+        }
+      };
+      collectionSelect.addEventListener('change', () => loadRequests().catch((error) => showStatus(String(error), true)));
+      await loadRequests();
+    }
   } else if (node.type === 'script') {
     const phaseRow = document.createElement('label'); phaseRow.className = 'setting-row';
     const phaseLabel = document.createElement('span'); phaseLabel.textContent = 'Phase';
@@ -405,7 +527,13 @@ async function saveNodeEditor() {
   if (!editing) return;
   const node = editing.node;
   if (node.type === 'request') {
-    const collectionId = $('node-request-collection').value;
+    const collectionSelect = $('node-request-collection');
+    if (!collectionSelect) {
+      // Existing request nodes are edited through the Request Tester, not here.
+      $('node-modal').hidden = true;
+      return;
+    }
+    const collectionId = collectionSelect.value;
     const requestId = $('node-request-id').value;
     const collections = await api('/api/collections');
     const collection = collections.find((entry) => entry.id === collectionId);
@@ -557,40 +685,10 @@ async function copyResultJson(entry) {
 }
 
 function showResultContextMenu(event, entry) {
-  const existing = document.querySelector('.result-context-menu');
-  if (existing) existing.remove();
-  const menu = document.createElement('div');
-  menu.className = 'result-context-menu';
-  menu.style.position = 'fixed';
-  menu.style.left = event.clientX + 'px';
-  menu.style.top = event.clientY + 'px';
-  menu.style.zIndex = '1000';
-  menu.style.background = '#2d2d2d';
-  menu.style.border = '1px solid #555';
-  menu.style.padding = '4px 0';
-  menu.style.minWidth = '160px';
-  const items = [
-    { label: '\\u25B6 View details', action: () => showResultModal(entry) },
-    { label: '\\u29C9 Copy JSON', action: () => { copyResultJson(entry).catch((error) => showStatus(String(error), true)); } },
-  ];
-  for (const item of items) {
-    const btn = document.createElement('button');
-    btn.textContent = item.label;
-    btn.style.display = 'block';
-    btn.style.width = '100%';
-    btn.style.textAlign = 'left';
-    btn.style.background = 'none';
-    btn.style.border = 'none';
-    btn.style.color = '#fff';
-    btn.style.padding = '6px 12px';
-    btn.style.cursor = 'pointer';
-    btn.addEventListener('mousedown', (ev) => { ev.stopPropagation(); ev.preventDefault(); menu.remove(); try { item.action(); } catch (e) { showStatus(String(e), true); } });
-    menu.appendChild(btn);
-  }
-  document.body.appendChild(menu);
-  placeContextMenu(menu, event);
-  const close = (e) => { if (!menu.contains(e.target)) { menu.remove(); document.removeEventListener('click', close); } };
-  setTimeout(() => document.addEventListener('click', close), 0);
+  showEditorContextMenu(event, [
+    { label: '\\u270E Edit', action: () => editResultRequest(entry) },
+    { label: '\\u2197 Open Original', action: () => openOriginalResultRequest(entry) },
+  ]);
 }
 
 function renderResults(results) {
@@ -861,9 +959,11 @@ async function loadHistoryRun(runId) {
   renderSummaryCards(data.manifest.stats || {});
   const results = (data.summaries || []).map((summary) => ({
     name: summary.n,
+    requestId: summary.r,
     status: summary.s,
     allPassed: summary.p,
     duration: summary.d + 'ms',
+    collectionName: summary.cn,
   }));
   renderResults(results);
   renderStatistics(results, []);
