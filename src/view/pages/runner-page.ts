@@ -1,6 +1,16 @@
 import { EXTENSION_THEME_STYLES } from '../styles/extension-theme';
 import { escapeHtml, safeJsonForScript } from '../common/html-utils';
-import { RUNNER_SCRIPT } from '../scripts/runner-script';
+import { RUNNER_CORE_SCRIPT } from '../scripts/runner-core';
+import { RUNNER_AUTH_SCRIPT } from '../scripts/runner-auth';
+import { RUNNER_CRUD_SCRIPT } from '../scripts/runner-crud';
+import { RUNNER_EDITORS_SCRIPT } from '../scripts/runner-editors';
+import { RUNNER_LIVE_SCRIPT } from '../scripts/runner-live';
+import { RUNNER_MODALS_SCRIPT } from '../scripts/runner-modals';
+import { RUNNER_RUNS_SCRIPT } from '../scripts/runner-runs';
+import { RUNNER_INIT_SCRIPT } from '../scripts/runner-init';
+import { RUNNER_COMPLETION_SCRIPT } from '../scripts/runner-completion';
+import { RUNNER_CONTEXT_MENUS_SCRIPT } from '../scripts/runner-context-menus';
+import { RUNNER_TREE_SCRIPT } from '../scripts/runner-tree';
 import { RUNNER_STYLES } from '../styles/runner-styles';
 import type { ViewerWorkspace } from '../common/types';
 
@@ -136,7 +146,8 @@ export function renderRunnerPage(collectionName: string, workspace: ViewerWorksp
     </div>
   </div>
   <script>window.__FORGE_VIEWER__ = ${safeJsonForScript(workspace)};</script>
-  <script>${RUNNER_SCRIPT}</script>
+  <script>${RUNNER_CORE_SCRIPT}${RUNNER_AUTH_SCRIPT}${RUNNER_CRUD_SCRIPT}${RUNNER_EDITORS_SCRIPT}${RUNNER_LIVE_SCRIPT}${RUNNER_MODALS_SCRIPT}${RUNNER_RUNS_SCRIPT}${RUNNER_TREE_SCRIPT}${RUNNER_COMPLETION_SCRIPT}${RUNNER_CONTEXT_MENUS_SCRIPT}${RUNNER_INIT_SCRIPT}
+init().catch((error) => { console.error(error); document.body.innerHTML = '<pre style="padding:1rem;color:#b91c1c">' + esc(String(error && error.stack ? error.stack : error)) + '</pre>'; });</script>
 </body>
 </html>`;
 }
