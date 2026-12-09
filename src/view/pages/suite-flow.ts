@@ -1,0 +1,322 @@
+export const SUITE_FLOW_SCRIPT = `
+function markDirty(dirty) { $('dirty-state').textContent = dirty ? 'Unsaved changes' : ''; }
+
+function nodeName(node) { return node.name || node.type || 'node'; }
+
+function nodeSummary(node) {
+  if (node.type === 'request') {
+    const r = node.request || {};
+    return (r.collectionName ? r.collectionName + ' / ' : '') + (r.name || r.requestId || 'request');
+  }
+  if (node.type === 'script') return String(node.script || '').split('\\n')[0].slice(0, 90);
+  if (node.type === 'if') return 'if (' + (node.if || '') + ')';
+  if (node.type === 'while') return 'while (' + (node.while || '') + ')';
+  if (node.type === 'for') return 'for (' + (node.loopCondition || '') + ')';
+  if (node.type === 'switch') return 'switch (' + (node.expression || '') + ')';
+  if (node.type === 'block') return 'block';
+  return node.type || '';
+}
+
+function getByPath(root, path) {
+  let current = root;
+  for (const part of path) current = current[part];
+  return current;
+}
+function setByPath(root, path, value) {
+  let current = root;
+  for (let i = 0; i < path.length - 1; i++) current = current[path[i]];
+  current[path[path.length - 1]] = value;
+}
+function deleteByPath(root, path) {
+  let current = root;
+  for (let i = 0; i < path.length - 1; i++) current = current[path[i]];
+  if (Array.isArray(current)) current.splice(path[path.length - 1], 1);
+  else delete current[path[path.length - 1]];
+}
+
+function nodeChildren(node) {
+  const lists = [];
+  if (Array.isArray(node.nodes)) lists.push({ label: 'nodes', path: ['nodes'], items: node.nodes });
+  if (Array.isArray(node.then)) lists.push({ label: 'then', path: ['then'], items: node.then });
+  if (Array.isArray(node.else)) lists.push({ label: 'else', path: ['else'], items: node.else });
+  if (Array.isArray(node.default)) lists.push({ label: 'default', path: ['default'], items: node.default });
+  if (Array.isArray(node.cases)) {
+    node.cases.forEach((entry, index) => {
+      if (Array.isArray(entry.nodes)) lists.push({ label: 'case ' + index, path: ['cases', index, 'nodes'], items: entry.nodes });
+    });
+  }
+  return lists;
+}
+
+function renderNodes(nodes, listPath, container, level) {
+  container.innerHTML = '';
+  if (!nodes.length) {
+    const empty = document.createElement('p');
+    empty.className = 'muted';
+    empty.textContent = 'No nodes here.';
+    container.appendChild(empty);
+    return;
+  }
+  nodes.forEach((node, index) => {
+    const nodePath = listPath.concat([index]);
+    const nodeKey = nodePath.join('.');
+    const children = nodeChildren(node);
+    const hasChildren = children.some((child) => child.items.length > 0);
+    const collapsed = collapsedNodes.has(nodeKey);
+
+    const card = document.createElement('div');
+    card.className = 'flow-node';
+    const title = document.createElement('div');
+    title.className = 'flow-title';
+
+    const twisty = document.createElement('span');
+    twisty.className = 'twisty';
+    twisty.textContent = hasChildren ? (collapsed ? '▸' : '▾') : '';
+    if (hasChildren) {
+      twisty.title = collapsed ? 'Expand node' : 'Collapse node';
+      twisty.addEventListener('click', (event) => {
+        event.stopPropagation();
+        if (collapsedNodes.has(nodeKey)) collapsedNodes.delete(nodeKey);
+        else collapsedNodes.add(nodeKey);
+        renderFlow();
+      });
+    }
+
+    const icon = document.createElement('span');
+    icon.className = 'flow-node-icon';
+    icon.textContent = { request: '\\u{1F310}', script: '\\u26A1', if: '\\u25C7', for: '\\u21BB', while: '\\u21BA', switch: '\\u21CC', block: '\\u25A3' }[node.type] || '\\u2022';
+    const type = document.createElement('span');
+    type.className = 'method';
+    type.textContent = node.type || 'node';
+    const label = document.createElement('strong');
+    label.textContent = nodeName(node);
+    const menuBtn = document.createElement('button');
+    menuBtn.className = 'btn secondary btn-sm';
+    menuBtn.textContent = '⋯';
+    menuBtn.style.marginLeft = 'auto';
+    menuBtn.addEventListener('click', (e) => { e.stopPropagation(); showNodeContextMenu(e, node, nodes, nodePath); });
+    title.append(twisty, icon, type, label, menuBtn);
+    card.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      showNodeContextMenu(e, node, nodes, nodePath);
+    });
+    card.appendChild(title);
+    const summary = document.createElement('div');
+    summary.className = 'muted';
+    summary.textContent = nodeSummary(node);
+    card.appendChild(summary);
+
+    if (!collapsed) {
+      for (const child of children) {
+        if (!child.items.length) continue;
+        const childBox = document.createElement('div');
+        childBox.className = 'flow-children';
+        card.appendChild(childBox);
+        renderNodes(child.items, nodePath.concat(child.path), childBox, level + 1);
+      }
+    }
+    container.appendChild(card);
+  });
+}
+
+function placeContextMenu(menu, event) {
+  const margin = 4;
+  const rect = menu.getBoundingClientRect();
+  const left = Math.max(margin, Math.min(event.clientX, window.innerWidth - rect.width - margin));
+  const top = Math.max(margin, Math.min(event.clientY, window.innerHeight - rect.height - margin));
+  menu.style.left = left + 'px';
+  menu.style.top = top + 'px';
+}
+
+function showEditorContextMenu(event, items) {
+  const existing = document.querySelector('.editor-context-menu');
+  if (existing) existing.remove();
+  const menu = document.createElement('div');
+  menu.className = 'context-menu editor-context-menu';
+  for (const item of items) {
+    const button = document.createElement('button');
+    button.textContent = item.label;
+    if (item.danger) button.className = 'danger';
+    button.addEventListener('click', (clickEvent) => {
+      clickEvent.stopPropagation();
+      menu.remove();
+      Promise.resolve().then(item.action).catch((error) => showStatus(String(error), true));
+    });
+    menu.appendChild(button);
+  }
+  document.body.appendChild(menu);
+  placeContextMenu(menu, event);
+  const close = (clickEvent) => {
+    if (!menu.contains(clickEvent.target)) {
+      menu.remove();
+      document.removeEventListener('click', close);
+    }
+  };
+  setTimeout(() => document.addEventListener('click', close), 0);
+}
+
+function showNodeContextMenu(event, node, siblings, nodePath) {
+  const enabled = node.enabled !== false;
+  const items = [
+    { label: '\\u270E Edit', action: () => openNodeEditor(node, nodePath) },
+  ];
+  if (node.type === 'request') {
+    items.push(
+      { label: '\\u2197 Open Original', action: () => openRequestTester(node.request, 'original') },
+      { label: '\\u21BA Reset to Collection', action: () => resetSuiteRequest(node.request) },
+    );
+  }
+  if (node.type === 'block' || node.type === 'for' || node.type === 'while') {
+    items.push({ label: '+ Child node', action: () => {
+      node.nodes = Array.isArray(node.nodes) ? node.nodes : [];
+      showBranchTypePicker(node.nodes, nodePath.concat(['nodes']));
+    } });
+  }
+  if (node.type === 'if') {
+    items.push({ label: '+ Then', action: () => {
+      node.then = Array.isArray(node.then) ? node.then : [];
+      showBranchTypePicker(node.then, nodePath.concat(['then']));
+    } });
+    items.push({ label: '+ Else', action: () => {
+      node.else = Array.isArray(node.else) ? node.else : [];
+      showBranchTypePicker(node.else, nodePath.concat(['else']));
+    } });
+  }
+  if (node.type === 'switch') {
+    items.push({ label: '+ Case', action: () => {
+      node.cases = Array.isArray(node.cases) ? node.cases : [];
+      node.cases.push({ value: 'case', nodes: [] });
+      markDirty(true);
+      renderFlow();
+      showStatus('Case added. Edit the switch node to set its value.');
+    } });
+    items.push({ label: '+ Default', action: () => {
+      node.default = Array.isArray(node.default) ? node.default : [];
+      showBranchTypePicker(node.default, nodePath.concat(['default']));
+    } });
+  }
+  items.push(
+    { label: enabled ? '\\u25CB Disable' : '\\u25CF Enable', action: () => { node.enabled = node.enabled === false ? undefined : false; markDirty(true); renderFlow(); } },
+    { label: '\\xD7 Remove', danger: true, action: () => { const idx = siblings.indexOf(node); if (idx >= 0) siblings.splice(idx, 1); markDirty(true); renderFlow(); } },
+  );
+  showEditorContextMenu(event, items);
+}
+
+function openRequestTester(request, scope) {
+  if (!request) {
+    showStatus('This result has no request reference.', true);
+    return;
+  }
+  const useSuiteCopy = scope === 'suite' && request.slug;
+  const message = {
+    type: 'http-forge-open-request',
+    mode: useSuiteCopy ? 'suite' : 'original',
+    suiteId,
+    slug: useSuiteCopy ? request.slug : undefined,
+    collectionId: request.collectionId,
+    requestId: request.requestId,
+    name: request.name,
+  };
+  if (window.parent !== window) {
+    window.parent.postMessage(message, '*');
+    return;
+  }
+  const params = new URLSearchParams();
+  if (useSuiteCopy) {
+    params.set('suiteId', suiteId);
+    params.set('slug', request.slug);
+  } else {
+    if (request.collectionId) params.set('collectionId', request.collectionId);
+    if (request.requestId) params.set('requestId', request.requestId);
+  }
+  if (![...params.keys()].length) {
+    showStatus('This result has no request reference.', true);
+    return;
+  }
+  window.location.href = '/runner.html?' + params.toString();
+}
+
+async function resetSuiteRequest(request) {
+  if (!request || !request.slug) {
+    showStatus('This request is not stored in the suite folder, so it cannot be reset.', true);
+    return;
+  }
+  if (!confirm('Reset to collection version? Your suite customizations will be lost.')) return;
+  await api(
+    '/api/suites/' + encodeURIComponent(suiteId) +
+    '/requests/' + encodeURIComponent(request.slug) + '/reset',
+    { method: 'POST' },
+  );
+  await reloadSuite();
+  showStatus('Reset ' + (request.name || request.slug) + ' to the collection version.');
+}
+
+function findSuiteRequest(nodes, entry) {
+  const requestId = entry.requestId || entry.r;
+  for (const node of nodes || []) {
+    if (node.type === 'request' && node.request) {
+      const request = node.request;
+      if (requestId && request.requestId === requestId) return request;
+      if (!requestId && entry.name && request.name === entry.name) return request;
+    }
+    const lists = [];
+    for (const key of ['nodes', 'then', 'else', 'default']) {
+      if (Array.isArray(node[key])) lists.push(node[key]);
+    }
+    if (Array.isArray(node.elseif)) {
+      for (const branch of node.elseif) if (Array.isArray(branch.nodes)) lists.push(branch.nodes);
+    }
+    if (Array.isArray(node.cases)) {
+      for (const entryCase of node.cases) if (Array.isArray(entryCase.nodes)) lists.push(entryCase.nodes);
+    }
+    for (const list of lists) {
+      const found = findSuiteRequest(list, entry);
+      if (found) return found;
+    }
+  }
+  return null;
+}
+
+async function resultRequestContext(entry) {
+  const requestId = entry.requestId || entry.r;
+  let collectionId = entry.collectionId;
+  if (!collectionId && entry.collectionName) {
+    const workspace = await api('/api/workspace');
+    const match = (workspace.collections || []).find((candidate) => candidate.name === entry.collectionName);
+    if (match) collectionId = match.id;
+  }
+  return { collectionId, requestId, name: entry.name || entry.n };
+}
+
+async function editResultRequest(entry) {
+  const request = findSuiteRequest(suiteData.nodes, entry) || await resultRequestContext(entry);
+  openRequestTester(request, 'suite');
+}
+
+async function openOriginalResultRequest(entry) {
+  const request = findSuiteRequest(suiteData.nodes, entry) || await resultRequestContext(entry);
+  openRequestTester(request, 'original');
+}
+
+function renderFlow() {
+  renderNodes(suiteData.nodes || [], ['nodes'], $('flow-nodes-list'), 0);
+}
+
+function loadSuite(data) {
+  suiteData = data;
+  $('suite-name').value = data.name || '';
+  $('suite-description').value = data.description || '';
+  $('iterations').value = (data.config && data.config.iterations) || 1;
+  $('delay').value = (data.config && data.config.delayBetweenRequests) || 0;
+  $('stop-on-error').checked = Boolean(data.config && data.config.stopOnError);
+  renderFlow();
+  markDirty(false);
+}
+
+async function reloadSuite() {
+  loadSuite(await api('/api/suites/' + encodeURIComponent(suiteId)));
+  await loadHistory();
+}
+
+`;
