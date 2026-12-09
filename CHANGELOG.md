@@ -31,6 +31,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `http-forge view` request runs now reuse the viewer's service container instead of bootstrapping a fresh one per request. Cloud secret providers (e.g. GCP Secret Manager) pay their one-time authentication/channel warmup on the first run and subsequent runs are fast, matching the VS Code extension. Runs are serialized on the shared container so run-scoped state cannot interleave.
 - `http-forge view` normalizes a request method before selecting it in the editor dropdown, and uses the custom completion popup for URL, query-parameter, header, and variable inputs instead of unreliable native datalist hints.
 - `http-forge view` suite flow-node and result-row context menus now match the VS Code suite editor: request nodes expose Edit, Open Original, Reset to Collection, Enable/Disable, and Remove; result rows expose Edit and Open Original. Edit/Open Original open the suite request copy or the original collection request in the workbench request tester, Reset re-syncs the suite snapshot from the collection, and both menus clamp to the viewport so bottom-row actions stay clickable.
 - `http-forge view` suite request snapshots can be read, saved, and reset through `/api/suites/:id/requests/:slug` (GET/PUT and `POST …/reset`), reusing the core `TestSuiteStore` folder I/O. Saving from the request tester writes `<suite>/<slug>/request.json` instead of the collection.

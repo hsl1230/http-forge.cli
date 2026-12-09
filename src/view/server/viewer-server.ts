@@ -8,7 +8,7 @@
 import {
   buildResultFileName,
   createNodeContainer,
-  InMemoryCookieJar,
+  PersistentCookieJar,
   flattenRequests,
   generateCollectionDocs,
   resolveCollectionRef,
@@ -167,7 +167,16 @@ export async function startViewer(parsed: ViewArgs): Promise<void> {
   if (!parsed.collectionRef) throw new Error('collectionRef is required');
 
   const container = createNodeContainer(parsed.workspace);
-  const cookieJar = new InMemoryCookieJar();
+  const cookieJar = new PersistentCookieJar(container.cookie);
+  let sessionVariables: Record<string, string> = {};
+  // Serialize runs that share the long-lived container so run-scoped state
+  // (script module loader, secret resolver caches) cannot interleave.
+  let runQueue: Promise<unknown> = Promise.resolve();
+  const runWithLock = <T>(fn: () => Promise<T>): Promise<T> => {
+    const next = runQueue.then(fn, fn);
+    runQueue = next.catch(() => undefined);
+    return next;
+  };
   let collection: Collection;
   let environments: string[] = [];
   let selectedEnvironment: string | undefined;
@@ -436,14 +445,15 @@ export async function startViewer(parsed: ViewArgs): Promise<void> {
         }
         const scriptsOverride = toScripts(payload.scripts);
         const settingsOverride = toSettings(payload.settings);
-        const result = await runRequest({
+        const requestId = String(payload.requestId);
+        const result = await runWithLock<Record<string, any>>(async () => (await runRequest({
           workspaceFolder: parsed.workspace,
           collectionId: target.id,
-          requestId: payload.requestId,
+          requestId,
           environment,
           headers: toStringRecord(payload.headers),
           query: toStringRecord(payload.query),
-          variables: toUnknownRecord(payload.variables),
+          variables: { ...sessionVariables, ...toUnknownRecord(payload.variables) },
           ...(typeof payload.body === 'string' && payload.body.length > 0 ? { body: payload.body } : {}),
           ...(method ? { method } : {}),
           ...(urlOverride ? { url: urlOverride } : {}),
@@ -451,7 +461,12 @@ export async function startViewer(parsed: ViewArgs): Promise<void> {
           ...(settingsOverride ? { settings: settingsOverride } : {}),
           include: ['headers', 'cookies', 'tests', 'consoleOutput'],
           cookieJar,
-        }) as Record<string, any>;
+          container,
+        })) as Record<string, any>);
+
+        if (result.modifiedVariables && typeof result.modifiedVariables === 'object') {
+          sessionVariables = { ...sessionVariables, ...result.modifiedVariables };
+        }
 
         // Persist request history (same as VS Code extension) so transactions
         // are saved to .http-forge/.cache/histories/...
@@ -505,6 +520,7 @@ export async function startViewer(parsed: ViewArgs): Promise<void> {
           console.warn('[viewer] request history save failed:', error);
         }
 
+        try { await cookieJar.flush(); } catch { /* ignore */ }
         sendJson(res, 200, result);
         return;
       }
