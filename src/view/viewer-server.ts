@@ -6,6 +6,7 @@
  */
 
 import {
+  buildResultFileName,
   createNodeContainer,
   flattenRequests,
   generateCollectionDocs,
@@ -134,6 +135,7 @@ function createLiveObserver(record: LiveRunRecord): ISuiteRunObserver {
         collectionId: info.collectionId,
         collectionName: info.collectionName,
         groupPath: info.groupPath,
+        resultFile: buildResultFileName(info.summary.i, info.summary.it, info.summary.r),
       });
       pushLiveLog(
         record,
@@ -485,12 +487,36 @@ export async function startViewer(parsed: ViewArgs): Promise<void> {
         for (let page = 1; page <= Math.max(1, manifest.totalIndexPages); page++) {
           try {
             const indexPage = await storage.getIndexPage(suiteId, runId, page);
-            summaries.push(...indexPage.summaries);
+            summaries.push(...indexPage.summaries.map((summary) => ({
+              ...summary,
+              resultFile: buildResultFileName(summary.i, summary.it, summary.r),
+            })));
           } catch {
             // Skip a missing page; return the rest.
           }
         }
         sendJson(res, 200, { manifest, summaries });
+        return;
+      }
+
+      if (pathname === '/api/runs/result' && req.method === 'GET') {
+        const suiteId = url.searchParams.get('suiteId');
+        const runId = url.searchParams.get('runId');
+        const file = url.searchParams.get('file') ?? '';
+        if (!suiteId || !runId || !file) {
+          sendJson(res, 400, { error: 'suiteId, runId, and file are required' });
+          return;
+        }
+        if (!/^[A-Za-z0-9._-]+$/.test(file)) {
+          sendJson(res, 400, { error: 'Invalid result file name' });
+          return;
+        }
+        const storage = new ResultStorageService(container.config);
+        try {
+          sendJson(res, 200, await storage.getResultDetails(suiteId, runId, file));
+        } catch {
+          sendJson(res, 404, { error: 'Result details not found' });
+        }
         return;
       }
 

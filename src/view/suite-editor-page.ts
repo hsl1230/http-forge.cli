@@ -94,12 +94,65 @@ const SUITE_BODY = `
 </div>
 
 <div id="result-modal" class="modal-backdrop" hidden>
-  <div class="modal-card">
-    <h3 id="result-modal-title">Result details</h3>
-    <div id="result-modal-body"></div>
-    <div class="panel-actions">
-      <button id="result-modal-copy" class="secondary">Copy JSON</button>
-      <button id="result-modal-close" class="secondary">Close</button>
+  <div class="result-detail-modal" role="dialog" aria-modal="true" aria-labelledby="result-modal-title">
+    <div class="result-modal-header">
+      <div class="result-modal-title">
+        <span id="result-modal-status" class="result-modal-status-icon passed">✓</span>
+        <span id="result-modal-title" class="result-modal-request-name">Request</span>
+      </div>
+      <div id="result-modal-meta" class="result-modal-meta"></div>
+      <button id="result-modal-close" class="result-modal-close" title="Close">×</button>
+    </div>
+    <div class="result-modal-tabs" id="result-modal-tabs">
+      <button class="result-modal-tab active" data-panel="result-body-panel">Response Body</button>
+      <button class="result-modal-tab" data-panel="result-headers-panel">Response Headers</button>
+      <button class="result-modal-tab" data-panel="result-request-panel">Request</button>
+      <button class="result-modal-tab" data-panel="result-tests-panel">Tests</button>
+    </div>
+    <div class="result-modal-content">
+      <div class="result-modal-panel active" id="result-body-panel">
+        <div class="result-panel-toolbar">
+          <select id="result-body-format">
+            <option value="auto">Auto</option>
+            <option value="json">JSON</option>
+            <option value="xml">XML</option>
+            <option value="html">HTML</option>
+            <option value="text">Text</option>
+          </select>
+          <button id="result-body-copy" class="secondary">Copy</button>
+        </div>
+        <pre id="result-body-content" class="result-body-content">Loading…</pre>
+      </div>
+      <div class="result-modal-panel" id="result-headers-panel">
+        <table class="result-headers-table">
+          <thead><tr><th>Header</th><th>Value</th></tr></thead>
+          <tbody id="result-headers-table"></tbody>
+        </table>
+      </div>
+      <div class="result-modal-panel" id="result-request-panel">
+        <div class="result-request-info">
+          <div class="result-request-info-row"><span class="label">URL:</span><span class="value" id="result-request-url"></span></div>
+          <div class="result-request-info-row"><span class="label">Method / Duration:</span><span class="value" id="result-request-method-duration"></span></div>
+        </div>
+        <div class="result-request-subtabs" id="result-request-subtabs">
+          <button class="result-request-subtab active" data-panel="result-request-headers-panel">Headers</button>
+          <button class="result-request-subtab" data-panel="result-request-body-panel">Body</button>
+        </div>
+        <div class="result-request-subpanel active" id="result-request-headers-panel">
+          <table class="result-headers-table">
+            <thead><tr><th>Header</th><th>Value</th></tr></thead>
+            <tbody id="result-request-headers-table"></tbody>
+          </table>
+        </div>
+        <div class="result-request-subpanel" id="result-request-body-panel">
+          <h4 id="result-request-body-heading">Request Body</h4>
+          <pre id="result-request-body-content" class="result-body-content">No body</pre>
+        </div>
+      </div>
+      <div class="result-modal-panel" id="result-tests-panel">
+        <div class="result-test-summary" id="result-test-summary">No tests</div>
+        <div class="result-test-list" id="result-test-list"></div>
+      </div>
     </div>
   </div>
 </div>
@@ -627,50 +680,271 @@ function renderSummaryCards(summary) {
   add('Pass rate', total ? Math.round((((summary.passed || 0) + (summary.warned || 0)) / total) * 100) + '%' : '0%');
 }
 
-function resultTitle(entry) {
-  return (entry.method ? entry.method + ' ' : '') + (entry.name || entry.n || 'request');
-}
-
-function appendDetailRow(body, label, value) {
-  if (value === undefined || value === null || value === '') return;
-  const row = document.createElement('div');
-  row.className = 'setting-row';
-  const name = document.createElement('span');
-  name.textContent = label;
-  const text = document.createElement('span');
-  text.textContent = String(value);
-  row.append(name, text);
-  body.appendChild(row);
-}
-
 let modalResult = null;
+let modalDetails = null;
+let modalToken = 0;
+let modalBodyText = '';
 
-function showResultModal(entry) {
-  modalResult = entry;
-  $('result-modal-title').textContent = resultTitle(entry);
-  const body = $('result-modal-body');
-  body.innerHTML = '';
-  const passed = entry.allPassed !== false && entry.p !== false && entry.passed !== false;
-  const status = document.createElement('p');
-  status.textContent = (passed ? '\\u2713 Passed' : '\\u2717 Failed') + (entry.warned === true ? ' (warned)' : '');
-  body.appendChild(status);
-  appendDetailRow(body, 'Method', entry.method);
-  appendDetailRow(body, 'URL', entry.url);
-  appendDetailRow(body, 'Status', entry.status ?? entry.s);
-  appendDetailRow(body, 'Duration', entry.duration ?? (entry.d !== undefined ? entry.d + 'ms' : ''));
-  appendDetailRow(body, 'Assertions', entry.assertions);
-  appendDetailRow(body, 'Failed assertions', entry.failedAssertions);
-  appendDetailRow(body, 'Iteration', entry.iteration);
-  appendDetailRow(body, 'Collection', entry.collectionName);
-  appendDetailRow(body, 'Group', entry.groupPath);
-  const pre = document.createElement('pre');
-  pre.textContent = JSON.stringify(entry, null, 2);
-  body.appendChild(pre);
-  $('result-modal').hidden = false;
+function resultPassed(entry) {
+  return entry.allPassed !== false && entry.p !== false && entry.passed !== false;
 }
 
-async function copyResultJson(entry) {
-  const text = JSON.stringify(entry, null, 2);
+function resultStatus(entry) {
+  return resultPassed(entry) ? (entry.warned === true ? 'warned' : 'passed') : 'failed';
+}
+
+function resultStatusIcon(status) {
+  return status === 'failed' ? '✗' : status === 'warned' ? '⚠' : '✓';
+}
+
+function durationLabel(value) {
+  if (value === undefined || value === null || value === '') return '';
+  return typeof value === 'number' ? value + 'ms' : String(value);
+}
+
+function setResultModalTab(panelId) {
+  document.querySelectorAll('#result-modal-tabs .result-modal-tab').forEach((tab) => {
+    tab.classList.toggle('active', tab.dataset.panel === panelId);
+  });
+  document.querySelectorAll('.result-modal-panel').forEach((panel) => {
+    panel.classList.toggle('active', panel.id === panelId);
+  });
+}
+
+function setRequestSubtab(panelId) {
+  document.querySelectorAll('.result-request-subtab').forEach((tab) => {
+    tab.classList.toggle('active', tab.dataset.panel === panelId);
+  });
+  document.querySelectorAll('.result-request-subpanel').forEach((panel) => {
+    panel.classList.toggle('active', panel.id === panelId);
+  });
+}
+
+function closeResultModal() {
+  $('result-modal').hidden = true;
+  modalToken += 1;
+  modalResult = null;
+  modalDetails = null;
+}
+
+function displayBodyText(body, format) {
+  if (body === undefined || body === null || body === '') return '';
+  if (typeof body === 'string') {
+    const trimmed = body.trim();
+    if (!trimmed) return '';
+    if (format === 'auto' || format === 'json') {
+      try {
+        return JSON.stringify(JSON.parse(trimmed), null, 2);
+      } catch {
+        return trimmed;
+      }
+    }
+    return trimmed;
+  }
+  try {
+    return JSON.stringify(body, null, 2);
+  } catch {
+    return String(body);
+  }
+}
+
+function currentResponseBody() {
+  if (modalDetails) return modalDetails.response ? modalDetails.response.body : undefined;
+  return modalResult ? modalResult.responseBody : undefined;
+}
+
+function renderResponseBody() {
+  const body = currentResponseBody();
+  const text = displayBodyText(body, $('result-body-format').value);
+  modalBodyText = text;
+  if (text) {
+    $('result-body-content').textContent = text;
+    return;
+  }
+  $('result-body-content').textContent = body === undefined && !modalDetails
+    ? 'No response body details are available for this run.'
+    : 'No response body';
+}
+
+function renderHeadersTable(tbodyId, headers) {
+  const tbody = $(tbodyId);
+  tbody.innerHTML = '';
+  const entries = headers && typeof headers === 'object' ? Object.entries(headers) : [];
+  if (!entries.length) {
+    const row = document.createElement('tr');
+    const cell = document.createElement('td');
+    cell.colSpan = 2;
+    cell.className = 'muted';
+    cell.textContent = 'No headers';
+    row.appendChild(cell);
+    tbody.appendChild(row);
+    return;
+  }
+  for (const [name, value] of entries) {
+    const row = document.createElement('tr');
+    const key = document.createElement('td');
+    key.textContent = name;
+    const val = document.createElement('td');
+    val.textContent = Array.isArray(value) ? value.join(', ') : String(value ?? '');
+    row.append(key, val);
+    tbody.appendChild(row);
+  }
+}
+
+function assertionStatus(assertion) {
+  if (assertion.status) return assertion.status;
+  if (assertion.skipped) return 'skipped';
+  return assertion.passed ? 'passed' : 'failed';
+}
+
+function renderTestSummary(counts) {
+  const box = $('result-test-summary');
+  box.innerHTML = '';
+  const items = [
+    ['passed', '✓', 'passed'],
+    ['warned', '⚠', 'warned'],
+    ['failed', '✗', 'failed'],
+    ['skipped', '–', 'skipped'],
+  ];
+  for (const [key, icon, label] of items) {
+    const item = document.createElement('span');
+    item.className = 'result-test-summary-item ' + key;
+    item.textContent = icon + ' ' + counts[key] + ' ' + label;
+    box.appendChild(item);
+  }
+}
+
+function renderTestResults(assertions) {
+  const rows = Array.isArray(assertions) ? assertions : [];
+  const counts = { passed: 0, warned: 0, failed: 0, skipped: 0 };
+  for (const assertion of rows) {
+    const status = assertionStatus(assertion);
+    counts[status] = (counts[status] || 0) + 1;
+  }
+  renderTestSummary(counts);
+  const list = $('result-test-list');
+  list.innerHTML = '';
+  if (!rows.length) {
+    list.textContent = 'No tests defined';
+    return;
+  }
+  for (const assertion of rows) {
+    const status = assertionStatus(assertion);
+    const item = document.createElement('div');
+    item.className = 'result-test-item ' + status;
+    const icon = document.createElement('span');
+    icon.className = 'result-test-icon';
+    icon.textContent = status === 'failed' ? '✗' : status === 'skipped' ? '–' : status === 'warned' ? '⚠' : '✓';
+    const content = document.createElement('div');
+    content.className = 'result-test-content';
+    const name = document.createElement('div');
+    name.className = 'result-test-name';
+    name.textContent = assertion.name || 'assertion';
+    content.appendChild(name);
+    if (assertion.message) {
+      const message = document.createElement('div');
+      message.className = 'result-test-message';
+      message.textContent = assertion.message;
+      content.appendChild(message);
+    }
+    item.append(icon, content);
+    list.appendChild(item);
+  }
+}
+
+function renderRequestDetails(details, entry) {
+  const method = details ? details.method : entry.method;
+  const url = details ? details.url : entry.url;
+  const duration = details ? details.duration : entry.duration;
+  $('result-request-url').textContent = url || '';
+  $('result-request-method-duration').textContent = [method, durationLabel(duration)]
+    .filter(Boolean).join(' • ');
+  renderHeadersTable(
+    'result-request-headers-table',
+    details && details.request ? details.request.headers : entry.requestHeaders
+  );
+  const body = details && details.request ? details.request.body : entry.requestBody;
+  const type = body && body.type ? body.type : '';
+  const format = body && body.format ? body.format : '';
+  const heading = $('result-request-body-heading');
+  const content = body && Object.prototype.hasOwnProperty.call(body, 'content') ? body.content : body;
+  const bodyText = displayBodyText(content, 'auto');
+  const hasBody = type !== '' && type !== 'none' && bodyText !== '';
+  heading.textContent = 'Request Body' + (type && type !== 'none' ? ' (' + type + (format ? ' / ' + format : '') + ')' : '');
+  $('result-request-body-content').textContent = hasBody ? bodyText : 'No body';
+  const bodyTab = document.querySelector('.result-request-subtab[data-panel="result-request-body-panel"]');
+  if (bodyTab) bodyTab.hidden = !hasBody;
+  if (!hasBody) setRequestSubtab('result-request-headers-panel');
+}
+
+function populateResultDetails(details) {
+  modalDetails = details;
+  const status = details.passed === false ? 'failed' : (details.warned === true ? 'warned' : 'passed');
+  const icon = $('result-modal-status');
+  icon.textContent = resultStatusIcon(status);
+  icon.className = 'result-modal-status-icon ' + status;
+  $('result-modal-title').textContent = details.name || 'request';
+  $('result-modal-meta').textContent = [details.method, details.status]
+    .filter((value) => value !== undefined && value !== null && value !== '').join(' ') +
+    (details.duration !== undefined && details.duration !== null ? ' • ' + details.duration + 'ms' : '');
+  renderResponseBody();
+  renderHeadersTable('result-headers-table', details.response ? details.response.headers : undefined);
+  renderRequestDetails(details, modalResult || {});
+  renderTestResults(details.assertions || []);
+  setResultModalTab('result-body-panel');
+}
+
+function populateResultSummary(entry) {
+  modalDetails = null;
+  const status = resultStatus(entry);
+  const icon = $('result-modal-status');
+  icon.textContent = resultStatusIcon(status);
+  icon.className = 'result-modal-status-icon ' + status;
+  $('result-modal-title').textContent = entry.name || entry.n || 'request';
+  $('result-modal-meta').textContent = [entry.method, entry.status]
+    .filter((value) => value !== undefined && value !== null && value !== '').join(' ') +
+    (entry.duration !== undefined && entry.duration !== null ? ' • ' + durationLabel(entry.duration) : '');
+  $('result-body-content').textContent = 'Loading…';
+  modalBodyText = '';
+  renderHeadersTable('result-headers-table', entry.responseHeaders);
+  renderRequestDetails(null, entry);
+  if (Array.isArray(entry.assertions)) {
+    renderTestResults(entry.assertions);
+  } else {
+    const total = Number(entry.assertions || 0);
+    const failed = Number(entry.failedAssertions || 0);
+    renderTestSummary({ passed: Math.max(0, total - failed), warned: entry.warned ? 1 : 0, failed, skipped: 0 });
+    $('result-test-list').textContent = 'Test details are unavailable for this result.';
+  }
+  setResultModalTab('result-body-panel');
+}
+
+async function showResultModal(entry) {
+  modalResult = entry;
+  const token = ++modalToken;
+  populateResultSummary(entry);
+  $('result-modal').hidden = false;
+  const file = entry.resultFile;
+  if (!file || !currentRunId) {
+    $('result-body-content').textContent = 'Response details are unavailable for this result.';
+    return;
+  }
+  try {
+    const details = await api(
+      '/api/runs/result?suiteId=' + encodeURIComponent(suiteId) +
+      '&runId=' + encodeURIComponent(currentRunId) +
+      '&file=' + encodeURIComponent(file)
+    );
+    if (token !== modalToken) return;
+    populateResultDetails(details);
+  } catch (error) {
+    if (token !== modalToken) return;
+    $('result-body-content').textContent = 'Unable to load response details: ' + String(error);
+  }
+}
+
+async function copyResultBody() {
+  const text = modalBodyText;
   try {
     await navigator.clipboard.writeText(text);
   } catch (error) {
@@ -681,7 +955,10 @@ async function copyResultJson(entry) {
     document.execCommand('copy');
     textarea.remove();
   }
-  showStatus('Copied result JSON.');
+  const button = $('result-body-copy');
+  const label = button.textContent;
+  button.textContent = 'Copied!';
+  setTimeout(() => { button.textContent = label; }, 1200);
 }
 
 function showResultContextMenu(event, entry) {
@@ -964,6 +1241,7 @@ async function loadHistoryRun(runId) {
     allPassed: summary.p,
     duration: summary.d + 'ms',
     collectionName: summary.cn,
+    resultFile: summary.resultFile,
   }));
   renderResults(results);
   renderStatistics(results, []);
@@ -1000,11 +1278,23 @@ function showTypePicker() {
   $('add-node').addEventListener('click', showTypePicker);
   $('type-cancel').addEventListener('click', () => { $('type-modal').hidden = true; });
   $('node-cancel').addEventListener('click', () => { $('node-modal').hidden = true; });
-  $('result-modal-close').addEventListener('click', () => { $('result-modal').hidden = true; });
-  $('result-modal-copy').addEventListener('click', () => {
-    if (modalResult) copyResultJson(modalResult).catch((error) => showStatus(String(error), true));
+  $('result-modal-close').addEventListener('click', closeResultModal);
+  $('result-modal').addEventListener('click', (event) => {
+    if (event.target === $('result-modal')) closeResultModal();
   });
-  $('result-modal').addEventListener('click', (event) => { if (event.target === $('result-modal')) $('result-modal').hidden = true; });
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && !$('result-modal').hidden) closeResultModal();
+  });
+  document.querySelectorAll('#result-modal-tabs .result-modal-tab').forEach((tab) => {
+    tab.addEventListener('click', () => setResultModalTab(tab.dataset.panel));
+  });
+  document.querySelectorAll('.result-request-subtab').forEach((tab) => {
+    tab.addEventListener('click', () => setRequestSubtab(tab.dataset.panel));
+  });
+  $('result-body-format').addEventListener('change', renderResponseBody);
+  $('result-body-copy').addEventListener('click', () => {
+    copyResultBody().catch((error) => showStatus(String(error), true));
+  });
   $('node-save').addEventListener('click', () => saveNodeEditor().catch((error) => showStatus(String(error), true)));
   $('save-suite').addEventListener('click', () => saveSuite().catch((error) => showStatus(String(error), true)));
   $('save-suite-2').addEventListener('click', () => saveSuite().catch((error) => showStatus(String(error), true)));

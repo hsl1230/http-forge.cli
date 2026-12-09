@@ -592,7 +592,7 @@ adds:
 - dedicated editor pages with separate scripts:
   - `collection.html`: Overview, Variables, Authorization, Scripts
   - `folder.html`: Overview, Authorization, Scripts
-  - `suite.html`: extension-style suite layout with Suites actions, Run/Stop, live progress, a foldable flow-node tree, typed node type/editor modals, node context menus matching the extension (edit, open original, reset to collection, enable/disable, remove), result-row menus (edit, open original), HTML/JUnit export, and structured Results (summary cards + per-request rows, click-to-open details modal, Copy JSON), Statistics (response-time percentiles + error summary), and History (loadable/deletable runs) tabs
+  - `suite.html`: extension-style suite layout with Suites actions, Run/Stop, live progress, a foldable flow-node tree, typed node type/editor modals, node context menus matching the extension (edit, open original, reset to collection, enable/disable, remove), result-row menus (edit, open original), HTML/JUnit export, and structured Results (summary cards + per-request rows whose click opens the extension-style response detail modal: status/name/meta header, Response Body with format selector and Copy, Response Headers, Request URL/method/duration/headers/body, and Tests), Statistics (response-time percentiles + error summary), and History (loadable/deletable runs) tabs. Detail content is read from the persisted run result (`/api/runs/result`), so live and history rows behave the same.
   - `environment.html`: Variables, Globals
 - a filterable workspace tree;
 - VS Code dark-theme styling aligned with the extension (header, sidebar, tabs, inputs, buttons, tables, badges, modals, context menus);
