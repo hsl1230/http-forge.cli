@@ -92,6 +92,17 @@ const SUITE_BODY = `
     </div>
   </div>
 </div>
+
+<div id="result-modal" class="modal-backdrop" hidden>
+  <div class="modal-card">
+    <h3 id="result-modal-title">Result details</h3>
+    <div id="result-modal-body"></div>
+    <div class="panel-actions">
+      <button id="result-modal-copy" class="secondary">Copy JSON</button>
+      <button id="result-modal-close" class="secondary">Close</button>
+    </div>
+  </div>
+</div>
 `;
 
 const SUITE_SCRIPT = `
@@ -199,11 +210,13 @@ function renderNodes(nodes, listPath, container, level) {
     const menuBtn = document.createElement('button');
     menuBtn.className = 'btn secondary btn-sm';
     menuBtn.textContent = '⋯';
-    menuBtn.addEventListener('click', (e) => { e.stopPropagation(); showNodeContextMenu(e, node, nodes); });
+    menuBtn.style.marginLeft = 'auto';
+    menuBtn.addEventListener('click', (e) => { e.stopPropagation(); showNodeContextMenu(e, node, nodes, nodePath); });
     title.append(twisty, icon, type, label, menuBtn);
     card.addEventListener('contextmenu', (e) => {
       e.preventDefault();
-      showNodeContextMenu(e, node, nodes);
+      e.stopPropagation();
+      showNodeContextMenu(e, node, nodes, nodePath);
     });
     card.appendChild(title);
     const summary = document.createElement('div');
@@ -224,7 +237,16 @@ function renderNodes(nodes, listPath, container, level) {
   });
 }
 
-function showNodeContextMenu(event, node, siblings) {
+function placeContextMenu(menu, event) {
+  const margin = 4;
+  const rect = menu.getBoundingClientRect();
+  const left = Math.max(margin, Math.min(event.clientX, window.innerWidth - rect.width - margin));
+  const top = Math.max(margin, Math.min(event.clientY, window.innerHeight - rect.height - margin));
+  menu.style.left = left + 'px';
+  menu.style.top = top + 'px';
+}
+
+function showNodeContextMenu(event, node, siblings, nodePath) {
   const existing = document.querySelector('.suite-node-context-menu');
   if (existing) existing.remove();
   const menu = document.createElement('div');
@@ -237,13 +259,19 @@ function showNodeContextMenu(event, node, siblings) {
   menu.style.border = '1px solid #555';
   menu.style.padding = '4px 0';
   menu.style.minWidth = '160px';
+  const index = siblings.indexOf(node);
   const items = [
-    { label: 'Edit', action: () => openNodeEditor(node, nodePath) },
-    { label: 'Toggle enabled', action: () => { node.enabled = node.enabled === false; markDirty(true); renderFlow(); } },
-    { label: 'Remove', action: () => { const idx = siblings.indexOf(node); if (idx >= 0) siblings.splice(idx, 1); markDirty(true); renderFlow(); } },
-    { label: 'Reset', action: () => { /* no-op placeholder */ } },
-    { label: 'Open original', action: () => { /* no-op placeholder */ } },
+    { label: '\\u270E Edit', action: () => { openNodeEditor(node, nodePath).catch((error) => showStatus(String(error), true)); } },
+    { label: '\\u29C9 Duplicate', action: () => { siblings.splice(index + 1, 0, JSON.parse(JSON.stringify(node))); markDirty(true); renderFlow(); } },
+    { label: (node.enabled === false ? '\\u25CF Enable' : '\\u25CB Disable'), action: () => { node.enabled = node.enabled === false; markDirty(true); renderFlow(); } },
   ];
+  if (index > 0) {
+    items.push({ label: '\\u2191 Move up', action: () => { siblings.splice(index - 1, 0, siblings.splice(index, 1)[0]); markDirty(true); renderFlow(); } });
+  }
+  if (index >= 0 && index < siblings.length - 1) {
+    items.push({ label: '\\u2193 Move down', action: () => { siblings.splice(index + 1, 0, siblings.splice(index, 1)[0]); markDirty(true); renderFlow(); } });
+  }
+  items.push({ label: '\\xD7 Remove', action: () => { const idx = siblings.indexOf(node); if (idx >= 0) siblings.splice(idx, 1); markDirty(true); renderFlow(); } });
   for (const item of items) {
     const btn = document.createElement('button');
     btn.textContent = item.label;
@@ -255,10 +283,11 @@ function showNodeContextMenu(event, node, siblings) {
     btn.style.color = '#fff';
     btn.style.padding = '6px 12px';
     btn.style.cursor = 'pointer';
-    btn.addEventListener('click', (ev) => { ev.stopPropagation(); menu.remove(); try { item.action(); } catch (e) { console.error(e); } });
+    btn.addEventListener('mousedown', (ev) => { ev.stopPropagation(); ev.preventDefault(); menu.remove(); try { item.action(); } catch (e) { showStatus(String(e), true); } });
     menu.appendChild(btn);
   }
   document.body.appendChild(menu);
+  placeContextMenu(menu, event);
   const close = (e) => { if (!menu.contains(e.target)) { menu.remove(); document.removeEventListener('click', close); } };
   setTimeout(() => document.addEventListener('click', close), 0);
 }
@@ -470,6 +499,63 @@ function renderSummaryCards(summary) {
   add('Pass rate', total ? Math.round((((summary.passed || 0) + (summary.warned || 0)) / total) * 100) + '%' : '0%');
 }
 
+function resultTitle(entry) {
+  return (entry.method ? entry.method + ' ' : '') + (entry.name || entry.n || 'request');
+}
+
+function appendDetailRow(body, label, value) {
+  if (value === undefined || value === null || value === '') return;
+  const row = document.createElement('div');
+  row.className = 'setting-row';
+  const name = document.createElement('span');
+  name.textContent = label;
+  const text = document.createElement('span');
+  text.textContent = String(value);
+  row.append(name, text);
+  body.appendChild(row);
+}
+
+let modalResult = null;
+
+function showResultModal(entry) {
+  modalResult = entry;
+  $('result-modal-title').textContent = resultTitle(entry);
+  const body = $('result-modal-body');
+  body.innerHTML = '';
+  const passed = entry.allPassed !== false && entry.p !== false && entry.passed !== false;
+  const status = document.createElement('p');
+  status.textContent = (passed ? '\\u2713 Passed' : '\\u2717 Failed') + (entry.warned === true ? ' (warned)' : '');
+  body.appendChild(status);
+  appendDetailRow(body, 'Method', entry.method);
+  appendDetailRow(body, 'URL', entry.url);
+  appendDetailRow(body, 'Status', entry.status ?? entry.s);
+  appendDetailRow(body, 'Duration', entry.duration ?? (entry.d !== undefined ? entry.d + 'ms' : ''));
+  appendDetailRow(body, 'Assertions', entry.assertions);
+  appendDetailRow(body, 'Failed assertions', entry.failedAssertions);
+  appendDetailRow(body, 'Iteration', entry.iteration);
+  appendDetailRow(body, 'Collection', entry.collectionName);
+  appendDetailRow(body, 'Group', entry.groupPath);
+  const pre = document.createElement('pre');
+  pre.textContent = JSON.stringify(entry, null, 2);
+  body.appendChild(pre);
+  $('result-modal').hidden = false;
+}
+
+async function copyResultJson(entry) {
+  const text = JSON.stringify(entry, null, 2);
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch (error) {
+    const textarea = document.createElement('textarea');
+    textarea.value = text;
+    document.body.appendChild(textarea);
+    textarea.select();
+    document.execCommand('copy');
+    textarea.remove();
+  }
+  showStatus('Copied result JSON.');
+}
+
 function showResultContextMenu(event, entry) {
   const existing = document.querySelector('.result-context-menu');
   if (existing) existing.remove();
@@ -484,9 +570,8 @@ function showResultContextMenu(event, entry) {
   menu.style.padding = '4px 0';
   menu.style.minWidth = '160px';
   const items = [
-    { label: 'View details', action: () => { alert(JSON.stringify(entry, null, 2)); } },
-    { label: 'Copy name', action: () => { try { navigator.clipboard.writeText(entry.name || entry.n || ''); } catch (e) {} } },
-    { label: 'Copy URL', action: () => { try { navigator.clipboard.writeText(entry.url || entry.u || ''); } catch (e) {} } },
+    { label: '\\u25B6 View details', action: () => showResultModal(entry) },
+    { label: '\\u29C9 Copy JSON', action: () => { copyResultJson(entry).catch((error) => showStatus(String(error), true)); } },
   ];
   for (const item of items) {
     const btn = document.createElement('button');
@@ -499,10 +584,11 @@ function showResultContextMenu(event, entry) {
     btn.style.color = '#fff';
     btn.style.padding = '6px 12px';
     btn.style.cursor = 'pointer';
-    btn.addEventListener('click', (ev) => { ev.stopPropagation(); menu.remove(); try { item.action(); } catch (e) { console.error(e); } });
+    btn.addEventListener('mousedown', (ev) => { ev.stopPropagation(); ev.preventDefault(); menu.remove(); try { item.action(); } catch (e) { showStatus(String(e), true); } });
     menu.appendChild(btn);
   }
   document.body.appendChild(menu);
+  placeContextMenu(menu, event);
   const close = (e) => { if (!menu.contains(e.target)) { menu.remove(); document.removeEventListener('click', close); } };
   setTimeout(() => document.addEventListener('click', close), 0);
 }
@@ -529,7 +615,8 @@ function renderResults(results) {
     const duration = document.createElement('span');
     duration.className = 'muted';
     duration.textContent = entry.duration ?? (entry.d !== undefined ? entry.d + 'ms' : '');
-    row.addEventListener('click', () => { console.log('result', entry); });
+    row.title = 'Click to view details';
+    row.addEventListener('click', () => showResultModal(entry));
     row.addEventListener('contextmenu', (e) => {
       e.preventDefault();
       showResultContextMenu(e, entry);
@@ -537,13 +624,18 @@ function renderResults(results) {
     const menuBtn = document.createElement('button');
     menuBtn.className = 'btn secondary btn-sm';
     menuBtn.textContent = '⋯';
+    menuBtn.style.marginLeft = 'auto';
     menuBtn.addEventListener('click', (e) => { e.stopPropagation(); showResultContextMenu(e, entry); });
     row.append(icon, name, status, duration, menuBtn);
     if (Array.isArray(entry.consoleOutput) && entry.consoleOutput.length) {
       const details = document.createElement('details');
+      const summary = document.createElement('summary');
+      summary.textContent = 'Console output';
+      details.appendChild(summary);
       const pre = document.createElement('pre');
       pre.textContent = entry.consoleOutput.join('\\n');
       details.appendChild(pre);
+      details.addEventListener('click', (e) => e.stopPropagation());
       row.appendChild(details);
     }
     box.appendChild(row);
@@ -808,6 +900,11 @@ function showTypePicker() {
   $('add-node').addEventListener('click', showTypePicker);
   $('type-cancel').addEventListener('click', () => { $('type-modal').hidden = true; });
   $('node-cancel').addEventListener('click', () => { $('node-modal').hidden = true; });
+  $('result-modal-close').addEventListener('click', () => { $('result-modal').hidden = true; });
+  $('result-modal-copy').addEventListener('click', () => {
+    if (modalResult) copyResultJson(modalResult).catch((error) => showStatus(String(error), true));
+  });
+  $('result-modal').addEventListener('click', (event) => { if (event.target === $('result-modal')) $('result-modal').hidden = true; });
   $('node-save').addEventListener('click', () => saveNodeEditor().catch((error) => showStatus(String(error), true)));
   $('save-suite').addEventListener('click', () => saveSuite().catch((error) => showStatus(String(error), true)));
   $('save-suite-2').addEventListener('click', () => saveSuite().catch((error) => showStatus(String(error), true)));

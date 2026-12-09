@@ -592,7 +592,7 @@ adds:
 - dedicated editor pages with separate scripts:
   - `collection.html`: Overview, Variables, Authorization, Scripts
   - `folder.html`: Overview, Authorization, Scripts
-  - `suite.html`: extension-style suite layout with Suites actions, Run/Stop, live progress, a foldable flow-node tree with branch actions, typed node type/editor modals, HTML/JUnit export, and structured Results (summary cards + per-request rows), Statistics (response-time percentiles + error summary), and History (loadable/deletable runs) tabs
+  - `suite.html`: extension-style suite layout with Suites actions, Run/Stop, live progress, a foldable flow-node tree, typed node type/editor modals, node context-menu actions (edit, duplicate, enable/disable, move up/down, remove), HTML/JUnit export, and structured Results (summary cards + per-request rows, click-to-open details modal, Copy JSON, context menu), Statistics (response-time percentiles + error summary), and History (loadable/deletable runs) tabs
   - `environment.html`: Variables, Globals
 - a filterable workspace tree;
 - VS Code dark-theme styling aligned with the extension (header, sidebar, tabs, inputs, buttons, tables, badges, modals, context menus);
