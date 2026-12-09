@@ -57,23 +57,37 @@ async function openNodeEditor(node, nodePath) {
       requestRow.append(requestLabel, collectionSelect);
       body.appendChild(requestRow);
 
+      const searchRow = document.createElement('label'); searchRow.className = 'setting-row';
+      const searchLabel = document.createElement('span'); searchLabel.textContent = 'Search';
+      const searchInput = document.createElement('input'); searchInput.id = 'node-request-search'; searchInput.type = 'text'; searchInput.placeholder = 'Filter requests...';
+      searchRow.append(searchLabel, searchInput);
+      body.appendChild(searchRow);
+
       const requestSelect = document.createElement('select');
       requestSelect.id = 'node-request-id';
       const requestRow2 = document.createElement('label'); requestRow2.className = 'setting-row';
       const requestLabel2 = document.createElement('span'); requestLabel2.textContent = 'Request';
       requestRow2.append(requestLabel2, requestSelect);
       body.appendChild(requestRow2);
-      const loadRequests = async () => {
+      let allRequests = [];
+      const renderRequestOptions = (filter) => {
         requestSelect.innerHTML = '';
-        const requests = await api('/api/requests?collectionId=' + encodeURIComponent(collectionSelect.value));
-        for (const request of requests) {
+        const q = (filter || '').toLowerCase();
+        for (const request of allRequests) {
+          const label = request.method + ' ' + request.name + (request.folderPath ? ' — ' + request.folderPath : '');
+          if (q && !label.toLowerCase().includes(q)) continue;
           const option = document.createElement('option');
           option.value = request.id;
-          option.textContent = request.method + ' ' + request.name + (request.folderPath ? ' — ' + request.folderPath : '');
+          option.textContent = label;
           requestSelect.appendChild(option);
         }
       };
+      const loadRequests = async () => {
+        allRequests = await api('/api/requests?collectionId=' + encodeURIComponent(collectionSelect.value));
+        renderRequestOptions(searchInput.value);
+      };
       collectionSelect.addEventListener('change', () => loadRequests().catch((error) => showStatus(String(error), true)));
+      searchInput.addEventListener('input', () => renderRequestOptions(searchInput.value));
       await loadRequests();
     }
   } else if (node.type === 'script') {

@@ -66,6 +66,35 @@ function renderNodes(nodes, listPath, container, level) {
 
     const card = document.createElement('div');
     card.className = 'flow-node';
+    card.draggable = true;
+    card.addEventListener('dragstart', (event) => {
+      event.dataTransfer.effectAllowed = 'move';
+      window.__dragNode = node;
+      window.__dragSiblings = nodes;
+      window.__dragIndex = index;
+    });
+    card.addEventListener('dragover', (event) => {
+      event.preventDefault();
+      event.dataTransfer.dropEffect = 'move';
+      card.classList.add('drag-over');
+    });
+    card.addEventListener('dragleave', () => card.classList.remove('drag-over'));
+    card.addEventListener('drop', (event) => {
+      event.preventDefault();
+      card.classList.remove('drag-over');
+      const siblings = window.__dragSiblings;
+      const fromIndex = window.__dragIndex;
+      if (!siblings || siblings !== nodes) return;
+      const toIndex = nodes.indexOf(node);
+      if (fromIndex < 0 || toIndex < 0 || fromIndex === toIndex) return;
+      const [moved] = siblings.splice(fromIndex, 1);
+      siblings.splice(toIndex, 0, moved);
+      window.__dragNode = null;
+      window.__dragSiblings = null;
+      window.__dragIndex = -1;
+      markDirty(true);
+      renderFlow();
+    });
     const title = document.createElement('div');
     title.className = 'flow-title';
 
