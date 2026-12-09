@@ -324,9 +324,13 @@ function inputCompletionProvider(kind) {
   };
 }
 
-const completionState = { textarea: null, items: [], index: 0, start: 0, end: 0 };
+const completionState = { textarea: null, items: [], index: 0, start: 0, end: 0, blurTimer: null };
 
 function hideCompletion() {
+  if (completionState.blurTimer) {
+    clearTimeout(completionState.blurTimer);
+    completionState.blurTimer = null;
+  }
   const popup = $('completion-popup');
   if (popup) {
     popup.hidden = true;
@@ -349,6 +353,10 @@ function renderCompletion() {
       (item.detail ? '<span class="detail">' + esc(item.detail) + '</span>' : '');
     button.addEventListener('mousedown', (event) => {
       event.preventDefault();
+      if (completionState.blurTimer) {
+        clearTimeout(completionState.blurTimer);
+        completionState.blurTimer = null;
+      }
       insertCompletion(item);
     });
     popup.appendChild(button);
@@ -375,6 +383,10 @@ function insertCompletion(item) {
 }
 
 function updateCompletion(textarea, provider, force) {
+  if (completionState.blurTimer) {
+    clearTimeout(completionState.blurTimer);
+    completionState.blurTimer = null;
+  }
   const output = provider(textarea.value, textarea.selectionStart, force);
   if (!output || !output.items.length) {
     hideCompletion();
@@ -411,10 +423,29 @@ function attachCompletion(textarea, provider) {
       hideCompletion();
     }
   });
+  const onFocus = () => {
+    if (completionState.blurTimer) {
+      clearTimeout(completionState.blurTimer);
+      completionState.blurTimer = null;
+    }
+    updateCompletion(textarea, provider, true);
+  };
   if (textarea.tagName === 'INPUT') {
-    textarea.addEventListener('focus', () => updateCompletion(textarea, provider, true));
+    textarea.addEventListener('focus', onFocus);
   }
-  textarea.addEventListener('blur', () => setTimeout(hideCompletion, 150));
+  textarea.addEventListener('focus', () => {
+    if (completionState.blurTimer) {
+      clearTimeout(completionState.blurTimer);
+      completionState.blurTimer = null;
+    }
+  });
+  textarea.addEventListener('blur', () => {
+    completionState.blurTimer = setTimeout(() => {
+      if (completionState.textarea === textarea && document.activeElement !== textarea) {
+        hideCompletion();
+      }
+    }, 150);
+  });
 }
 
 function renderRequest() {
