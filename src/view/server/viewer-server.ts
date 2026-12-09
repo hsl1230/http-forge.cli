@@ -649,14 +649,12 @@ export async function startViewer(parsed: ViewArgs): Promise<void> {
       }
 
       if (pathname === '/api/suites' && req.method === 'GET') {
-        const suites = (await container.testSuite.getAllSuites()).filter((suite) => !suite.isTemporary);
-        sendJson(res, 200, suites.map((suite) => ({
-          id: suite.id,
-          name: suite.name,
-          folderPath: suite.folderPath ?? '',
-          nodeCount: suite.nodes?.length ?? 0,
-        })));
-        return;
+        const { handleSuiteRoutes } = await import('./routes/suite-routes');
+        const handled = await handleSuiteRoutes(
+          { container, sendJson, readJsonObject },
+          req, res, pathname, ['api', 'suites'],
+        );
+        if (handled) return;
       }
 
       if (pathname === '/api/suites/temp' && req.method === 'POST') {
@@ -900,21 +898,15 @@ export async function startViewer(parsed: ViewArgs): Promise<void> {
         const collectionId = segments[2];
 
         if (segments.length === 2) {
-          if (req.method === 'GET') {
-            sendJson(res, 200, collectionList());
-            return;
-          }
-          if (req.method === 'POST') {
-            const body = await readJsonObject(req);
-            const name = String(body.name ?? '').trim();
-            if (!name) {
-              sendJson(res, 400, { error: 'name is required' });
-              return;
-            }
-            const created = await container.collection.createCollection(name);
-            sendJson(res, 201, { id: created.id, name: created.name });
-            return;
-          }
+          const { handleCollectionCollectionRoutes } = await import('./routes/collection-routes');
+          const handled = await handleCollectionCollectionRoutes(
+            { container, sendJson, readJsonObject },
+            req,
+            res,
+            pathname,
+            segments,
+          );
+          if (handled) return;
         }
 
         if (collectionId) {
@@ -1190,195 +1182,32 @@ export async function startViewer(parsed: ViewArgs): Promise<void> {
           sendJson(res, 405, { error: 'Unsupported suite request operation' });
           return;
         }
-        if (segments.length === 2 && req.method === 'POST') {
-          const body = await readJsonObject(req);
-          const name = String(body.name ?? '').trim();
-          if (!name) {
-            sendJson(res, 400, { error: 'name is required' });
-            return;
-          }
-          const suite = await container.testSuite.createSuite(name);
-          const folderPath = typeof body.folderPath === 'string' ? body.folderPath.trim() : '';
-          if (folderPath) {
-            suite.folderPath = folderPath;
-            await container.testSuite.updateSuite(suite);
-          }
-          sendJson(res, 201, { id: suite.id, name: suite.name });
-          return;
-        }
-        if (segments.length === 4 && segments[3] === 'duplicate' && req.method === 'POST') {
-          const source = await container.testSuite.getSuite(segments[2]);
-          if (!source) {
-            sendJson(res, 404, { error: 'Suite not found' });
-            return;
-          }
-          const duplicate = await container.testSuite.duplicateSuite(source.id, source.name + ' (Copy)');
-          sendJson(res, 201, { id: duplicate.id, name: duplicate.name });
-          return;
-        }
-        if (segments.length === 3) {
-          const suiteId = segments[2];
-          if (req.method === 'GET') {
-            const suite = await container.testSuite.getSuite(suiteId);
-            if (!suite) {
-              sendJson(res, 404, { error: 'Suite not found' });
-              return;
-            }
-            sendJson(res, 200, suite);
-            return;
-          }
-          if (req.method === 'PUT') {
-            const body = await readJsonObject(req);
-            const incoming = (body.suite && typeof body.suite === 'object' && !Array.isArray(body.suite)
-              ? body.suite
-              : body) as unknown as TestSuite;
-            if (!incoming || typeof incoming !== 'object' || !Array.isArray(incoming.nodes)) {
-              sendJson(res, 400, { error: 'A suite object with a nodes array is required' });
-              return;
-            }
-            incoming.id = suiteId;
-            await container.testSuite.updateSuite(incoming);
-            sendJson(res, 200, { updated: true, id: suiteId, name: incoming.name });
-            return;
-          }
-          if (req.method === 'PATCH') {
-            const suite = await container.testSuite.getSuite(suiteId);
-            if (!suite) {
-              sendJson(res, 404, { error: 'Suite not found' });
-              return;
-            }
-            const body = await readJsonObject(req);
-            if (typeof body.name === 'string' && body.name.trim()) suite.name = body.name.trim();
-            if (typeof body.folderPath === 'string') suite.folderPath = body.folderPath;
-            await container.testSuite.updateSuite(suite);
-            sendJson(res, 200, { updated: true, id: suite.id, name: suite.name });
-            return;
-          }
-          if (req.method === 'DELETE') {
-            sendJson(res, 200, { deleted: await container.testSuite.deleteSuite(suiteId) });
-            return;
-          }
-        }
+        // Delegate suite-level routes (create, get, put, patch, delete, duplicate)
+        // to the extracted handler. Nested suite-request routes are handled above.
+        const { handleSuiteRoutes } = await import('./routes/suite-routes');
+        const handled = await handleSuiteRoutes(
+          { container, sendJson, readJsonObject },
+          req, res, pathname, segments,
+        );
+        if (handled) return;
       }
 
       if (segments[0] === 'api' && segments[1] === 'suite-folders') {
-        if (segments.length === 2 && req.method === 'POST') {
-          const body = await readJsonObject(req);
-          const folderPath = String(body.path ?? '').trim();
-          if (!folderPath) { sendJson(res, 400, { error: 'path is required' }); return; }
-          await container.testSuite.createFolder(folderPath);
-          sendJson(res, 201, { path: folderPath });
-          return;
-        }
-        if (segments.length === 3 && segments[2] === 'rename' && req.method === 'POST') {
-          const body = await readJsonObject(req);
-          const oldPath = String(body.oldPath ?? '').trim();
-          const newPath = String(body.newPath ?? '').trim();
-          if (!oldPath || !newPath) { sendJson(res, 400, { error: 'oldPath and newPath are required' }); return; }
-          await container.testSuite.renameFolder(oldPath, newPath);
-          sendJson(res, 200, { renamed: true, path: newPath });
-          return;
-        }
-        if (segments.length === 3 && segments[2] === 'delete' && req.method === 'POST') {
-          const body = await readJsonObject(req);
-          const folderPath = String(body.path ?? '').trim();
-          const deleteSuites = body.deleteSuites === true;
-          if (!folderPath) { sendJson(res, 400, { error: 'path is required' }); return; }
-          await container.testSuite.deleteFolder(folderPath, deleteSuites);
-          sendJson(res, 200, { deleted: true });
-          return;
-        }
-        // DELETE /api/suite-folders/<path>
-        if (segments.length >= 3 && req.method === 'DELETE') {
-          const folderPath = segments.slice(2).join('/');
-          await container.testSuite.deleteFolder(folderPath, false);
-          sendJson(res, 200, { deleted: true });
-          return;
-        }
+        const { handleSuiteFolderRoutes } = await import('./routes/suite-folder-routes');
+        const handled = await handleSuiteFolderRoutes(
+          { container, sendJson, readJsonObject },
+          req, res, pathname, segments,
+        );
+        if (handled) return;
       }
 
       if (segments[0] === 'api' && segments[1] === 'environments') {
-        if (segments.length === 2 && req.method === 'POST') {
-          const body = await readJsonObject(req);
-          const name = String(body.name ?? '').trim();
-          if (!name) {
-            sendJson(res, 400, { error: 'name is required' });
-            return;
-          }
-          await container.environmentConfig.createEnvironment(name);
-          sendJson(res, 201, { name });
-          return;
-        }
-        if (segments.length === 3) {
-          const target = container.environmentConfig.getAllEnvironments()
-            .find((environment) => environment.name === segments[2]);
-          if (!target) {
-            sendJson(res, 404, { error: 'Environment not found' });
-            return;
-          }
-          if (req.method === 'GET') {
-            sendJson(res, 200, { name: target.name, variables: target.variables ?? {} });
-            return;
-          }
-          if (req.method === 'PUT') {
-            const body = await readJsonObject(req);
-            if (!body.variables || typeof body.variables !== 'object' || Array.isArray(body.variables)) {
-              sendJson(res, 400, { error: 'variables object is required' });
-              return;
-            }
-            const next = Object.fromEntries(
-              Object.entries(body.variables as Record<string, unknown>)
-                .map(([key, value]) => [key, String(value ?? '')]),
-            );
-            const shared = container.environmentConfig.getSharedConfig();
-            const stored = shared?.environments?.[target.name];
-            if (!shared || !stored) {
-              sendJson(res, 404, { error: 'Environment file not found' });
-              return;
-            }
-            stored.variables = next;
-            container.environmentConfig.saveSharedConfig(shared);
-            // Drop session overrides so the edited file values are what runs.
-            await container.environmentConfig.resetEnvironmentOverrides(target.name);
-            sendJson(res, 200, { updated: true, name: target.name, variables: next });
-            return;
-          }
-          if (req.method === 'DELETE') {
-            await container.environmentConfig.deleteEnvironment(target.id);
-            sendJson(res, 200, { deleted: true, name: target.name });
-            return;
-          }
-        }
-        if (segments.length === 4 && segments[3] === 'select' && req.method === 'POST') {
-          await container.environmentConfig.setSelectedEnvironment(segments[2]);
-          selectedEnvironment = segments[2];
-          sendJson(res, 200, { selected: segments[2] });
-          return;
-        }
-        if (segments.length === 4 && segments[3] === 'duplicate' && req.method === 'POST') {
-          const body = await readJsonObject(req);
-          const newName = String(body.name ?? '').trim();
-          if (!newName) {
-            sendJson(res, 400, { error: 'name is required' });
-            return;
-          }
-          await container.environmentConfig.duplicateEnvironment(segments[2], newName);
-          sendJson(res, 201, { name: newName });
-          return;
-        }
-
-        if (segments.length === 4 && segments[3] === 'rename' && req.method === 'POST') {
-          const body = await readJsonObject(req);
-          const newName = String(body.name ?? '').trim();
-          if (!newName) {
-            sendJson(res, 400, { error: 'name is required' });
-            return;
-          }
-          await container.environmentConfig.renameEnvironment(segments[2], newName);
-          if (selectedEnvironment === segments[2]) selectedEnvironment = newName;
-          sendJson(res, 200, { renamed: true, name: newName });
-          return;
-        }
+        const { handleEnvironmentRoutes } = await import('./routes/environment-routes');
+        const handled = await handleEnvironmentRoutes(
+          { container, selectedEnvironment, sendJson, readJsonObject, setSelectedEnvironment: (name) => { selectedEnvironment = name; } },
+          req, res, pathname, segments,
+        );
+        if (handled) return;
       }
 
       if (pathname === '/favicon.ico') {
