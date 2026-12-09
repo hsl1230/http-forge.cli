@@ -874,6 +874,14 @@ export async function startViewer(parsed: ViewArgs): Promise<void> {
             }
           }
 
+          if (segments.length === 4 && segments[3] === 'duplicate' && req.method === 'POST') {
+            const body = await readJsonObject(req);
+            const newName = String(body.name ?? '').trim() || undefined;
+            const duplicate = await container.collection.duplicateCollection(collectionId, newName ?? (container.collection.getCollectionById(collectionId)?.name + ' (Copy)')!);
+            sendJson(res, 201, { id: duplicate.id, name: duplicate.name });
+            return;
+          }
+
           if (segments.length === 4 && segments[3] === 'requests' && req.method === 'POST') {
             const body = await readJsonObject(req);
             const created = await container.collection.createRequest({
@@ -933,6 +941,21 @@ export async function startViewer(parsed: ViewArgs): Promise<void> {
               name: String(body.name ?? 'New Folder').trim() || 'New Folder',
             });
             sendJson(res, 201, created);
+            return;
+          }
+
+          if (segments.length === 6 && segments[3] === 'folders' && segments[5] === 'duplicate' && req.method === 'POST') {
+            const folderId = segments[4];
+            const body = await readJsonObject(req);
+            const target = container.collection.getCollectionById(collectionId);
+            const entry = target ? findFolderEntry(target.items, folderId) : undefined;
+            if (!target || !entry) {
+              sendJson(res, 404, { error: 'Folder not found' });
+              return;
+            }
+            const newName = String(body.name ?? '').trim() || undefined;
+            const duplicate = await container.collection.duplicateFolder(collectionId, folderId, newName ?? (entry.folder.name + ' (Copy)'));
+            sendJson(res, 201, { id: duplicate.id, name: duplicate.name });
             return;
           }
 
@@ -1189,6 +1212,18 @@ export async function startViewer(parsed: ViewArgs): Promise<void> {
           sendJson(res, 200, { selected: segments[2] });
           return;
         }
+        if (segments.length === 4 && segments[3] === 'duplicate' && req.method === 'POST') {
+          const body = await readJsonObject(req);
+          const newName = String(body.name ?? '').trim();
+          if (!newName) {
+            sendJson(res, 400, { error: 'name is required' });
+            return;
+          }
+          await container.environmentConfig.duplicateEnvironment(segments[2], newName);
+          sendJson(res, 201, { name: newName });
+          return;
+        }
+
         if (segments.length === 4 && segments[3] === 'rename' && req.method === 'POST') {
           const body = await readJsonObject(req);
           const newName = String(body.name ?? '').trim();
@@ -1201,6 +1236,12 @@ export async function startViewer(parsed: ViewArgs): Promise<void> {
           sendJson(res, 200, { renamed: true, name: newName });
           return;
         }
+      }
+
+      if (pathname === '/favicon.ico') {
+        res.statusCode = 204;
+        res.end();
+        return;
       }
 
       if (req.method !== 'GET' && req.method !== 'HEAD') {

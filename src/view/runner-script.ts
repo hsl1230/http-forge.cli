@@ -1173,11 +1173,13 @@ function collectionContextMenu(event, node, collectionId) {
     items.push({ label: 'New request', action: () => { state.selectedNode = scoped; return createRequest(); } });
     items.push({ label: 'New folder', action: () => { state.selectedNode = scoped; return createFolder(); } });
     items.push({ label: 'Run collection', action: () => runCollectionById(collectionId, node.name) });
+    items.push({ label: 'Duplicate collection', action: () => duplicateCollection(collectionId, node.name) });
   } else if (node.type === 'folder') {
     items.push({ label: 'Open folder editor', action: () => openEditorTab({ key: 'folder:' + collectionId + ':' + node.id, title: 'Folder: ' + node.name, type: 'iframe', url: '/folder.html?collectionId=' + encodeURIComponent(collectionId) + '&id=' + encodeURIComponent(node.id) + '&embedded=1' }) });
     items.push({ label: 'New request here', action: () => { state.selectedNode = scoped; return createRequest(); } });
     items.push({ label: 'New folder here', action: () => { state.selectedNode = scoped; return createFolder(); } });
     items.push({ label: 'Run folder', action: () => runFolderFor(collectionId, node.path) });
+    items.push({ label: 'Duplicate folder', action: () => duplicateFolder(collectionId, node.id, node.name) });
   } else if (node.type === 'request') {
     items.push({ label: 'Open request', action: () => selectTreeNode(node, collectionId) });
     items.push({
@@ -1210,6 +1212,7 @@ function environmentContextMenu(event, environment) {
     { label: 'Edit environment', action: () => openEditorTab({ key: 'environment:' + environment.name, title: 'Env: ' + environment.name, type: 'iframe', url: '/environment.html?name=' + encodeURIComponent(environment.name) + '&embedded=1' }) },
     { label: 'Set active', action: () => selectEnvironment(environment.name) },
     { label: 'Rename environment', action: () => renameEnvironment(environment.name) },
+    { label: 'Duplicate environment', action: () => duplicateEnvironment(environment.name) },
     { label: 'Delete environment', action: () => { state.selectedEnvironment = environment.name; return deleteEnvironment(); } },
   ]);
 }
@@ -1226,6 +1229,74 @@ async function renameEnvironment(oldName) {
   await loadTree(state.collectionId);
   syncEnvironmentSelect();
   showStatus('Environment renamed.');
+}
+
+async function duplicateCollection(collectionId, name) {
+  const newName = window.prompt('Duplicate collection name', name + ' (Copy)');
+  if (!newName || !newName.trim()) return;
+  await api('/api/collections/' + encodeURIComponent(collectionId) + '/duplicate', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: newName.trim() }),
+  });
+  await loadTree(state.collectionId);
+  showStatus('Collection duplicated.');
+}
+
+async function duplicateFolder(collectionId, folderId, name) {
+  const newName = window.prompt('Duplicate folder name', name + ' (Copy)');
+  if (!newName || !newName.trim()) return;
+  await api('/api/collections/' + encodeURIComponent(collectionId) + '/folders/' + encodeURIComponent(folderId) + '/duplicate', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: newName.trim() }),
+  });
+  await loadTree(state.collectionId);
+  showStatus('Folder duplicated.');
+}
+
+async function duplicateEnvironment(name) {
+  const newName = window.prompt('Duplicate environment name', name + ' (Copy)');
+  if (!newName || !newName.trim()) return;
+  await api('/api/environments/' + encodeURIComponent(name) + '/duplicate', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: newName.trim() }),
+  });
+  await loadTree(state.collectionId);
+  syncEnvironmentSelect();
+  showStatus('Environment duplicated.');
+}
+
+async function duplicateCollection(collectionId, name) {
+  const newName = window.prompt('Duplicate collection name', name + ' (Copy)');
+  if (!newName || !newName.trim()) return;
+  await api('/api/collections/' + encodeURIComponent(collectionId) + '/duplicate', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: newName.trim() }),
+  });
+  await loadTree(state.collectionId);
+  showStatus('Collection duplicated.');
+}
+
+async function duplicateFolder(collectionId, folderId, name) {
+  const newName = window.prompt('Duplicate folder name', name + ' (Copy)');
+  if (!newName || !newName.trim()) return;
+  await api('/api/collections/' + encodeURIComponent(collectionId) + '/folders/' + encodeURIComponent(folderId) + '/duplicate', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: newName.trim() }),
+  });
+  await loadTree(state.collectionId);
+  showStatus('Folder duplicated.');
+}
+
+async function duplicateEnvironment(name) {
+  const newName = window.prompt('Duplicate environment name', name + ' (Copy)');
+  if (!newName || !newName.trim()) return;
+  await api('/api/environments/' + encodeURIComponent(name) + '/duplicate', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: newName.trim() }),
+  });
+  await loadTree(state.collectionId);
+  syncEnvironmentSelect();
+  showStatus('Environment duplicated.');
 }
 
 async function loadRequests(options) {

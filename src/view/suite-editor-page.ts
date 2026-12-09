@@ -337,6 +337,35 @@ function showNodeContextMenu(event, node, siblings, nodePath) {
       { label: '\\u21BA Reset to Collection', action: () => resetSuiteRequest(node.request) },
     );
   }
+  if (node.type === 'block' || node.type === 'for' || node.type === 'while') {
+    items.push({ label: '+ Child node', action: () => {
+      node.nodes = Array.isArray(node.nodes) ? node.nodes : [];
+      showBranchTypePicker(node.nodes, nodePath.concat(['nodes']));
+    } });
+  }
+  if (node.type === 'if') {
+    items.push({ label: '+ Then', action: () => {
+      node.then = Array.isArray(node.then) ? node.then : [];
+      showBranchTypePicker(node.then, nodePath.concat(['then']));
+    } });
+    items.push({ label: '+ Else', action: () => {
+      node.else = Array.isArray(node.else) ? node.else : [];
+      showBranchTypePicker(node.else, nodePath.concat(['else']));
+    } });
+  }
+  if (node.type === 'switch') {
+    items.push({ label: '+ Case', action: () => {
+      node.cases = Array.isArray(node.cases) ? node.cases : [];
+      node.cases.push({ value: 'case', nodes: [] });
+      markDirty(true);
+      renderFlow();
+      showStatus('Case added. Edit the switch node to set its value.');
+    } });
+    items.push({ label: '+ Default', action: () => {
+      node.default = Array.isArray(node.default) ? node.default : [];
+      showBranchTypePicker(node.default, nodePath.concat(['default']));
+    } });
+  }
   items.push(
     { label: enabled ? '\\u25CB Disable' : '\\u25CF Enable', action: () => { node.enabled = node.enabled === false ? undefined : false; markDirty(true); renderFlow(); } },
     { label: '\\xD7 Remove', danger: true, action: () => { const idx = siblings.indexOf(node); if (idx >= 0) siblings.splice(idx, 1); markDirty(true); renderFlow(); } },
@@ -1265,6 +1294,26 @@ function showTypePicker() {
     button.addEventListener('click', () => {
       $('type-modal').hidden = true;
       openNodeEditor(defaultNode(type), null).catch((error) => showStatus(String(error), true));
+    });
+    grid.appendChild(button);
+  }
+  $('type-modal').hidden = false;
+}
+
+function showBranchTypePicker(targetArray, nodePath) {
+  const grid = $('node-type-grid');
+  grid.innerHTML = '';
+  for (const type of NODE_TYPES) {
+    const button = document.createElement('button');
+    button.className = 'secondary';
+    button.textContent = type;
+    button.addEventListener('click', () => {
+      $('type-modal').hidden = true;
+      const node = defaultNode(type);
+      targetArray.push(node);
+      markDirty(true);
+      renderFlow();
+      openNodeEditor(node, nodePath.concat([targetArray.length - 1])).catch((error) => showStatus(String(error), true));
     });
     grid.appendChild(button);
   }
