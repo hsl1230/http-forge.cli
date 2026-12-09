@@ -425,34 +425,6 @@ function kvEditor(container, rows, lists) {
   add.addEventListener('click', () => kvRow(container, '', '', lists));
   container.appendChild(add);
 }
-  const row = document.createElement('div');
-  row.className = 'kv-row';
-  const keyInput = document.createElement('input');
-  keyInput.className = 'kv-key';
-  keyInput.placeholder = 'name';
-  keyInput.value = key || '';
-  const valueInput = document.createElement('input');
-  valueInput.className = 'kv-value';
-  valueInput.placeholder = 'value';
-  valueInput.value = value || '';
-  const remove = document.createElement('button');
-  remove.textContent = '×';
-  remove.className = 'secondary';
-  remove.addEventListener('click', () => row.remove());
-  row.append(keyInput, valueInput, remove);
-  container.appendChild(row);
-}
-
-function kvEditor(container, rows) {
-  container.innerHTML = '';
-  if (!rows || !rows.length) kvRow(container, '', '');
-  for (const row of rows || []) kvRow(container, row.key, row.value);
-  const add = document.createElement('button');
-  add.textContent = '+ Add';
-  add.className = 'secondary';
-  add.addEventListener('click', () => kvRow(container, '', ''));
-  container.appendChild(add);
-}
 
 function collectKv(container) {
   const out = {};
