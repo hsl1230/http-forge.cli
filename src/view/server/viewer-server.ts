@@ -307,60 +307,22 @@ export async function startViewer(parsed: ViewArgs): Promise<void> {
     }
 
     try {
-      if (pathname === '/health') {
-        sendJson(res, 200, {
-          status: 'ok',
-          collection: collection.name,
-          requests: flattenRequests(collection).length,
-          environments: environments.length,
-        });
-        return;
-      }
-
-      if (pathname === '/api/workspace') {
-        sendJson(res, 200, { ...workspace, collections: collectionList() });
-        return;
-      }
-
-      if (pathname === '/api/tree') {
-        sendJson(res, 200, await workspaceTree());
-        return;
-      }
-
-      if (pathname === '/api/variables') {
-        // Names only: never expose environment values (they may hold secrets).
-        sendJson(res, 200, { variables: [...variableKeys].sort() });
-        return;
-      }
-
-      if (pathname === '/api/globals') {
-        if (req.method === 'GET') {
-          sendJson(res, 200, {
-            variables: container.environmentConfig.getSharedConfig()?.globalVariables ?? {},
-          });
-          return;
-        }
-        if (req.method === 'PUT') {
-          const body = await readJsonObject(req);
-          if (!body.variables || typeof body.variables !== 'object' || Array.isArray(body.variables)) {
-            sendJson(res, 400, { error: 'variables object is required' });
-            return;
-          }
-          const shared = container.environmentConfig.getSharedConfig();
-          if (!shared) {
-            sendJson(res, 404, { error: 'Shared environment config not found' });
-            return;
-          }
-          shared.globalVariables = Object.fromEntries(
-            Object.entries(body.variables as Record<string, unknown>)
-              .map(([key, value]) => [key, String(value ?? '')]),
-          );
-          container.environmentConfig.saveSharedConfig(shared);
-          container.environmentConfig.clearGlobalVariables();
-          sendJson(res, 200, { updated: true, variables: shared.globalVariables });
-          return;
-        }
-      }
+      const segments = pathname.split('/').filter(Boolean);
+      const { handleMetaRoutes } = await import('./routes/meta-routes');
+      const metaHandled = await handleMetaRoutes(
+        {
+          container,
+          collection,
+          environments,
+          selectedEnvironment,
+          variableKeys,
+          collectionList,
+          sendJson,
+          readJsonObject,
+        },
+        req, res, pathname, segments, url,
+      );
+      if (metaHandled) return;
 
       if (pathname === '/api/requests') {
         const target = resolveCollection(url.searchParams.get('collectionId'));
@@ -395,257 +357,30 @@ export async function startViewer(parsed: ViewArgs): Promise<void> {
       }
 
       if (pathname === '/api/run' && req.method === 'POST') {
-        const raw = await readBody(req);
-        const payload = JSON.parse(raw || '{}') as {
-          collectionId?: unknown;
-          requestId?: unknown;
-          environment?: unknown;
-          headers?: unknown;
-          query?: unknown;
-          variables?: unknown;
-          body?: unknown;
-          method?: unknown;
-          url?: unknown;
-          scripts?: unknown;
-          settings?: unknown;
-        };
-        const target = resolveCollection(typeof payload.collectionId === 'string' ? payload.collectionId : undefined);
-        if (!target) {
-          sendJson(res, 404, { error: 'Collection not found' });
-          return;
-        }
-        if (
-          typeof payload.requestId !== 'string'
-          || !requestSummaries(target).some((request) => request.id === payload.requestId)
-        ) {
-          sendJson(res, 400, { error: 'Unknown requestId' });
-          return;
-        }
-        const method = typeof payload.method === 'string' ? payload.method.toUpperCase() : undefined;
-        if (method !== undefined && !HTTP_METHODS.includes(method as typeof HTTP_METHODS[number])) {
-          sendJson(res, 400, { error: `Unsupported method "${method}"` });
-          return;
-        }
-        const urlOverride = typeof payload.url === 'string' && payload.url.trim()
-          ? payload.url.trim()
-          : undefined;
-        if (environments.length === 0) {
-          sendJson(res, 400, {
-            error: 'No environments are configured. Add one under .http-forge/assets/environments and reopen the viewer.',
-          });
-          return;
-        }
-        const environment = typeof payload.environment === 'string' && payload.environment
-          ? payload.environment
-          : selectedEnvironment;
-        if (!environment || !environments.includes(environment)) {
-          sendJson(res, 400, {
-            error: `Unknown environment "${String(environment)}". Available: ${environments.join(', ')}`,
-          });
-          return;
-        }
-        const scriptsOverride = toScripts(payload.scripts);
-        const settingsOverride = toSettings(payload.settings);
-        const requestId = String(payload.requestId);
-        const result = await runWithLock<Record<string, any>>(async () => (await runRequest({
-          workspaceFolder: parsed.workspace,
-          collectionId: target.id,
-          requestId,
-          environment,
-          headers: toStringRecord(payload.headers),
-          query: toStringRecord(payload.query),
-          variables: { ...sessionVariables, ...toUnknownRecord(payload.variables) },
-          ...(typeof payload.body === 'string' && payload.body.length > 0 ? { body: payload.body } : {}),
-          ...(method ? { method } : {}),
-          ...(urlOverride ? { url: urlOverride } : {}),
-          ...(scriptsOverride ? { scripts: scriptsOverride } : {}),
-          ...(settingsOverride ? { settings: settingsOverride } : {}),
-          include: ['headers', 'cookies', 'tests', 'consoleOutput'],
-          cookieJar,
-          container,
-        })) as Record<string, any>);
-
-        if (result.modifiedVariables && typeof result.modifiedVariables === 'object') {
-          sessionVariables = { ...sessionVariables, ...result.modifiedVariables };
-        }
-
-        // Persist request history (same as VS Code extension) so transactions
-        // are saved to .http-forge/.cache/histories/...
-        try {
-          const sentRequest = result.executedRequest;
-          const requestPath = target.id;
-          const historyEntry = container.requestHistory.addEntry(
-            environment,
-            requestPath,
-            payload.requestId as string,
-            sentRequest.method,
-            {
-              ticket: null,
-              branch: 'unknown',
-              environment,
-              sentRequest,
-              originalConfig: {
-                method: sentRequest.method,
-                path: sentRequest.url,
-                params: sentRequest.params || {},
-                query: sentRequest.query || {},
-                headers: sentRequest.headers || {},
-                body: sentRequest.body || null,
-              },
-              settings: payload.settings as any,
-              scripts: payload.scripts as any,
-              response: {
-                status: result.status,
-                statusText: result.statusText || '',
-                time: result.responseTime ?? (result.duration ? parseInt(String(result.duration).replace('ms', ''), 10) : 0),
-              },
+        const { handleRunRoutes } = await import('./routes/run-routes');
+        const handled = await handleRunRoutes(
+          {
+            container,
+            parsed,
+            selectedEnvironment,
+            environments,
+            cookieJar,
+            sessionVariables,
+            setSessionVariables: (v) => { sessionVariables = v; },
+            resolveCollection: (id) => resolveCollection(id),
+            requestSummaries: (target) => requestSummaries(target),
+            runWithLock: <T>(fn: () => Promise<T>) => {
+              const next = runQueue.then(fn, fn);
+              runQueue = next.catch(() => undefined);
+              return next;
             },
-          );
-          container.requestHistory.saveFullResponse(
-            environment,
-            requestPath,
-            payload.requestId as string,
-            historyEntry.id,
-            {
-              timestamp: Date.now(),
-              status: result.status,
-              statusText: result.statusText || '',
-              headers: result.headers || {},
-              cookies: result.cookies || [],
-              body: result.body,
-              time: result.responseTime ?? (result.duration ? parseInt(String(result.duration).replace('ms', ''), 10) : 0),
-            },
-          );
-        } catch (error) {
-          // History persistence is best-effort; never fail the run.
-          console.warn('[viewer] request history save failed:', error);
-        }
-
-        try { await cookieJar.flush(); } catch { /* ignore */ }
-        sendJson(res, 200, result);
-        return;
-      }
-
-      if (pathname === '/api/history' && req.method === 'GET') {
-        const collectionId = url.searchParams.get('collectionId');
-        const requestId = url.searchParams.get('requestId');
-        const environment = url.searchParams.get('environment') || selectedEnvironment || '';
-        if (!collectionId || !requestId || !environment) {
-          sendJson(res, 400, { error: 'collectionId, requestId, and environment are required' });
-          return;
-        }
-        const requestPath = collectionId as string;
-        const history = container.requestHistory.loadHistory(environment, requestPath, String(requestId));
-        sendJson(res, 200, history || { environment, requestPath, requestId, method: '', requests: [] });
-        return;
-      }
-
-      if (pathname === '/api/history/response' && req.method === 'GET') {
-        const collectionId = url.searchParams.get('collectionId');
-        const requestId = url.searchParams.get('requestId');
-        const entryId = url.searchParams.get('entryId') || '';
-        const environment = url.searchParams.get('environment') || selectedEnvironment || '';
-        if (!collectionId || !requestId || !entryId || !environment) {
-          sendJson(res, 400, { error: 'collectionId, requestId, entryId, and environment are required' });
-          return;
-        }
-        const requestPath = collectionId as string;
-        const full = container.requestHistory.loadFullResponse(environment, requestPath, String(requestId), String(entryId));
-        sendJson(res, 200, full);
-        return;
-      }
-
-      if (pathname === '/api/runs' && (req.method === 'GET' || req.method === 'DELETE')) {
-        const suiteId = url.searchParams.get('suiteId');
-        if (!suiteId) {
-          sendJson(res, 400, { error: 'suiteId is required' });
-          return;
-        }
-        const storage = new ResultStorageService(container.config);
-        if (req.method === 'DELETE') {
-          const runId = url.searchParams.get('runId');
-          if (!runId) {
-            sendJson(res, 400, { error: 'runId is required for delete' });
-            return;
-          }
-          await storage.deleteRun(suiteId, runId);
-          sendJson(res, 200, { deleted: true, runId });
-          return;
-        }
-        sendJson(res, 200, await storage.listRuns(suiteId));
-        return;
-      }
-
-      if (pathname === '/api/runs/detail' && req.method === 'GET') {
-        const suiteId = url.searchParams.get('suiteId');
-        const runId = url.searchParams.get('runId');
-        if (!suiteId || !runId) {
-          sendJson(res, 400, { error: 'suiteId and runId are required' });
-          return;
-        }
-        const storage = new ResultStorageService(container.config);
-        const manifest = await storage.getManifest(suiteId, runId);
-        const summaries: ResultSummary[] = [];
-        for (let page = 1; page <= Math.max(1, manifest.totalIndexPages); page++) {
-          try {
-            const indexPage = await storage.getIndexPage(suiteId, runId, page);
-            summaries.push(...indexPage.summaries.map((summary) => ({
-              ...summary,
-              resultFile: buildResultFileName(summary.i, summary.it, summary.r),
-            })));
-          } catch {
-            // Skip a missing page; return the rest.
-          }
-        }
-        sendJson(res, 200, { manifest, summaries });
-        return;
-      }
-
-      if (pathname === '/api/runs/result' && req.method === 'GET') {
-        const suiteId = url.searchParams.get('suiteId');
-        const runId = url.searchParams.get('runId');
-        const file = url.searchParams.get('file') ?? '';
-        if (!suiteId || !runId || !file) {
-          sendJson(res, 400, { error: 'suiteId, runId, and file are required' });
-          return;
-        }
-        if (!/^[A-Za-z0-9._-]+$/.test(file)) {
-          sendJson(res, 400, { error: 'Invalid result file name' });
-          return;
-        }
-        const storage = new ResultStorageService(container.config);
-        try {
-          sendJson(res, 200, await storage.getResultDetails(suiteId, runId, file));
-        } catch {
-          sendJson(res, 404, { error: 'Result details not found' });
-        }
-        return;
-      }
-
-      if (pathname === '/api/runs/report' && req.method === 'GET') {
-        const suiteId = url.searchParams.get('suiteId');
-        const runId = url.searchParams.get('runId');
-        const format = url.searchParams.get('format') === 'junit' ? 'junit' : 'html';
-        if (!suiteId || !runId) {
-          sendJson(res, 400, { error: 'suiteId and runId are required' });
-          return;
-        }
-        const storage = new ResultStorageService(container.config);
-        const reportPath = format === 'junit'
-          ? await storage.generateJunitReport(suiteId, runId)
-          : await storage.regenerateHtmlReport(suiteId, runId);
-        if (!reportPath || !fs.existsSync(reportPath)) {
-          sendJson(res, 404, { error: 'Report could not be generated' });
-          return;
-        }
-        const content = fs.readFileSync(reportPath, 'utf-8');
-        const extension = format === 'junit' ? 'xml' : 'html';
-        res.writeHead(200, {
-          'Content-Type': format === 'junit' ? 'application/xml; charset=utf-8' : 'text/html; charset=utf-8',
-          'Content-Disposition': `attachment; filename="http-forge-${runId}.${extension}"`,
-        });
-        res.end(content);
-        return;
+            sendJson,
+            readJsonObject,
+            readBody,
+          },
+          req, res, pathname, url,
+        );
+        if (handled) return;
       }
 
       if (pathname === '/api/suites' && req.method === 'GET') {
@@ -893,7 +628,6 @@ export async function startViewer(parsed: ViewArgs): Promise<void> {
       }
 
       // ── Collection / folder / request management ────────────────────────
-      const segments = pathname.split('/').filter(Boolean);
       if (segments[0] === 'api' && segments[1] === 'collections') {
         const collectionId = segments[2];
 

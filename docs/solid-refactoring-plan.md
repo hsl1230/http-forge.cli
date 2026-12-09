@@ -33,9 +33,18 @@ src/view/
 
 ## Proposed refactor (phased, behavior-preserving)
 
-### Phase 1 — Server: per-resource route handlers
-Split `viewer-server.ts` into `src/view/server/routes/{collection,suite,environment,run,result,tree}-routes.ts`,
-each exporting `handle(req, res, ctx): boolean`. `viewer-server.ts` becomes a thin dispatcher.
+### Phase 1 — Server: per-resource route handlers ✅ (done)
+Extracted into `src/view/server/routes/`:
+- `collection-routes.ts` (list + create)
+- `suite-routes.ts` (list/create/get/put/patch/delete/duplicate)
+- `suite-folder-routes.ts` (create/rename/delete)
+- `environment-routes.ts` (list/create/get/put/delete/select/rename/duplicate)
+- `run-routes.ts` (single request run + history persistence)
+- `result-routes.ts` (runs list/delete/detail/result/report, history list/response)
+- `meta-routes.ts` (health, workspace, tree, variables, globals)
+Each exports `handle(ctx, req, res, pathname, segments, url): boolean`.
+`viewer-server.ts` is now a thin dispatcher. Live-run orchestration stays in
+viewer-server.ts (tightly coupled to the liveRuns Map).
 
 ### Phase 2 — Client: split runner-script.ts
 Extract into `src/view/scripts/{state,tree,context-menus,completion,editors,runs,modals}.ts`.
