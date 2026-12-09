@@ -1313,7 +1313,7 @@ export async function startViewer(parsed: ViewArgs): Promise<void> {
         return;
       }
       const isHtml = key.endsWith('.html');
-      const payload = isHtml && key !== 'runner.html' ? withViewerChrome(content) : content;
+      const payload = isHtml && key === 'index.html' ? withViewerChrome(content) : content;
       res.writeHead(200, {
         'Content-Type': isHtml ? 'text/html; charset=utf-8' : 'text/plain; charset=utf-8',
         'Content-Length': Buffer.byteLength(payload),

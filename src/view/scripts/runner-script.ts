@@ -605,15 +605,37 @@ function renderRequest() {
 
   pane('scripts', (box) => {
     hint(box, 'Scripts run through the core pipeline. Completion: type or press Ctrl+Space.');
-    const preLabel = document.createElement('div');
-    preLabel.className = 'script-label';
-    preLabel.textContent = 'Pre-request script';
-    const pre = mountMonacoEditor(box, 'pre-script-editor', detail.scripts?.preRequest || '', 'javascript', (ta) => attachCompletion(ta, scriptCompletionProvider));
-    const postLabel = document.createElement('div');
-    postLabel.className = 'script-label';
-    postLabel.textContent = 'Post-response script';
-    const post = mountMonacoEditor(box, 'post-script-editor', detail.scripts?.postResponse || '', 'javascript', (ta) => attachCompletion(ta, scriptCompletionProvider));
-    box.append(preLabel, pre, postLabel, post);
+    const container = document.createElement('div');
+    container.className = 'scripts-tabs-container';
+    container.style.height = '320px';
+    const tabs = document.createElement('div');
+    tabs.className = 'script-tabs-vertical';
+    const preBtn = document.createElement('button');
+    preBtn.className = 'script-tab-vertical active';
+    preBtn.innerHTML = '<span class="script-tab-icon">\u2699</span><span class="script-tab-label">Pre-request</span>';
+    const postBtn = document.createElement('button');
+    postBtn.className = 'script-tab-vertical';
+    postBtn.innerHTML = '<span class="script-tab-icon">\u2713</span><span class="script-tab-label">Post-response</span>';
+    tabs.append(preBtn, postBtn);
+    const panels = document.createElement('div');
+    panels.className = 'script-panels';
+    const prePanel = document.createElement('div');
+    prePanel.className = 'script-tab-panel active';
+    const pre = mountMonacoEditor(prePanel, 'pre-script-editor', detail.scripts?.preRequest || '', 'javascript', (ta) => attachCompletion(ta, scriptCompletionProvider));
+    const postPanel = document.createElement('div');
+    postPanel.className = 'script-tab-panel';
+    const post = mountMonacoEditor(postPanel, 'post-script-editor', detail.scripts?.postResponse || '', 'javascript', (ta) => attachCompletion(ta, scriptCompletionProvider));
+    panels.append(prePanel, postPanel);
+    container.append(tabs, panels);
+    box.append(container);
+    const activate = (which) => {
+      preBtn.classList.toggle('active', which === 'pre');
+      postBtn.classList.toggle('active', which === 'post');
+      prePanel.classList.toggle('active', which === 'pre');
+      postPanel.classList.toggle('active', which === 'post');
+    };
+    preBtn.addEventListener('click', () => activate('pre'));
+    postBtn.addEventListener('click', () => activate('post'));
   });
 
   pane('settings', (box) => {
