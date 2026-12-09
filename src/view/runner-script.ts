@@ -1092,13 +1092,19 @@ function collectAuth(prefix, existing) {
   return auth;
 }
 
-async function runCollectionById(collectionId) {
+async function runCollectionById(collectionId, collectionName) {
   try {
-    await startLiveRun(
-      '/api/live/run/collection',
-      { collectionId, environment: $('environment').value || undefined },
-      'collection run',
-    );
+    const created = await api('/api/suites/temp', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ collectionId }),
+    });
+    openEditorTab({
+      key: 'suite:' + created.id,
+      title: 'Suite: ' + (collectionName || created.name || 'Collection'),
+      type: 'iframe',
+      url: '/suite.html?id=' + encodeURIComponent(created.id) + '&embedded=1',
+    });
   } catch (error) {
     setRunOutput(String(error && error.message ? error.message : error), 'error');
   }
@@ -1123,7 +1129,7 @@ function collectionContextMenu(event, node, collectionId) {
     items.push({ label: 'Open collection editor', action: () => openEditorTab({ key: 'collection:' + collectionId, title: 'Collection: ' + node.name, type: 'iframe', url: '/collection.html?id=' + encodeURIComponent(collectionId) + '&embedded=1' }) });
     items.push({ label: 'New request', action: () => { state.selectedNode = scoped; return createRequest(); } });
     items.push({ label: 'New folder', action: () => { state.selectedNode = scoped; return createFolder(); } });
-    items.push({ label: 'Run collection', action: () => runCollectionById(collectionId) });
+    items.push({ label: 'Run collection', action: () => runCollectionById(collectionId, node.name) });
   } else if (node.type === 'folder') {
     items.push({ label: 'Open folder editor', action: () => openEditorTab({ key: 'folder:' + collectionId + ':' + node.id, title: 'Folder: ' + node.name, type: 'iframe', url: '/folder.html?collectionId=' + encodeURIComponent(collectionId) + '&id=' + encodeURIComponent(node.id) + '&embedded=1' }) });
     items.push({ label: 'New request here', action: () => { state.selectedNode = scoped; return createRequest(); } });

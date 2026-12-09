@@ -547,13 +547,29 @@ export async function startViewer(parsed: ViewArgs): Promise<void> {
       }
 
       if (pathname === '/api/suites' && req.method === 'GET') {
-        const suites = await container.testSuite.getAllSuites();
+        const suites = (await container.testSuite.getAllSuites()).filter((suite) => !suite.isTemporary);
         sendJson(res, 200, suites.map((suite) => ({
           id: suite.id,
           name: suite.name,
           folderPath: suite.folderPath ?? '',
           nodeCount: suite.nodes?.length ?? 0,
         })));
+        return;
+      }
+
+      if (pathname === '/api/suites/temp' && req.method === 'POST') {
+        const body = await readJsonObject(req);
+        const collectionId = String(body.collectionId ?? '').trim();
+        if (!collectionId) {
+          sendJson(res, 400, { error: 'collectionId is required' });
+          return;
+        }
+        const suite = await container.testSuite.createTempSuiteFromCollection(collectionId);
+        if (!suite) {
+          sendJson(res, 404, { error: 'Collection not found' });
+          return;
+        }
+        sendJson(res, 201, { id: suite.id, name: suite.name });
         return;
       }
 

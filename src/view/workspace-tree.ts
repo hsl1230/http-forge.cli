@@ -28,6 +28,7 @@ export const mapCollectionItems = (
 export const buildSuiteTree = (suites: TestSuite[]) => {
   const root: Array<Record<string, unknown>> = [];
   for (const suite of suites) {
+    if (suite.isTemporary) continue;
     const parts = (suite.folderPath ?? '').split('/').filter(Boolean);
     let level = root;
     let accumulated = '';
