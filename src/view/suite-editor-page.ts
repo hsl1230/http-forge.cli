@@ -573,8 +573,7 @@ async function openNodeEditor(node, nodePath) {
     for (const value of ['pre', 'post']) { const option = document.createElement('option'); option.value = value; option.textContent = value; phase.appendChild(option); }
     phase.value = node.phase || 'pre';
     phaseRow.append(phaseLabel, phase); body.appendChild(phaseRow);
-    const textarea = document.createElement('textarea'); textarea.id = 'node-script-source'; textarea.value = node.script || '';
-    body.appendChild(textarea);
+    const scriptEditor = mountMonacoEditor(body, 'node-script-source', node.script || '', 'javascript', null);
   } else if (node.type === 'if') {
     fieldInput(body, 'node-if-name', 'Name', node.name || '');
     fieldInput(body, 'node-if-condition', 'Condition', node.if || '');

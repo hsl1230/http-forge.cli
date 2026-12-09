@@ -142,6 +142,13 @@ function showStatus(message, isError) {
       window.require(['vs/editor/editor.main'], () => {
         window.__monacoReady = true;
         try {
+          fetch('/api/http-forge-globals.d.ts').then((r) => r.text()).then((content) => {
+            if (content && window.monaco && window.monaco.languages && window.monaco.languages.typescript) {
+              window.monaco.languages.typescript.javascriptDefaults.addExtraLib(content, 'http-forge-globals.d.ts');
+            }
+          }).catch(() => {});
+        } catch (e) { /* ignore */ }
+        try {
           window.monaco.languages.registerCompletionItemProvider('javascript', {
             provideCompletionItems: (model, position) => {
               const word = model.getWordUntilPosition(position);
@@ -165,7 +172,7 @@ function showStatus(message, isError) {
   document.head.appendChild(script);
 })();
 
-function mountMonacoEditor(container, id, initial, language) {
+function mountMonacoEditor(container, id, initial, language, attachCompletionFn) {
   const wrapper = document.createElement('div');
   wrapper.className = 'monaco-editor-wrapper';
   wrapper.style.height = '220px';
@@ -200,6 +207,7 @@ function mountMonacoEditor(container, id, initial, language) {
     if (!container.__monacoEditor) {
       textarea.style.display = '';
       wrapper.style.display = 'none';
+      if (typeof attachCompletionFn === 'function') attachCompletionFn(textarea);
     }
   }, 4000);
   return textarea;
@@ -256,7 +264,167 @@ function fieldSelect(box, id, label, options, value) {
   box.appendChild(row);
 }
 
-function kvRow(container, key, value) {
+function getCompletionContext(text, pos) {
+  const before = text.slice(0, pos);
+  const open = before.lastIndexOf('{{');
+  const close = before.lastIndexOf('}}');
+  if (open > close && pos - open <= 80) {
+    return { kind: 'variable', start: open + 2, end: pos, token: before.slice(open + 2) };
+  }
+  const match = before.match(/[A-Za-z0-9_$.]*$/);
+  const token = match ? match[0] : '';
+  return { kind: 'word', start: pos - token.length, end: pos, token };
+}
+
+function variableCompletions(token) {
+  const keys = (window.__envVariableKeys || []);
+  const lower = (token || '').toLowerCase();
+  return keys
+    .filter((key) => key.toLowerCase().startsWith(lower))
+    .map((key) => ({ label: key, insertText: key, detail: 'variable' }));
+}
+
+function inputCompletionProvider(kind) {
+  return (text, pos, force) => {
+    const context = getCompletionContext(text, pos);
+    if (context.kind === 'variable') {
+      const items = variableCompletions(context.token);
+      return items.length ? { start: context.start, end: context.end, items } : null;
+    }
+    if (!context.token && !force) return null;
+    return null;
+  };
+}
+
+const completionState = { textarea: null, items: [], index: 0, start: 0, end: 0, blurTimer: null };
+
+function hideCompletion() {
+  if (completionState.blurTimer) { clearTimeout(completionState.blurTimer); completionState.blurTimer = null; }
+  const popup = $('completion-popup');
+  if (popup) { popup.hidden = true; popup.innerHTML = ''; }
+  completionState.textarea = null;
+  completionState.items = [];
+}
+
+function renderCompletion() {
+  const popup = $('completion-popup');
+  const textarea = completionState.textarea;
+  if (!popup || !textarea) return;
+  popup.innerHTML = '';
+  completionState.items.forEach((item, index) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = index === completionState.index ? 'active' : '';
+    button.innerHTML = '<strong>' + esc(item.label) + '</strong>' + (item.detail ? '<span class="detail">' + esc(item.detail) + '</span>' : '');
+    button.addEventListener('mousedown', (event) => {
+      event.preventDefault();
+      if (completionState.blurTimer) { clearTimeout(completionState.blurTimer); completionState.blurTimer = null; }
+      insertCompletion(item);
+    });
+    popup.appendChild(button);
+  });
+  const rect = textarea.getBoundingClientRect();
+  popup.style.left = Math.max(8, rect.left + window.scrollX) + 'px';
+  popup.style.top = (rect.bottom + 260 > window.innerHeight ? Math.max(8, rect.top + window.scrollY - 260) : rect.bottom + window.scrollY + 4) + 'px';
+  popup.style.width = Math.min(Math.max(240, rect.width * 0.7), 720) + 'px';
+  popup.hidden = false;
+}
+
+function insertCompletion(item) {
+  const textarea = completionState.textarea;
+  if (!textarea) return;
+  const before = textarea.value.slice(0, completionState.start);
+  const after = textarea.value.slice(completionState.end);
+  textarea.value = before + item.insertText + after;
+  const caret = completionState.start + item.insertText.length;
+  textarea.focus();
+  textarea.setSelectionRange(caret, caret);
+  hideCompletion();
+}
+
+function updateCompletion(textarea, provider, force) {
+  if (completionState.blurTimer) { clearTimeout(completionState.blurTimer); completionState.blurTimer = null; }
+  const output = provider(textarea.value, textarea.selectionStart, force);
+  if (!output || !output.items || !output.items.length) { hideCompletion(); return; }
+  completionState.textarea = textarea;
+  completionState.items = output.items.slice(0, 60);
+  completionState.index = 0;
+  completionState.start = output.start;
+  completionState.end = output.end;
+  renderCompletion();
+}
+
+function attachCompletion(textarea, provider) {
+  textarea.addEventListener('input', () => updateCompletion(textarea, provider, false));
+  textarea.addEventListener('keydown', (event) => {
+    if ((event.ctrlKey || event.metaKey) && event.key === ' ') {
+      event.preventDefault();
+      updateCompletion(textarea, provider, true);
+      return;
+    }
+    if (completionState.textarea !== textarea) return;
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      const delta = event.key === 'ArrowDown' ? 1 : -1;
+      completionState.index = (completionState.index + delta + completionState.items.length) % completionState.items.length;
+      renderCompletion();
+    } else if (event.key === 'Enter' || event.key === 'Tab') {
+      if (completionState.items.length) {
+        event.preventDefault();
+        insertCompletion(completionState.items[completionState.index]);
+      }
+    } else if (event.key === 'Escape') {
+      hideCompletion();
+    }
+  });
+  textarea.addEventListener('focus', () => {
+    if (completionState.blurTimer) { clearTimeout(completionState.blurTimer); completionState.blurTimer = null; }
+    updateCompletion(textarea, provider, true);
+  });
+  textarea.addEventListener('blur', () => {
+    completionState.blurTimer = setTimeout(() => {
+      if (completionState.textarea === textarea && document.activeElement !== textarea) hideCompletion();
+    }, 150);
+  });
+}
+
+function kvRow(container, key, value, lists) {
+  lists = lists || {};
+  const row = document.createElement('div');
+  row.className = 'kv-row';
+  const keyInput = document.createElement('input');
+  keyInput.className = 'kv-key';
+  keyInput.placeholder = 'name';
+  keyInput.value = key || '';
+  const valueInput = document.createElement('input');
+  valueInput.className = 'kv-value';
+  valueInput.placeholder = 'value';
+  valueInput.value = value || '';
+  if (lists.valueProvider) {
+    attachCompletion(valueInput, lists.valueProvider);
+  }
+  if (lists.keyProvider) {
+    attachCompletion(keyInput, lists.keyProvider);
+  }
+  const remove = document.createElement('button');
+  remove.textContent = '×';
+  remove.className = 'secondary';
+  remove.addEventListener('click', () => row.remove());
+  row.append(keyInput, valueInput, remove);
+  container.appendChild(row);
+}
+
+function kvEditor(container, rows, lists) {
+  lists = lists || {};
+  container.innerHTML = '';
+  if (!rows || !rows.length) kvRow(container, '', '', lists);
+  for (const row of rows || []) kvRow(container, row.key, row.value, lists);
+  const add = document.createElement('button');
+  add.textContent = '+ Add';
+  add.className = 'secondary';
+  add.addEventListener('click', () => kvRow(container, '', '', lists));
+  container.appendChild(add);
+}
   const row = document.createElement('div');
   row.className = 'kv-row';
   const keyInput = document.createElement('input');
@@ -377,9 +545,9 @@ function collectAuth(prefix, existing) {
 
 function scriptEditors(box, prefix, scripts) {
   const preLabel = document.createElement('div'); preLabel.className = 'script-label'; preLabel.textContent = 'Pre-request script';
-  const pre = mountMonacoEditor(box, prefix + '-pre-script', (scripts && scripts.preRequest) || '', 'javascript');
+  const pre = mountMonacoEditor(box, prefix + '-pre-script', (scripts && scripts.preRequest) || '', 'javascript', null);
   const postLabel = document.createElement('div'); postLabel.className = 'script-label'; postLabel.textContent = 'Post-response script';
-  const post = mountMonacoEditor(box, prefix + '-post-script', (scripts && scripts.postResponse) || '', 'javascript');
+  const post = mountMonacoEditor(box, prefix + '-post-script', (scripts && scripts.postResponse) || '', 'javascript', null);
   box.append(preLabel, pre, postLabel, post);
 }
 
@@ -427,6 +595,7 @@ export function renderEditorShell(options: EditorShellOptions): string {
     <div id="status" class="status-line"></div>
     ${options.body}
   </main>
+  <div id="completion-popup" class="completion-popup" hidden></div>
   <script>${EDITOR_COMMON_SCRIPT}</script>
   <script>${options.script}</script>
 </body>

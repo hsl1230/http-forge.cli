@@ -10,6 +10,13 @@ export const RUNNER_SCRIPT = `
       window.require(['vs/editor/editor.main'], () => {
         window.__monacoReady = true;
         try {
+          fetch('/api/http-forge-globals.d.ts').then((r) => r.text()).then((content) => {
+            if (content && window.monaco && window.monaco.languages && window.monaco.languages.typescript) {
+              window.monaco.languages.typescript.javascriptDefaults.addExtraLib(content, 'http-forge-globals.d.ts');
+            }
+          }).catch(() => {});
+        } catch (e) { /* ignore */ }
+        try {
           window.monaco.languages.registerCompletionItemProvider('javascript', {
             provideCompletionItems: (model, position) => {
               const word = model.getWordUntilPosition(position);
@@ -34,7 +41,7 @@ export const RUNNER_SCRIPT = `
   document.head.appendChild(script);
 })();
 
-function mountMonacoEditor(container, id, initial, language) {
+function mountMonacoEditor(container, id, initial, language, attachCompletionFn) {
   const wrapper = document.createElement('div');
   wrapper.className = 'monaco-editor-wrapper';
   wrapper.style.height = '220px';
@@ -67,6 +74,7 @@ function mountMonacoEditor(container, id, initial, language) {
     if (!container.__monacoEditor) {
       textarea.style.display = '';
       wrapper.style.display = 'none';
+      if (typeof attachCompletionFn === 'function') attachCompletionFn(textarea);
     }
   }, 4000);
   return textarea;
@@ -600,11 +608,11 @@ function renderRequest() {
     const preLabel = document.createElement('div');
     preLabel.className = 'script-label';
     preLabel.textContent = 'Pre-request script';
-    const pre = mountMonacoEditor(box, 'pre-script-editor', detail.scripts?.preRequest || '', 'javascript');
+    const pre = mountMonacoEditor(box, 'pre-script-editor', detail.scripts?.preRequest || '', 'javascript', (ta) => attachCompletion(ta, scriptCompletionProvider));
     const postLabel = document.createElement('div');
     postLabel.className = 'script-label';
     postLabel.textContent = 'Post-response script';
-    const post = mountMonacoEditor(box, 'post-script-editor', detail.scripts?.postResponse || '', 'javascript');
+    const post = mountMonacoEditor(box, 'post-script-editor', detail.scripts?.postResponse || '', 'javascript', (ta) => attachCompletion(ta, scriptCompletionProvider));
     box.append(preLabel, pre, postLabel, post);
   });
 

@@ -18,12 +18,14 @@ code completion consistent with VS Code (non-AI completion only).
 Recommend option 1 for parity with offline fallback.
 
 ## Status
-Implemented (basic). Monaco loads from CDN (jsdelivr) with textarea fallback.
+Implemented. Monaco loads from CDN (jsdelivr) with textarea fallback.
 Script editors in runner request pane and collection/folder/suite/node editors
 now use Monaco (vs-dark, JS language). Change events sync to hidden textareas so
 existing save paths work. Basic completion provider registered for pm/console
-and common snippets. Variable/header/query completion still uses the legacy
-custom popup for inputs.
+and common snippets. The workspace's `.http-forge/assets/http-forge-globals.d.ts`
+is fetched from `/api/http-forge-globals.d.ts` and added via
+`monaco.languages.typescript.javascriptDefaults.addExtraLib`, so all declared
+globals/interfaces are available for IntelliSense.
 
 ## Remaining
 - Port full variable/header/query/body completion lists into Monaco providers.

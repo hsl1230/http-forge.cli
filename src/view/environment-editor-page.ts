@@ -8,20 +8,22 @@ let environmentData = null;
 
 function renderEnvironment(data, globals) {
   environmentData = data;
+  window.__envVariableKeys = Object.keys(data.variables || {}).concat(Object.keys(globals.variables || {}));
   const editor = $('environment-editor');
   editor.innerHTML = '';
   panelHeading(editor, data.name, 'Environment variables and shared globals');
+  const lists = { keyProvider: inputCompletionProvider('variable'), valueProvider: inputCompletionProvider('variable') };
 
   tabbedEditor(editor, [
     { id: 'variables', label: 'Variables', render: (pane) => {
         hint(pane, 'Variables in this environment file.');
         const box = document.createElement('div'); box.id = 'environment-vars-editor'; box.className = 'kv'; pane.appendChild(box);
-        kvEditor(box, Object.entries(data.variables || {}).map(([key, value]) => ({ key, value: String(value) })));
+        kvEditor(box, Object.entries(data.variables || {}).map(([key, value]) => ({ key, value: String(value) })), lists);
     } },
     { id: 'globals', label: 'Globals', render: (pane) => {
         hint(pane, 'Workspace-wide shared globals (_global.json).');
         const box = document.createElement('div'); box.id = 'global-vars-editor'; box.className = 'kv'; pane.appendChild(box);
-        kvEditor(box, Object.entries(globals.variables || {}).map(([key, value]) => ({ key, value: String(value) })));
+        kvEditor(box, Object.entries(globals.variables || {}).map(([key, value]) => ({ key, value: String(value) })), lists);
     } },
   ]);
 

@@ -1244,6 +1244,22 @@ export async function startViewer(parsed: ViewArgs): Promise<void> {
         return;
       }
 
+      if (pathname === '/api/http-forge-globals.d.ts' && req.method === 'GET') {
+        const fs = await import('node:fs/promises');
+        const path = await import('node:path');
+        const filePath = path.join(parsed.workspace, '.http-forge', 'assets', 'http-forge-globals.d.ts');
+        try {
+          const content = await fs.readFile(filePath, 'utf-8');
+          res.statusCode = 200;
+          res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+          res.end(content);
+        } catch {
+          res.statusCode = 404;
+          res.end();
+        }
+        return;
+      }
+
       if (req.method !== 'GET' && req.method !== 'HEAD') {
         sendJson(res, 405, { error: `Method ${req.method} not allowed` });
         return;
