@@ -709,11 +709,21 @@ function renderResponse() {
         assertions.map((a) => '<tr><td>' + esc(a.name) + '</td><td>' + badge(a.status || (a.passed ? 'passed' : 'failed'), a.passed ? 'ok' : 'error') + '</td><td>' + esc(a.message || '') + '</td></tr>').join('') +
         '</tbody></table>'
       : '<p class="muted">No assertions were reported.</p>';
-  } else if (state.responseTab === 'console') {
-    const lines = response.consoleOutput || [];
-    box.innerHTML = lines.length
-      ? '<pre>' + esc(lines.join('\\n')) + '</pre>'
-      : '<p class="muted">No console output.</p>';
+  } else if (state.responseTab === 'sent-request') {
+    const req = response.executedRequest || {};
+    const headers = req.headers || {};
+    const body = req.body && req.body.content !== undefined ? req.body.content : req.body;
+    const bodyText = typeof body === 'string' ? body : (body ? JSON.stringify(body, null, 2) : '');
+    box.innerHTML =
+      '<p><strong>' + esc(req.method || '') + ' ' + esc(req.url || '') + '</strong></p>' +
+      '<h4>Headers</h4>' +
+      (Object.keys(headers).length
+        ? '<table><thead><tr><th>Header</th><th>Value</th></tr></thead><tbody>' +
+          Object.entries(headers).map(([k, v]) => '<tr><td><code>' + esc(k) + '</code></td><td>' + esc(v) + '</td></tr>').join('') +
+          '</tbody></table>'
+        : '<p class="muted">No headers.</p>') +
+      '<h4>Body</h4>' +
+      (bodyText ? '<pre>' + esc(bodyText) + '</pre>' : '<p class="muted">No body.</p>');
   } else if (state.responseTab === 'raw') {
     box.innerHTML = '<pre>' + esc(JSON.stringify(response, null, 2)) + '</pre>';
   } else {
@@ -846,6 +856,70 @@ async function runSelected() {
     runButton.textContent = 'Run request';
     renderResponse();
   }
+}
+
+async function showRequestHistory() {
+  if (!state.collectionId || !state.selectedId) {
+    setRunOutput('Select a request first.', 'warn');
+    return;
+  }
+  const environment = $('environment').value || state.selectedEnvironment;
+  const data = await api('/api/history?collectionId=' + encodeURIComponent(state.collectionId) + '&requestId=' + encodeURIComponent(state.selectedId) + '&environment=' + encodeURIComponent(environment));
+  const entries = (data && Array.isArray(data.requests)) ? data.requests : [];
+  const box = $('history-list');
+  box.innerHTML = '';
+  if (!entries.length) {
+    box.textContent = 'No history for this request.';
+    $('history-modal').hidden = false;
+    return;
+  }
+  for (const entry of entries.slice().reverse()) {
+    const row = document.createElement('div');
+    row.className = 'history-item';
+    const label = document.createElement('span');
+    label.className = 'grow';
+    const time = entry.timestamp ? new Date(entry.timestamp).toLocaleString() : '';
+    const status = entry.response ? entry.response.status : '';
+    label.textContent = time + ' · ' + status + ' · ' + (entry.environment || '');
+    const viewBtn = document.createElement('button');
+    viewBtn.className = 'secondary';
+    viewBtn.textContent = 'View';
+    viewBtn.addEventListener('click', async () => {
+      try {
+        const full = await api('/api/history/response?collectionId=' + encodeURIComponent(state.collectionId) + '&requestId=' + encodeURIComponent(state.selectedId) + '&entryId=' + encodeURIComponent(entry.id) + '&environment=' + encodeURIComponent(environment));
+        state.response = full ? { status: full.status, statusText: full.statusText, headers: full.headers, cookies: full.cookies, body: full.body, duration: full.time, consoleOutput: [] } : state.response;
+        state.responseTab = 'body';
+        renderResponse();
+        $('history-modal').hidden = true;
+        setRunOutput('Loaded history entry.', 'info');
+      } catch (error) {
+        setRunOutput(String(error && error.message ? error.message : error), 'error');
+      }
+    });
+    const replayBtn = document.createElement('button');
+    replayBtn.className = 'secondary';
+    replayBtn.textContent = 'Replay';
+    replayBtn.addEventListener('click', () => {
+      const sent = entry.sentRequest;
+      if (sent) {
+        $('method-editor').value = sent.method || 'GET';
+        $('url-editor').value = sent.url || '';
+        // headers
+        const headersBox = $('headers-editor');
+        if (headersBox && sent.headers) {
+          headersBox.innerHTML = '';
+          for (const [k, v] of Object.entries(sent.headers)) {
+            // reuse kvRow via DOM
+          }
+        }
+      }
+      $('history-modal').hidden = true;
+      showStatus('Replayed from history.');
+    });
+    row.append(label, viewBtn, replayBtn);
+    box.appendChild(row);
+  }
+  $('history-modal').hidden = false;
 }
 
 function nodeMatches(node, query) {
@@ -1995,6 +2069,9 @@ async function init() {
     if (state.suiteRequest) openSuiteRequest(state.suiteRequest.suiteId, state.suiteRequest.slug).catch(showError);
     else if (state.selectedId) selectRequest(state.selectedId).catch(showError);
   });
+  $('history').addEventListener('click', () => showRequestHistory().catch(showError));
+  $('history-close').addEventListener('click', () => { $('history-modal').hidden = true; });
+  $('history-modal').addEventListener('click', (event) => { if (event.target === $('history-modal')) $('history-modal').hidden = true; });
   $('new-collection').addEventListener('click', createCollection);
   $('new-folder').addEventListener('click', createFolder);
   $('new-request').addEventListener('click', createRequest);

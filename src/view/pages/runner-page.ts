@@ -83,6 +83,7 @@ export function renderRunnerPage(collectionName: string, workspace: ViewerWorksp
               <button id="run" class="primary">Send</button>
               <button id="save" class="secondary">Save</button>
               <button id="reset" class="secondary">Reset</button>
+              <button id="history" class="secondary">History</button>
             </div>
             <div id="request-meta" class="muted"></div>
             <div id="save-status" class="muted"></div>
@@ -101,8 +102,8 @@ export function renderRunnerPage(collectionName: string, workspace: ViewerWorksp
                 <button data-tab="body">Body</button>
                 <button data-tab="headers">Headers</button>
                 <button data-tab="cookies">Cookies</button>
+                <button data-tab="sent-request">Sent Request</button>
                 <button data-tab="tests">Tests</button>
-                <button data-tab="console">Console</button>
                 <button data-tab="raw">Raw</button>
               </div>
               <div id="response-content"></div>
@@ -125,6 +126,15 @@ export function renderRunnerPage(collectionName: string, workspace: ViewerWorksp
   </main>
   <div id="context-menu" class="context-menu" hidden></div>
   <div id="completion-popup" class="completion-popup" hidden></div>
+  <div id="history-modal" class="modal-backdrop" hidden>
+    <div class="modal-card">
+      <h3>Request History</h3>
+      <div id="history-list" class="history-list"></div>
+      <div class="panel-actions">
+        <button id="history-close" class="secondary">Close</button>
+      </div>
+    </div>
+  </div>
   <script>window.__FORGE_VIEWER__ = ${safeJsonForScript(workspace)};</script>
   <script>${RUNNER_SCRIPT}</script>
 </body>

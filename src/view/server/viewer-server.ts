@@ -8,6 +8,7 @@
 import {
   buildResultFileName,
   createNodeContainer,
+  InMemoryCookieJar,
   flattenRequests,
   generateCollectionDocs,
   resolveCollectionRef,
@@ -166,6 +167,7 @@ export async function startViewer(parsed: ViewArgs): Promise<void> {
   if (!parsed.collectionRef) throw new Error('collectionRef is required');
 
   const container = createNodeContainer(parsed.workspace);
+  const cookieJar = new InMemoryCookieJar();
   let collection: Collection;
   let environments: string[] = [];
   let selectedEnvironment: string | undefined;
@@ -448,8 +450,91 @@ export async function startViewer(parsed: ViewArgs): Promise<void> {
           ...(scriptsOverride ? { scripts: scriptsOverride } : {}),
           ...(settingsOverride ? { settings: settingsOverride } : {}),
           include: ['headers', 'cookies', 'tests', 'consoleOutput'],
-        });
+          cookieJar,
+        }) as Record<string, any>;
+
+        // Persist request history (same as VS Code extension) so transactions
+        // are saved to .http-forge/.cache/histories/...
+        try {
+          const sentRequest = result.executedRequest;
+          const requestPath = target.id;
+          const historyEntry = container.requestHistory.addEntry(
+            environment,
+            requestPath,
+            payload.requestId as string,
+            sentRequest.method,
+            {
+              ticket: null,
+              branch: 'unknown',
+              environment,
+              sentRequest,
+              originalConfig: {
+                method: sentRequest.method,
+                path: sentRequest.url,
+                params: sentRequest.params || {},
+                query: sentRequest.query || {},
+                headers: sentRequest.headers || {},
+                body: sentRequest.body || null,
+              },
+              settings: payload.settings as any,
+              scripts: payload.scripts as any,
+              response: {
+                status: result.status,
+                statusText: result.statusText || '',
+                time: result.duration ? parseInt(String(result.duration).replace('ms', ''), 10) : 0,
+              },
+            },
+          );
+          container.requestHistory.saveFullResponse(
+            environment,
+            requestPath,
+            payload.requestId as string,
+            historyEntry.id,
+            {
+              timestamp: Date.now(),
+              status: result.status,
+              statusText: result.statusText || '',
+              headers: result.headers || {},
+              cookies: result.cookies || [],
+              body: result.body,
+              time: result.duration ? parseInt(String(result.duration).replace('ms', ''), 10) : 0,
+            },
+          );
+        } catch (error) {
+          // History persistence is best-effort; never fail the run.
+          console.warn('[viewer] request history save failed:', error);
+        }
+
         sendJson(res, 200, result);
+        return;
+      }
+
+      if (pathname === '/api/history' && req.method === 'GET') {
+        const collectionId = url.searchParams.get('collectionId');
+        const requestId = url.searchParams.get('requestId');
+        const environment = url.searchParams.get('environment') || selectedEnvironment || '';
+        if (!collectionId || !requestId || !environment) {
+          sendJson(res, 400, { error: 'collectionId, requestId, and environment are required' });
+          return;
+        }
+        const requestPath = collectionId as string;
+        const history = container.requestHistory.loadHistory(environment, requestPath, String(requestId));
+        sendJson(res, 200, history || { environment, requestPath, requestId, method: '', requests: [] });
+        return;
+      }
+
+      if (pathname === '/api/history/response' && req.method === 'GET') {
+        const collectionId = url.searchParams.get('collectionId');
+        const requestId = url.searchParams.get('requestId');
+        const entryId = url.searchParams.get('entryId') || '';
+        const environment = url.searchParams.get('environment') || selectedEnvironment || '';
+        if (!collectionId || !requestId || !entryId || !environment) {
+          sendJson(res, 400, { error: 'collectionId, requestId, entryId, and environment are required' });
+          return;
+        }
+        const requestPath = collectionId as string;
+        const full = container.requestHistory.loadFullResponse(environment, requestPath, String(requestId), String(entryId));
+        sendJson(res, 200, full);
         return;
       }
 
