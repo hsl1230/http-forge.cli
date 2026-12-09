@@ -1,5 +1,5 @@
 export const RUNNER_SCRIPT = `
-(function loadMonaco() {
+function ensureMonacoLoader() {
   if (window.__monacoLoading) return;
   window.__monacoLoading = true;
   const script = document.createElement('script');
@@ -39,7 +39,7 @@ export const RUNNER_SCRIPT = `
     }
   };
   document.head.appendChild(script);
-})();
+}
 
 function mountMonacoEditor(container, id, initial, language, attachCompletionFn) {
   const wrapper = document.createElement('div');
@@ -50,10 +50,13 @@ function mountMonacoEditor(container, id, initial, language, attachCompletionFn)
   const textarea = document.createElement('textarea');
   textarea.id = id;
   textarea.value = initial || '';
-  textarea.style.display = 'none';
   container.append(wrapper, textarea);
+  // Show textarea immediately so the page stays responsive; swap to Monaco when ready.
+  textarea.style.display = '';
+  wrapper.style.display = 'none';
   const init = () => {
     if (!window.monaco || !window.monaco.editor) return false;
+    if (container.__monacoEditor) return true;
     const editor = window.monaco.editor.create(wrapper, {
       value: initial || '',
       language: language || 'javascript',
@@ -66,17 +69,18 @@ function mountMonacoEditor(container, id, initial, language, attachCompletionFn)
     });
     editor.onDidChangeModelContent(() => { textarea.value = editor.getValue(); });
     container.__monacoEditor = editor;
+    textarea.style.display = 'none';
+    wrapper.style.display = '';
+    if (typeof attachCompletionFn === 'function') {
+      // disable legacy completion once Monaco is active
+    }
     return true;
   };
   if (window.__monacoReady) init();
-  else document.addEventListener('monaco-ready', () => init(), { once: true });
-  setTimeout(() => {
-    if (!container.__monacoEditor) {
-      textarea.style.display = '';
-      wrapper.style.display = 'none';
-      if (typeof attachCompletionFn === 'function') attachCompletionFn(textarea);
-    }
-  }, 4000);
+  else {
+    ensureMonacoLoader();
+    document.addEventListener('monaco-ready', () => init(), { once: true });
+  }
   return textarea;
 }
 
@@ -603,8 +607,15 @@ function renderRequest() {
     authEditor(box, detail.auth, 'request');
   });
 
-  pane('scripts', (box) => {
-    hint(box, 'Scripts run through the core pipeline. Completion: type or press Ctrl+Space.');
+  const scriptsBox = document.createElement('div');
+  scriptsBox.className = 'pane';
+  scriptsBox.dataset.pane = 'scripts';
+  scriptsBox.style.display = state.tab === 'scripts' ? 'block' : 'none';
+  scriptsBox.dataset.built = '0';
+  const buildScriptsPane = () => {
+    if (scriptsBox.dataset.built === '1') return;
+    scriptsBox.dataset.built = '1';
+    hint(scriptsBox, 'Scripts run through the core pipeline. Completion: type or press Ctrl+Space.');
     const container = document.createElement('div');
     container.className = 'scripts-tabs-container';
     container.style.height = '320px';
@@ -627,7 +638,7 @@ function renderRequest() {
     const post = mountMonacoEditor(postPanel, 'post-script-editor', detail.scripts?.postResponse || '', 'javascript', (ta) => attachCompletion(ta, scriptCompletionProvider));
     panels.append(prePanel, postPanel);
     container.append(tabs, panels);
-    box.append(container);
+    scriptsBox.append(container);
     const activate = (which) => {
       preBtn.classList.toggle('active', which === 'pre');
       postBtn.classList.toggle('active', which === 'post');
@@ -636,7 +647,10 @@ function renderRequest() {
     };
     preBtn.addEventListener('click', () => activate('pre'));
     postBtn.addEventListener('click', () => activate('post'));
-  });
+  };
+  scriptsBox._buildScriptsPane = buildScriptsPane;
+  editor.appendChild(scriptsBox);
+  if (state.tab === 'scripts') buildScriptsPane();
 
   pane('settings', (box) => {
     hint(box, 'Per-run request settings. These merge over the saved request settings.');
@@ -815,6 +829,11 @@ async function runSelected() {
       body: JSON.stringify(payload),
     });
     state.responseTab = 'body';
+    if (Array.isArray(state.response.consoleOutput)) {
+      for (const line of state.response.consoleOutput) {
+        setRunOutput(line, 'info');
+      }
+    }
     setRunOutput(
       payload.method + ' ' + payload.url + ' → ' + state.response.status + ' (' + state.response.duration + ')',
       state.response.ok ? 'info' : 'warn',
@@ -2000,6 +2019,10 @@ async function init() {
       document.querySelectorAll('#editor .pane').forEach((pane) => {
         pane.style.display = pane.dataset.pane === state.tab ? 'block' : 'none';
       });
+      if (state.tab === 'scripts') {
+        const box = document.querySelector('#editor .pane[data-pane="scripts"]');
+        if (box && box.dataset.built !== '1' && typeof box._buildScriptsPane === 'function') box._buildScriptsPane();
+      }
     });
   });
   document.querySelectorAll('#response-tabs button').forEach((button) => {

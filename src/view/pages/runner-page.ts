@@ -116,7 +116,7 @@ export function renderRunnerPage(collectionName: string, workspace: ViewerWorksp
 
       <section class="console-area" id="console-area">
         <div class="console-header">
-          <span title="HTTP Forge output channel">HTTP Forge</span>
+          <span title="HTTP Forge output channel">HTTP Forge Console</span>
           <button id="clear-console" class="secondary">Clear</button>
         </div>
         <pre id="console-output" class="console-output"></pre>

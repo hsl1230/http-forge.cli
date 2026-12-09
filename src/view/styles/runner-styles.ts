@@ -82,5 +82,16 @@ button.secondary{font-size:.85rem}.actions{display:flex;gap:.6rem;align-items:ce
 table{border-collapse:collapse;width:100%;margin:.4rem 0}th,td{border:1px solid var(--line);padding:.35rem .5rem;text-align:left;vertical-align:top;font-size:.88rem}
 pre{background:var(--bg);padding:.8rem;overflow:auto;border-radius:.4rem;max-height:55vh;white-space:pre-wrap;overflow-wrap:anywhere}
 .empty{padding:2rem;text-align:center;color:#777}
+.scripts-tabs-container{display:flex;flex-direction:row;height:320px;gap:0;border:1px solid var(--line,#8884);border-radius:4px;overflow:hidden}
+.script-tabs-vertical{display:flex;flex-direction:column;width:120px;min-width:120px;border-right:1px solid var(--line,#8884);background:var(--bg,#8881)}
+.script-tab-vertical{display:flex;align-items:center;gap:8px;padding:12px;border:none;background:transparent;color:inherit;cursor:pointer;text-align:left;border-left:3px solid transparent;font-size:12px;transition:all .15s ease}
+.script-tab-vertical:hover{background:var(--line,#8884)}
+.script-tab-vertical.active{background:var(--accent,#2563eb);color:#fff;border-left-color:var(--accent,#2563eb)}
+.script-tab-icon{font-size:10px;opacity:.7}
+.script-tab-label{font-weight:500}
+.script-panels{flex:1;display:flex;flex-direction:column;min-width:0;overflow:hidden}
+.script-tab-panel{display:none;flex:1;flex-direction:column;padding:4px;overflow:hidden}
+.script-tab-panel.active{display:flex}
+.script-tab-panel .monaco-editor-wrapper{flex:1;min-height:0}
 @media(max-width:820px){.layout{grid-template-columns:1fr;grid-template-rows:35vh 4px minmax(0,1fr)}.resize-v{display:none}aside{border-right:0;border-bottom:1px solid var(--line)}.right-stack{grid-template-rows:minmax(0,1fr) 4px 35vh}}
 `;

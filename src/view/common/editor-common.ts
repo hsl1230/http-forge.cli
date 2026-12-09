@@ -142,7 +142,7 @@ function showStatus(message, isError) {
 }
 
 // Monaco loader (CDN) — best-effort; falls back to textarea if unavailable.
-(function loadMonaco() {
+function ensureMonacoLoader() {
   if (window.__monacoLoading) return;
   window.__monacoLoading = true;
   const script = document.createElement('script');
@@ -181,7 +181,7 @@ function showStatus(message, isError) {
     }
   };
   document.head.appendChild(script);
-})();
+}
 
 function mountMonacoEditor(container, id, initial, language, attachCompletionFn) {
   const wrapper = document.createElement('div');
@@ -192,11 +192,13 @@ function mountMonacoEditor(container, id, initial, language, attachCompletionFn)
   const textarea = document.createElement('textarea');
   textarea.id = id;
   textarea.value = initial || '';
-  textarea.style.display = 'none';
   container.append(wrapper, textarea);
+  textarea.style.display = '';
+  wrapper.style.display = 'none';
 
   const init = () => {
     if (!window.monaco || !window.monaco.editor) return false;
+    if (container.__monacoEditor) return true;
     const editor = window.monaco.editor.create(wrapper, {
       value: initial || '',
       language: language || 'javascript',
@@ -209,18 +211,23 @@ function mountMonacoEditor(container, id, initial, language, attachCompletionFn)
     });
     editor.onDidChangeModelContent(() => { textarea.value = editor.getValue(); });
     container.__monacoEditor = editor;
+    textarea.style.display = 'none';
+    wrapper.style.display = '';
     return true;
   };
-  if (window.__monacoReady) init();
-  else document.addEventListener('monaco-ready', init, { once: true });
-  // Fallback: if Monaco never loads, show textarea
+  if (window.__monacoReady) {
+    init();
+  } else {
+    ensureMonacoLoader();
+    document.addEventListener('monaco-ready', () => init(), { once: true });
+  }
   setTimeout(() => {
     if (!container.__monacoEditor) {
       textarea.style.display = '';
       wrapper.style.display = 'none';
       if (typeof attachCompletionFn === 'function') attachCompletionFn(textarea);
     }
-  }, 4000);
+  }, 8000);
   return textarea;
 }
 
