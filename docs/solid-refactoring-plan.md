@@ -52,8 +52,16 @@ Extract into `src/view/scripts/{state,tree,context-menus,completion,editors,runs
 ### Phase 3 — Client: split suite-editor-page.ts
 Extract into `src/view/pages/suite-{flow,modal,node-editor,runs}.ts`.
 
-### Phase 4 — Dependency injection
-Introduce `ViewServices` (server) and `RunnerServices` (client) interfaces.
+### Phase 4 — Dependency injection ✅ (server-side complete)
+Server handlers depend on narrow context interfaces (`CollectionRouteContext`,
+`SuiteRouteContext`, `EnvironmentRouteContext`, `RunRouteContext`,
+`ResultRouteContext`, `MetaRouteContext`) instead of closing over `startViewer`'s
+locals, making them unit-testable by injecting a fake context.
+
+Client-side `RunnerServices` is deferred: the client is delivered as concatenated
+template strings, so a service locator would add indirection without testability
+gains until the modules are loaded as real ES modules. Revisit when the client
+moves to a bundled module format.
 
 ## Recently completed parity work (not refactor, but context)
 - Request history (save + list + view + replay) via `/api/history`.

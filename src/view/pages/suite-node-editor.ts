@@ -105,6 +105,10 @@ async function openNodeEditor(node, nodePath) {
   } else if (node.type === 'block') {
     fieldInput(body, 'node-block-name', 'Name', node.name || '');
     hint(body, 'Block child nodes are edited from the flow tree.');
+  } else if (node.type === 'suite') {
+    fieldInput(body, 'node-suite-name', 'Name', node.name || '');
+    fieldInput(body, 'node-suite-path', 'Suite path', node.suitePath || '');
+    hint(body, 'Path to an external suite file, relative to the suites directory or absolute.');
   } else {
     hint(body, 'Edit this node as JSON. Nested child node arrays can also be edited from the flow tree.');
     const textarea = document.createElement('textarea'); textarea.id = 'node-json-source'; textarea.value = JSON.stringify(node, null, 2);
@@ -159,6 +163,9 @@ async function saveNodeEditor() {
     node.expression = $('node-switch-expression').value;
   } else if (node.type === 'block') {
     node.name = $('node-block-name').value;
+  } else if (node.type === 'suite') {
+    node.name = $('node-suite-name').value;
+    node.suitePath = $('node-suite-path').value;
   } else {
     const parsed = JSON.parse($('node-json-source').value);
     Object.keys(node).forEach((key) => delete node[key]);

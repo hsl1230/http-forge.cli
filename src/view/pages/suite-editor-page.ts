@@ -172,7 +172,7 @@ let liveTimer = null;
 let currentLiveRunId = null;
 let currentRunId = null;
 const collapsedNodes = new Set();
-const NODE_TYPES = ['request', 'script', 'if', 'for', 'while', 'switch', 'block'];
+const NODE_TYPES = ['request', 'script', 'if', 'for', 'while', 'switch', 'block', 'suite'];
 
 async function saveSuite() {
   const updated = {
