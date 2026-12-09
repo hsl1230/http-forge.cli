@@ -130,6 +130,81 @@ function showStatus(message, isError) {
   status.classList.toggle('error', Boolean(isError));
 }
 
+// Monaco loader (CDN) — best-effort; falls back to textarea if unavailable.
+(function loadMonaco() {
+  if (window.__monacoLoading) return;
+  window.__monacoLoading = true;
+  const script = document.createElement('script');
+  script.src = 'https://cdn.jsdelivr.net/npm/monaco-editor@0.44.0/min/vs/loader.js';
+  script.onload = () => {
+    if (window.require) {
+      window.require.config({ paths: { vs: 'https://cdn.jsdelivr.net/npm/monaco-editor@0.44.0/min/vs' } });
+      window.require(['vs/editor/editor.main'], () => {
+        window.__monacoReady = true;
+        try {
+          window.monaco.languages.registerCompletionItemProvider('javascript', {
+            provideCompletionItems: (model, position) => {
+              const word = model.getWordUntilPosition(position);
+              const range = { startLineNumber: position.lineNumber, endLineNumber: position.lineNumber, startColumn: word.startColumn, endColumn: word.endColumn };
+              const suggestions = [
+                { label: 'pm', kind: window.monaco.languages.CompletionItemKind.Variable, insertText: 'pm', range, detail: 'HTTP Forge request/response API' },
+                { label: 'console', kind: window.monaco.languages.CompletionItemKind.Variable, insertText: 'console', range, detail: 'Console logging' },
+                { label: 'pm.test', kind: window.monaco.languages.CompletionItemKind.Method, insertText: 'pm.test("\${1:name}", function () {\\n  $0\\n});', insertTextRules: window.monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet, range },
+                { label: 'pm.expect', kind: window.monaco.languages.CompletionItemKind.Method, insertText: 'pm.expect($1)', insertTextRules: window.monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet, range },
+                { label: 'pm.response', kind: window.monaco.languages.CompletionItemKind.Property, insertText: 'pm.response', range },
+                { label: 'pm.environment', kind: window.monaco.languages.CompletionItemKind.Property, insertText: 'pm.environment', range },
+              ];
+              return { suggestions };
+            }
+          });
+        } catch (e) { /* ignore */ }
+        document.dispatchEvent(new Event('monaco-ready'));
+      });
+    }
+  };
+  document.head.appendChild(script);
+})();
+
+function mountMonacoEditor(container, id, initial, language) {
+  const wrapper = document.createElement('div');
+  wrapper.className = 'monaco-editor-wrapper';
+  wrapper.style.height = '220px';
+  wrapper.style.border = '1px solid var(--line)';
+  wrapper.style.borderRadius = '.25rem';
+  const textarea = document.createElement('textarea');
+  textarea.id = id;
+  textarea.value = initial || '';
+  textarea.style.display = 'none';
+  container.append(wrapper, textarea);
+
+  const init = () => {
+    if (!window.monaco || !window.monaco.editor) return false;
+    const editor = window.monaco.editor.create(wrapper, {
+      value: initial || '',
+      language: language || 'javascript',
+      theme: 'vs-dark',
+      automaticLayout: true,
+      minimap: { enabled: false },
+      fontSize: 13,
+      scrollBeyondLastLine: false,
+      wordWrap: 'on',
+    });
+    editor.onDidChangeModelContent(() => { textarea.value = editor.getValue(); });
+    container.__monacoEditor = editor;
+    return true;
+  };
+  if (window.__monacoReady) init();
+  else document.addEventListener('monaco-ready', init, { once: true });
+  // Fallback: if Monaco never loads, show textarea
+  setTimeout(() => {
+    if (!container.__monacoEditor) {
+      textarea.style.display = '';
+      wrapper.style.display = 'none';
+    }
+  }, 4000);
+  return textarea;
+}
+
 function hint(box, text) {
   const paragraph = document.createElement('p');
   paragraph.className = 'muted';
@@ -302,9 +377,9 @@ function collectAuth(prefix, existing) {
 
 function scriptEditors(box, prefix, scripts) {
   const preLabel = document.createElement('div'); preLabel.className = 'script-label'; preLabel.textContent = 'Pre-request script';
-  const pre = document.createElement('textarea'); pre.id = prefix + '-pre-script'; pre.value = (scripts && scripts.preRequest) || '';
+  const pre = mountMonacoEditor(box, prefix + '-pre-script', (scripts && scripts.preRequest) || '', 'javascript');
   const postLabel = document.createElement('div'); postLabel.className = 'script-label'; postLabel.textContent = 'Post-response script';
-  const post = document.createElement('textarea'); post.id = prefix + '-post-script'; post.value = (scripts && scripts.postResponse) || '';
+  const post = mountMonacoEditor(box, prefix + '-post-script', (scripts && scripts.postResponse) || '', 'javascript');
   box.append(preLabel, pre, postLabel, post);
 }
 
