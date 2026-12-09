@@ -1,0 +1,151 @@
+import { EXTENSION_THEME_STYLES } from '../styles/extension-theme';
+import { escapeHtml, safeJsonForScript } from '../common/html-utils';
+import { RUNNER_SCRIPT } from '../scripts/runner-script';
+import { RUNNER_STYLES } from '../styles/runner-styles';
+import type { ViewerWorkspace } from '../common/types';
+
+export function renderRunnerPage(collectionName: string, workspace: ViewerWorkspace): string {
+  return `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Runner — ${escapeHtml(collectionName)}</title>
+  <style>${RUNNER_STYLES}${EXTENSION_THEME_STYLES}</style>
+</head>
+<body>
+  <header>
+    <div><span class="brand">HTTP Forge</span> <span id="collection-name" class="muted"></span></div>
+    <label class="env">Environment <select id="environment"></select></label>
+    <a href="/">Documentation</a>
+  </header>
+  <main class="layout" id="layout">
+    <aside id="sidebar">
+      <input id="search" placeholder="Filter workspace…" aria-label="Filter workspace">
+      <div class="tree-section">
+        <div class="tree-header">
+          <span>Collections</span>
+          <div class="tree-actions">
+            <button id="new-collection" title="New collection">＋</button>
+            <button id="run-collection" title="Run selected collection">▶</button>
+            <button id="refresh-collections" title="Refresh collections">⟳</button>
+          </div>
+        </div>
+        <ul id="collection-tree" class="tree"></ul>
+        <div class="tree-actions-bar">
+          <button id="new-folder">+ Folder</button>
+          <button id="new-request">+ Request</button>
+          <button id="rename-item">Rename</button>
+          <button id="delete-item">Delete</button>
+        </div>
+      </div>
+      <div class="tree-section">
+        <div class="tree-header">
+          <span>Test Suites</span>
+          <div class="tree-actions">
+            <button id="new-suite" title="New suite">＋</button>
+            <button id="run-suite" title="Run selected suite">▶</button>
+            <button id="refresh-suites" title="Refresh suites">⟳</button>
+          </div>
+        </div>
+        <ul id="suite-tree" class="tree"></ul>
+        <div class="tree-actions-bar">
+          <button id="rename-suite">Rename</button>
+          <button id="delete-suite">Delete</button>
+        </div>
+      </div>
+      <div class="tree-section">
+        <div class="tree-header">
+          <span>Environments</span>
+          <div class="tree-actions">
+            <button id="new-environment" title="New environment">＋</button>
+            <button id="refresh-environments" title="Refresh environments">⟳</button>
+          </div>
+        </div>
+        <ul id="environment-tree" class="tree"></ul>
+        <div class="tree-actions-bar">
+          <button id="delete-environment">Delete</button>
+        </div>
+      </div>
+      <ul id="request-list" hidden></ul>
+    </aside>
+
+    <div class="resize-handle resize-v" id="resize-v" title="Resize sidebar"></div>
+
+    <section class="right-stack">
+      <section class="editor-area">
+        <div class="editor-tabs" id="editor-tabs"></div>
+        <div class="editor-content" id="editor-content">
+          <div id="request-pane" class="request-pane">
+            <div class="request-line" id="request-line">
+              <select id="method-editor" aria-label="HTTP method"></select>
+              <input id="url-editor" class="url-input" aria-label="Request URL">
+              <button id="run" class="primary">Send</button>
+              <button id="save" class="secondary">Save</button>
+              <button id="reset" class="secondary">Reset</button>
+            </div>
+            <div id="request-meta" class="muted"></div>
+            <div id="save-status" class="muted"></div>
+            <div class="tabs" id="request-tabs">
+              <button data-tab="params">Params</button>
+              <button data-tab="auth">Authorization</button>
+              <button data-tab="headers">Headers</button>
+              <button data-tab="body">Body</button>
+              <button data-tab="scripts">Scripts</button>
+              <button data-tab="settings">Settings</button>
+            </div>
+            <div id="editor"></div>
+            <div class="response" id="response-section">
+              <div id="response-summary" class="summary muted">No response yet.</div>
+              <div class="tabs" id="response-tabs">
+                <button data-tab="body">Body</button>
+                <button data-tab="headers">Headers</button>
+                <button data-tab="cookies">Cookies</button>
+                <button data-tab="tests">Tests</button>
+                <button data-tab="console">Console</button>
+                <button data-tab="raw">Raw</button>
+              </div>
+              <div id="response-content"></div>
+            </div>
+          </div>
+          <iframe id="editor-frame" title="Editor" hidden></iframe>
+        </div>
+      </section>
+
+      <div class="resize-handle resize-h" id="resize-h" title="Resize console"></div>
+
+      <section class="console-area" id="console-area">
+        <div class="console-header">
+          <span title="HTTP Forge output channel">HTTP Forge</span>
+          <button id="clear-console" class="secondary">Clear</button>
+        </div>
+        <pre id="console-output" class="console-output"></pre>
+      </section>
+    </section>
+  </main>
+  <div id="context-menu" class="context-menu" hidden></div>
+  <div id="completion-popup" class="completion-popup" hidden></div>
+  <script>window.__FORGE_VIEWER__ = ${safeJsonForScript(workspace)};</script>
+  <script>${RUNNER_SCRIPT}</script>
+</body>
+</html>`;
+}
+
+export function withViewerChrome(html: string): string {
+  const style = `<style>
+.hf-viewer-nav{display:flex;gap:1rem;align-items:center;justify-content:space-between;padding:.55rem 1.2rem;background:#111827;color:#f9fafb;font:14px system-ui,sans-serif;position:sticky;top:0;z-index:10}
+.hf-viewer-nav a{color:#93c5fd;text-decoration:none;font-weight:600}
+.hf-viewer-nav a:hover{text-decoration:underline}
+.hf-viewer-nav .hf-viewer-links{display:flex;gap:1rem;align-items:center}
+</style>`;
+  const nav = `<div class="hf-viewer-nav">
+  <span><strong>HTTP Forge Viewer</strong></span>
+  <span class="hf-viewer-links">
+    <a href="/runner.html">Open Request Workbench →</a>
+    <a href="/">Documentation</a>
+  </span>
+</div>`;
+  let output = html.replace('</head>', `${style}</head>`);
+  output = output.replace(/<body([^>]*)>/i, `<body$1>${nav}`);
+  return output;
+}
