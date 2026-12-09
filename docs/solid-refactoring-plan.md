@@ -1,80 +1,68 @@
 # SOLID Refactoring Plan for `src/view`
 
-Saved for later. Goal: make `src/view` adhere to SOLID without changing
-behavior or public APIs.
+Status: folder structure applied (Phase 0). Phases 1–4 pending.
 
-## Current violations
+## Current state (after folder reorg)
+
+```
+src/view/
+  common/         editor-common, workspace-tree, html-utils, browser, http-helpers, types, view-args, request-mappers
+  pages/          runner-page, collection/folder/environment/suite editor pages
+  styles/         runner-styles, extension-theme
+  scripts/        runner-script
+  server/         viewer-server
+```
+
+## Remaining violations
 
 ### Single Responsibility
-- `viewer-server.ts` (1355 lines): HTTP routing, request handlers, live-run
-  orchestration, workspace tree projection, and HTML rendering all in one file.
-- `runner-script.ts` (1995 lines): DOM rendering, state management, API
-  calls, context menus, completion, editors, run orchestration.
-- `suite-editor-page.ts` (1376 lines): markup, modal logic, flow rendering,
-  node editing, run/history handling.
+- `server/viewer-server.ts` (1355 lines): routing + handlers + live-run orchestration + tree projection + HTML rendering.
+- `scripts/runner-script.ts` (1995 lines): DOM rendering, state, API calls, context menus, completion, editors, runs.
+- `pages/suite-editor-page.ts` (1376 lines): markup, modal logic, flow rendering, node editing, run/history.
 
 ### Open/Closed
-- Route dispatch uses long `if/else` chains on pathname; adding a resource
-  means editing the god function instead of registering a handler.
-- Context menus are built inline per node type; new node kinds require editing
-  `showNodeContextMenu`.
+- Route dispatch is a long `if/else` chain on pathname.
+- Context menus built inline per node type.
 
 ### Dependency Inversion
-- Client scripts call `api(...)` and `$()` globals directly; no narrow
-  interfaces. Hard to test in isolation.
+- Client scripts call `api()` and `$()` globals directly.
 - Server handlers instantiate `ResultStorageService` inline.
 
 ### Interface Segregation
-- `runner-script.ts` `state` is a single god object; consumers depend on the
-  whole state.
+- `runner-script.ts` `state` is a single god object.
 
 ## Proposed refactor (phased, behavior-preserving)
 
 ### Phase 1 — Server: per-resource route handlers
-Split `viewer-server.ts` into:
-- `src/view/routes/collection-routes.ts`
-- `src/view/routes/suite-routes.ts`
-- `src/view/routes/environment-routes.ts`
-- `src/view/routes/run-routes.ts`
-- `src/view/routes/result-routes.ts`
-- `src/view/routes/tree-routes.ts`
-Each exports `handle(req, res, ctx): boolean` (returns true if handled).
-`viewer-server.ts` becomes a thin dispatcher that tries handlers in order.
-
-`ctx` is a narrow interface: `{ container, config, selectedEnvironment, ... }`.
+Split `viewer-server.ts` into `src/view/server/routes/{collection,suite,environment,run,result,tree}-routes.ts`,
+each exporting `handle(req, res, ctx): boolean`. `viewer-server.ts` becomes a thin dispatcher.
 
 ### Phase 2 — Client: split runner-script.ts
-Extract into separate modules (concatenated at build or loaded as separate
-scripts):
-- `runner-state.ts` — state + accessors.
-- `runner-tree.ts` — collection/suite/environment tree rendering.
-- `runner-context-menus.ts` — all context menu builders.
-- `runner-completion.ts` — completion providers + popup.
-- `runner-editors.ts` — request/collection/folder editors.
-- `runner-runs.ts` — run orchestration + live polling.
-- `runner-modals.ts` — context menu + completion popup.
-
-Each module owns one responsibility; shared state via a narrow `RunnerState`
-interface.
+Extract into `src/view/scripts/{state,tree,context-menus,completion,editors,runs,modals}.ts`.
 
 ### Phase 3 — Client: split suite-editor-page.ts
-Extract:
-- `suite-flow.ts` — flow node rendering + collapse state.
-- `suite-modal.ts` — result detail modal.
-- `suite-node-editor.ts` — node type forms.
-- `suite-runs.ts` — run/history/statistics.
+Extract into `src/view/pages/suite-{flow,modal,node-editor,runs}.ts`.
 
-### Phase 4 — Dependency injection for testability
-- Introduce a `ViewServices` interface for server handlers.
-- Introduce a `RunnerServices` interface for client modules (api, $, state).
+### Phase 4 — Dependency injection
+Introduce `ViewServices` (server) and `RunnerServices` (client) interfaces.
+
+## Recently completed parity work (not refactor, but context)
+- Request history (save + list + view + replay) via `/api/history`.
+- Monaco editor for script editors (CDN, lazy, textarea fallback) + http-forge-globals.d.ts completion.
+- Shared service container + cookie jar for request runs (fixes 16s GCP warmup).
+- HTTP-only timing in console, statistics, reports, and result modal.
+- Test suite folder management (create/rename/delete subfolders).
+- Environment value completion, context menus, activation consistency.
+- Result detail modal, run collection/folder → suite editor.
+- Scripts tab uses VS Code-style vertical tabs.
 
 ## Constraints
-- Keep `view.ts` as a thin adapter.
+- Keep `view.ts` as a thin adapter (none currently; `commands/view.ts` is the adapter).
 - Keep editors as separate modules.
 - Do not change public APIs or URL contracts.
 - Preserve deterministic output.
 - Validate with existing Playwright scripts after each phase.
+- Run `npm run build` (chmod +x) and `git diff --check`.
 
 ## First concrete step
-Extract `workspace-tree.ts` already done. Next: extract route handlers
-(collection first) behind a dispatcher, keeping `viewer-server.ts` as fallback.
+Extract collection routes (Phase 1) behind a dispatcher, keeping `viewer-server.ts` as fallback.

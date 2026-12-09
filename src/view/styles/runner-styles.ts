@@ -82,6 +82,13 @@ button.secondary{font-size:.85rem}.actions{display:flex;gap:.6rem;align-items:ce
 table{border-collapse:collapse;width:100%;margin:.4rem 0}th,td{border:1px solid var(--line);padding:.35rem .5rem;text-align:left;vertical-align:top;font-size:.88rem}
 pre{background:var(--bg);padding:.8rem;overflow:auto;border-radius:.4rem;max-height:55vh;white-space:pre-wrap;overflow-wrap:anywhere}
 .empty{padding:2rem;text-align:center;color:#777}
+.modal-backdrop{position:fixed;inset:0;background:#0006;display:flex;align-items:center;justify-content:center;z-index:50}
+.modal-backdrop[hidden]{display:none !important}
+.modal-card{background:Canvas;color:inherit;border:1px solid var(--line);border-radius:.5rem;padding:1rem;max-width:780px;width:calc(100vw - 2rem);max-height:86vh;overflow:auto;box-shadow:0 12px 40px #0005}
+.modal-card h3{margin-top:0}
+.history-list{display:flex;flex-direction:column;gap:.5rem;max-height:60vh;overflow:auto}
+.history-item{display:flex;align-items:center;gap:.5rem;padding:.4rem .6rem;border:1px solid var(--line);border-radius:.3rem}
+.history-item .grow{flex:1}
 .scripts-tabs-container{display:flex;flex-direction:row;height:320px;gap:0;border:1px solid var(--line,#8884);border-radius:4px;overflow:hidden}
 .script-tabs-vertical{display:flex;flex-direction:column;width:120px;min-width:120px;border-right:1px solid var(--line,#8884);background:var(--bg,#8881)}
 .script-tab-vertical{display:flex;align-items:center;gap:8px;padding:12px;border:none;background:transparent;color:inherit;cursor:pointer;text-align:left;border-left:3px solid transparent;font-size:12px;transition:all .15s ease}
