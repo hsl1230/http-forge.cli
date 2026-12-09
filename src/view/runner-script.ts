@@ -1209,8 +1209,23 @@ function environmentContextMenu(event, environment) {
   showContextMenu(event, [
     { label: 'Edit environment', action: () => openEditorTab({ key: 'environment:' + environment.name, title: 'Env: ' + environment.name, type: 'iframe', url: '/environment.html?name=' + encodeURIComponent(environment.name) + '&embedded=1' }) },
     { label: 'Set active', action: () => selectEnvironment(environment.name) },
+    { label: 'Rename environment', action: () => renameEnvironment(environment.name) },
     { label: 'Delete environment', action: () => { state.selectedEnvironment = environment.name; return deleteEnvironment(); } },
   ]);
+}
+
+async function renameEnvironment(oldName) {
+  const newName = window.prompt('New environment name', oldName);
+  if (!newName || !newName.trim() || newName.trim() === oldName) return;
+  await api('/api/environments/' + encodeURIComponent(oldName) + '/rename', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: newName.trim() }),
+  });
+  if (state.selectedEnvironment === oldName) state.selectedEnvironment = newName.trim();
+  if (state.tree && state.tree.selectedEnvironment === oldName) state.tree.selectedEnvironment = newName.trim();
+  await loadTree(state.collectionId);
+  syncEnvironmentSelect();
+  showStatus('Environment renamed.');
 }
 
 async function loadRequests(options) {

@@ -1185,7 +1185,20 @@ export async function startViewer(parsed: ViewArgs): Promise<void> {
         }
         if (segments.length === 4 && segments[3] === 'select' && req.method === 'POST') {
           await container.environmentConfig.setSelectedEnvironment(segments[2]);
+          selectedEnvironment = segments[2];
           sendJson(res, 200, { selected: segments[2] });
+          return;
+        }
+        if (segments.length === 4 && segments[3] === 'rename' && req.method === 'POST') {
+          const body = await readJsonObject(req);
+          const newName = String(body.name ?? '').trim();
+          if (!newName) {
+            sendJson(res, 400, { error: 'name is required' });
+            return;
+          }
+          await container.environmentConfig.renameEnvironment(segments[2], newName);
+          if (selectedEnvironment === segments[2]) selectedEnvironment = newName;
+          sendJson(res, 200, { renamed: true, name: newName });
           return;
         }
       }
