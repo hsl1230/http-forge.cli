@@ -5,8 +5,8 @@
  * route table live in `viewer-server.ts`.
  */
 
-import { parseViewArgs, printViewUsage } from '../view/view-args';
-import { startViewer } from '../view/viewer-server';
+import { parseViewArgs, printViewUsage } from '../view/common/view-args';
+import { startViewer } from '../view/server/viewer-server';
 
 export async function handleView(args: string[]): Promise<void> {
   if (args[0] === '--help' || args[0] === '-h') {
