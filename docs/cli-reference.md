@@ -586,25 +586,35 @@ adds:
 - live run polling for suite/collection/folder runs, with logs and per-request results appearing incrementally;
 - editor tabs that embed the separate collection/folder/suite/environment pages inside the top-right pane;
 - extension-style collapsible trees for Collections, Test Suites, and Environments;
-- right-click context menus per tree node (collection, folder, request, suite, environment), including new request/folder on collections;
-- multi-collection switching and environment selection (loaded from the workspace);
+- right-click context menus per tree node (collection, folder, request, suite, suite folder, environment), including new request/folder on collections, Run collection / Run folder (opens a suite editor for the temporary suite), Duplicate collection/folder/environment, Rename environment, and suite-folder create/rename/delete;
+- multi-collection switching and environment selection (loaded from the workspace); Set active updates the tree badge and the runner dropdown from the context menu, the runner dropdown, or the environment editor;
 - collection/folder/request create, rename, and delete actions;
 - dedicated editor pages with separate scripts:
   - `collection.html`: Overview, Variables, Authorization, Scripts
   - `folder.html`: Overview, Authorization, Scripts
-  - `suite.html`: extension-style suite layout with Suites actions, Run/Stop, live progress, a foldable flow-node tree, typed node type/editor modals, node context menus matching the extension (edit, open original, reset to collection, enable/disable, remove), result-row menus (edit, open original), HTML/JUnit export, and structured Results (summary cards + per-request rows whose click opens the extension-style response detail modal: status/name/meta header, Response Body with format selector and Copy, Response Headers, Request URL/method/duration/headers/body, and Tests), Statistics (response-time percentiles + error summary), and History (loadable/deletable runs) tabs. Detail content is read from the persisted run result (`/api/runs/result`), so live and history rows behave the same.
+  - `suite.html`: extension-style suite layout with Suites actions, Run/Stop, live progress, a foldable flow-node tree, typed node type/editor modals (including external-suite `suite` nodes), node context menus matching the extension (edit, move up/down, open original, reset to collection, enable/disable, remove, plus `+ Child`/`+ Then`/`+ Else`/`+ Case`/`+ Default` branch actions), a searchable request picker when adding request nodes, result-row menus (edit, open original), HTML/JUnit export, and structured Results (summary cards + per-request rows grouped by collection/folder; clicking a row opens the extension-style response detail modal: status/name/meta header, Response Body with format selector and Copy, Response Headers, Request URL/method/duration/headers/body, and Tests), Statistics (HTTP response-time percentiles + error summary), and History (loadable/deletable runs) tabs. Detail content is read from the persisted run result (`/api/runs/result`), so live and history rows behave the same. Suite folders support create/rename/delete, and runs honour folder-level `_setup`/`_teardown` hook suites.
   - `environment.html`: Variables, Globals
 - a filterable workspace tree;
 - VS Code dark-theme styling aligned with the extension (header, sidebar, tabs, inputs, buttons, tables, badges, modals, context menus);
 - request saving back to the collection;
 - editable method, URL, query parameters, headers, body, variables, pre-request
   and post-response scripts, and request settings;
-- completion for header names/values, query names, environment variable names,
-  JSON body keys, and common `pm` script APIs (`Ctrl/Cmd+Space` in textareas);
-- explicit request execution through the core runtime;
+- completion for header names/values, query names, environment variable names
+  (including environment editor value fields), JSON body keys, and common `pm`
+  script APIs (`Ctrl/Cmd+Space`);
+- Monaco script editors (loaded lazily from the CDN, textarea fallback) with
+  IntelliSense from `.http-forge/assets/http-forge-globals.d.ts`, in the same
+  vertical Pre-request / Post-response tab layout as VS Code;
+- explicit request execution through the core runtime; script `console.log`
+  output streams to the HTTP Forge Console pane;
 - test-suite and collection runs with JSON run output;
 - structured response views for status/timing/assertions, response headers,
-  body, console output, and raw JSON.
+  body, console output, raw JSON, and a Sent Request tab showing the executed
+  request (method, URL, headers, body). Timings shown in the console, result
+  modal, statistics, and reports are HTTP round-trip time, excluding script
+  execution;
+- a History modal per request backed by `.http-forge/.cache/histories`, with
+  View and Replay, written in the same format as the VS Code extension.
 
 Edits are in-memory overrides for the current run only. Nothing is written back
 to the collection, and the server binds to loopback by default.

@@ -1,45 +1,29 @@
 # Remaining VS Code ↔ CLI Runner Parity Work
 
-Saved for later. Phase A and most of Phase B are complete (see CHANGELOG 1.1.6).
-The items below are the deferred Phase B tasks.
+Status: Phase A and Phase B are complete (see CHANGELOG 1.1.6). This file tracks
+what is still open.
 
-## 1. Add-request search modal (suite editor)
-- Location: `src/view/suite-editor-page.ts`, `openNodeEditor` request branch.
-- Current: two `<select>` dropdowns (collection, request) loaded via `/api/requests`.
-- Target: VS Code-style searchable modal listing requests across collections with
-  method/path/name filtering, multi-select, and "Add selected".
-- Work: build a modal in the suite editor HTML, wire search input, fetch all
-  collections + requests, render filtered list, add selected as request nodes.
-- Server: may need `/api/requests?collectionId=*` or aggregate endpoint.
+## Completed since the original list
+- Add-request **search**: the suite node editor's request picker now has a
+  Search input filtering the request dropdown by method/name/path.
+- Node reordering: implemented as **↑ Move Up / ↓ Move Down** context-menu
+  actions (reliable replacement for HTML5 drag-and-drop, which was removed).
+- Result list **grouping**: results group by collection/group path with
+  collapsible headers; single-group runs render flat.
 
-## 2. Drag-and-drop node reordering (suite editor)
-- Location: `renderNodes` in `suite-editor-page.ts`.
-- Current: nodes are reordered only by remove + re-add.
-- Target: HTML5 drag-and-drop on `.flow-node` cards, dropping into containers
-  or between siblings; persist new order via existing node array mutation.
-- Work: add `draggable`, `dragstart/dragover/drop` handlers; compute target
-  index and splice; support nested containers (then/else/cases/nodes).
-- Server: no change (in-memory suite saved on suite save).
-
-## 3. Result list virtualization & grouping (suite editor)
-- Location: `renderResults` in `suite-editor-page.ts`.
-- Current: renders every result row (fine for small runs).
-- Target: virtual scroll for large runs; group by collection/folder/block
-  (VS Code groups results under collection+folder headers).
-- Work: implement a windowed renderer or reuse a small virtual list; add
-  group header elements. Only needed for performance; correctness unaffected.
-
-## 4. Collection import/export dialogs in runner
-- Location: `runner-script.ts` collection tree context menu + server routes.
-- Current: import/export exist as CLI commands but not in the runner UI.
+## Still open
+### Collection import/export dialogs in runner (`src/view/scripts/`)
+- Import/export exist as CLI commands but not in the runner UI.
 - Target: context-menu items "Import collection" (file picker → POST) and
   "Export collection" (download JSON/OpenAPI/REST Client).
-- Work: file input + fetch to existing `/api/collections/import` (if present)
-  or add routes; trigger download via blob URL.
 - Server: verify/add import/export routes.
 
+### Result virtualization (very large runs)
+- `renderResults` renders every row; grouping is implemented but a windowed
+  renderer is not. Only matters for multi-thousand-result runs.
+
 ## Notes
-- Keep edits surgical and consistent with existing SOLID boundaries.
+- Keep edits surgical and consistent with the SOLID module layout.
 - After core changes: rebuild core, copy dist to both consumers, typecheck.
-- Validate with Playwright scripts in /tmp (ui-result-detail-modal.js etc.).
+- Validate with Playwright scripts in /tmp (e.g. `ui-move-node-test.js`).
 - Run `git diff --check` before finishing.

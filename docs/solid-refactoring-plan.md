@@ -1,37 +1,31 @@
 # SOLID Refactoring Plan for `src/view`
 
-Status: folder structure applied (Phase 0). Phases 1–4 pending.
+Status: **Phases 0–4 complete.**
 
-## Current state (after folder reorg)
+## Current structure
 
 ```
 src/view/
   common/         editor-common, workspace-tree, html-utils, browser, http-helpers, types, view-args, request-mappers
-  pages/          runner-page, collection/folder/environment/suite editor pages
+  pages/          runner-page, suite-editor-page (markup+orchestrator),
+                  suite-flow / suite-node-editor / suite-modal / suite-runs / suite-pickers,
+                  collection/folder/environment editor pages
   styles/         runner-styles, extension-theme
-  scripts/        runner-script
-  server/         viewer-server
+  scripts/        runner-core, runner-auth, runner-crud, runner-editors, runner-init,
+                  runner-live, runner-modals, runner-runs, runner-tree,
+                  runner-completion, runner-context-menus
+  server/         viewer-server (thin dispatcher)
+  server/routes/  collection, suite, suite-folder, environment, run, result, meta
 ```
 
-## Remaining violations
+## Remaining minor issues
+- `viewer-server.ts` still owns live-run orchestration (tightly coupled to the
+  `liveRuns` Map and observer closures). Acceptable; extracting it would add
+  indirection without a clear boundary.
+- Client modules still share globals (`api`, `$`, `state`) because they are
+  concatenated as template strings.
 
-### Single Responsibility
-- `server/viewer-server.ts` (1355 lines): routing + handlers + live-run orchestration + tree projection + HTML rendering.
-- `scripts/runner-script.ts` (1995 lines): DOM rendering, state, API calls, context menus, completion, editors, runs.
-- `pages/suite-editor-page.ts` (1376 lines): markup, modal logic, flow rendering, node editing, run/history.
-
-### Open/Closed
-- Route dispatch is a long `if/else` chain on pathname.
-- Context menus built inline per node type.
-
-### Dependency Inversion
-- Client scripts call `api()` and `$()` globals directly.
-- Server handlers instantiate `ResultStorageService` inline.
-
-### Interface Segregation
-- `runner-script.ts` `state` is a single god object.
-
-## Proposed refactor (phased, behavior-preserving)
+## Completed refactor (phased, behavior-preserving)
 
 ### Phase 1 — Server: per-resource route handlers ✅ (done)
 Extracted into `src/view/server/routes/`:
@@ -46,11 +40,17 @@ Each exports `handle(ctx, req, res, pathname, segments, url): boolean`.
 `viewer-server.ts` is now a thin dispatcher. Live-run orchestration stays in
 viewer-server.ts (tightly coupled to the liveRuns Map).
 
-### Phase 2 — Client: split runner-script.ts
-Extract into `src/view/scripts/{state,tree,context-menus,completion,editors,runs,modals}.ts`.
+### Phase 2 — Client: split runner-script.ts ✅ (done)
+Extracted into `src/view/scripts/`: `runner-core` (Monaco loader, mount, state, api,
+kv/editor helpers), `runner-auth`, `runner-crud`, `runner-editors`, `runner-init`,
+`runner-live`, `runner-modals`, `runner-runs`, `runner-tree`, `runner-completion`,
+`runner-context-menus`. `runner-page.ts` concatenates them in dependency order
+(core → feature modules → init, `init()` last).
 
-### Phase 3 — Client: split suite-editor-page.ts
-Extract into `src/view/pages/suite-{flow,modal,node-editor,runs}.ts`.
+### Phase 3 — Client: split suite-editor-page.ts ✅ (done)
+Extracted into `src/view/pages/`: `suite-flow`, `suite-node-editor`, `suite-modal`,
+`suite-runs`, `suite-pickers`. `suite-editor-page.ts` keeps only the markup and the
+concatenation order (flow → node-editor → modal → runs → pickers → main).
 
 ### Phase 4 — Dependency injection ✅ (server-side complete)
 Server handlers depend on narrow context interfaces (`CollectionRouteContext`,

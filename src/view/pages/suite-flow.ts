@@ -66,38 +66,6 @@ function renderNodes(nodes, listPath, container, level) {
 
     const card = document.createElement('div');
     card.className = 'flow-node';
-    card.draggable = true;
-    card.addEventListener('dragstart', (event) => {
-      event.dataTransfer.effectAllowed = 'move';
-      window.__dragNode = node;
-      window.__dragSiblings = nodes;
-      window.__dragIndex = index;
-    });
-    card.addEventListener('dragover', (event) => {
-      event.preventDefault();
-      event.dataTransfer.dropEffect = 'move';
-      card.classList.add('drag-over');
-    });
-    card.addEventListener('dragleave', () => card.classList.remove('drag-over'));
-    card.addEventListener('drop', (event) => {
-      event.preventDefault();
-      card.classList.remove('drag-over');
-      const siblings = window.__dragSiblings;
-      const fromIndex = window.__dragIndex;
-      const dragged = window.__dragNode;
-      if (!siblings || !dragged || fromIndex < 0) return;
-      const toIndex = nodes.indexOf(node);
-      if (toIndex < 0 || (siblings === nodes && fromIndex === toIndex)) return;
-      // Remove from source list
-      siblings.splice(fromIndex, 1);
-      // Insert into target list
-      nodes.splice(toIndex, 0, dragged);
-      window.__dragNode = null;
-      window.__dragSiblings = null;
-      window.__dragIndex = -1;
-      markDirty(true);
-      renderFlow();
-    });
     const title = document.createElement('div');
     title.className = 'flow-title';
 
@@ -228,7 +196,17 @@ function showNodeContextMenu(event, node, siblings, nodePath) {
       showBranchTypePicker(node.default, nodePath.concat(['default']));
     } });
   }
+  const index = siblings.indexOf(node);
+  const moveTo = (target) => {
+    if (target < 0 || target >= siblings.length) return;
+    const [moved] = siblings.splice(index, 1);
+    siblings.splice(target, 0, moved);
+    markDirty(true);
+    renderFlow();
+  };
   items.push(
+    { label: '\\u2191 Move Up', action: () => moveTo(index - 1) },
+    { label: '\\u2193 Move Down', action: () => moveTo(index + 1) },
     { label: enabled ? '\\u25CB Disable' : '\\u25CF Enable', action: () => { node.enabled = node.enabled === false ? undefined : false; markDirty(true); renderFlow(); } },
     { label: '\\xD7 Remove', danger: true, action: () => { const idx = siblings.indexOf(node); if (idx >= 0) siblings.splice(idx, 1); markDirty(true); renderFlow(); } },
   );
