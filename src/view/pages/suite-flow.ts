@@ -35,7 +35,11 @@ function nodeSummary(node) {
   if (node.type === 'suite') {
     const ref = node.suiteRef || '(no ref)';
     const status = node.suiteRef ? suiteRefStatus.get(node.suiteRef) : null;
-    return status && status.valid === false ? ref + ' \u26A0' : ref;
+    if (status && status.valid === false) return ref + ' \u26A0';
+    const label = status && status.valid && status.name && status.name !== status.ref
+      ? status.name + ' \u2014 ' + ref
+      : ref;
+    return node.hook === true ? label + ' (hook)' : label;
   }
   return node.type || '';
 }
@@ -264,6 +268,10 @@ function appendPreviewNode(container, node) {
   const summary = document.createElement('div');
   summary.className = 'muted';
   summary.textContent = nodeSummary(node);
+  if (node && node.enabled === false) {
+    summary.textContent += ' (disabled)';
+    card.style.opacity = '0.55';
+  }
   card.appendChild(summary);
 
   // Nested suite refs stay leaves: expanding them would require another fetch.
@@ -360,6 +368,8 @@ function renderNodes(nodes, listPath, container, level) {
     const summary = document.createElement('div');
     summary.className = 'muted';
     summary.textContent = nodeSummary(node);
+    if (node.type === 'suite' && node.suiteRef) summary.title = node.suiteRef;
+    if (node.enabled === false) summary.textContent += ' (disabled)';
     card.appendChild(summary);
 
     if (!collapsed) {
@@ -424,7 +434,8 @@ function openReferencedSuiteByRef(value) {
     showStatus('This suite node has no Suite Ref.', true);
     return;
   }
-  const id = suiteRefId(ref);
+  const status = suiteRefStatus.get(ref);
+  const id = (status && status.suiteId) || suiteRefId(ref);
   if (!id) {
     showStatus('Could not resolve the referenced suite id.', true);
     return;

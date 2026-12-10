@@ -1,5 +1,5 @@
 import type { ServiceContainer } from '@http-forge/core';
-import { isHookSuiteRef, loadSuiteReferencePreview, resolveSuiteRef } from '@http-forge/core';
+import { isHookSuiteRef, loadSuiteReferencePreview, resolveSuiteRef, suiteRefForSuite } from '@http-forge/core';
 import * as fs from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import * as path from 'node:path';
@@ -36,13 +36,14 @@ export async function handleSuiteReferenceRoutes(
   // GET/POST /api/suites/:id/references/validate — cheap ref check for editors.
   if (segments.length === 5 && segments[4] === 'validate') {
     const suitesDir = ctx.container.config.getSuitesPath();
+    const suites = await ctx.container.testSuite.getAllSuites();
     if (req.method === 'GET') {
       const ref = (url.searchParams.get('ref') ?? '').trim();
       if (!ref) {
         sendJson(res, 400, { error: 'ref is required' });
         return true;
       }
-      sendJson(res, 200, validateRef(suitesDir, ref));
+      sendJson(res, 200, validateRef(suitesDir, suites, ref));
       return true;
     }
     if (req.method === 'POST') {
@@ -51,7 +52,7 @@ export async function handleSuiteReferenceRoutes(
       const results: Record<string, unknown> = {};
       for (const ref of refs) {
         const trimmed = ref.trim();
-        if (trimmed) results[trimmed] = validateRef(suitesDir, trimmed);
+        if (trimmed) results[trimmed] = validateRef(suitesDir, suites, trimmed);
       }
       sendJson(res, 200, { results });
       return true;
@@ -83,8 +84,9 @@ export async function handleSuiteReferenceRoutes(
 /** Resolve a ref without materializing content (used by the editors). */
 function validateRef(
   suitesDir: string,
+  suites: Array<{ id: string; name: string; folderPath?: string }>,
   ref: string
-): { ref: string; valid: boolean; name?: string; error?: string } {
+): { ref: string; valid: boolean; suiteId?: string; name?: string; error?: string } {
   const resolved = resolveSuiteRef(suitesDir, ref);
   if (!resolved) {
     return { ref, valid: false, error: `Suite not found: "${ref}"` };
@@ -99,5 +101,6 @@ function validateRef(
   } catch {
     // keep the ref as the display name
   }
-  return { ref: resolved.ref, valid: true, name };
+  const suite = suites.find((entry) => suiteRefForSuite(entry) === resolved.ref);
+  return { ref: resolved.ref, valid: true, suiteId: suite?.id, name };
 }
