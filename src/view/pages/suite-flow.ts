@@ -83,12 +83,16 @@ function suiteRefId(ref) {
   return parts.length ? parts[parts.length - 1] : '';
 }
 
-function loadSuitePreview(node) {
-  const ref = String(node.suiteRef || '').trim();
-  if (!ref) return Promise.reject(new Error('This suite node has no Suite Ref.'));
+function loadSuitePreviewByRef(ref) {
+  const trimmed = String(ref || '').trim();
+  if (!trimmed) return Promise.reject(new Error('This suite node has no Suite Ref.'));
   return api(
-    '/api/suites/' + encodeURIComponent(suiteId) + '/references?ref=' + encodeURIComponent(ref),
+    '/api/suites/' + encodeURIComponent(suiteId) + '/references?ref=' + encodeURIComponent(trimmed),
   );
+}
+
+function loadSuitePreview(node) {
+  return loadSuitePreviewByRef(node && node.suiteRef);
 }
 
 function collectSuiteRefs(nodes) {
@@ -165,6 +169,28 @@ function loadSuitePreviewFor(nodeKey, node) {
     .then(() => renderFlow());
 }
 
+function loadNestedSuitePreview(key, ref) {
+  nestedSuitePreviews.set(key, { ref, status: 'loading' });
+  renderFlow();
+  return loadSuitePreviewByRef(ref)
+    .then((data) => {
+      nestedSuitePreviews.set(key, {
+        ref,
+        status: 'loaded',
+        name: data && data.name,
+        nodes: (data && data.nodes) || [],
+      });
+    })
+    .catch((error) => {
+      nestedSuitePreviews.set(key, {
+        ref,
+        status: 'error',
+        error: String(error && error.message ? error.message : error),
+      });
+    })
+    .then(() => renderFlow());
+}
+
 function pathPartsFromKey(key) {
   return String(key).split('.').map((part) => (/^\d+\$/.test(part) ? Number(part) : part));
 }
@@ -177,10 +203,16 @@ window.addEventListener('focus', () => {
       void loadSuitePreviewFor(key, node);
     }
   }
+  for (const key of Array.from(expandedNestedSuiteNodes)) {
+    const entry = nestedSuitePreviews.get(key);
+    if (entry && entry.ref && entry.status !== 'loading') {
+      void loadNestedSuitePreview(key, entry.ref);
+    }
+  }
   void refreshSuiteRefContext();
 });
 
-function renderSuitePreview(container, preview, node) {
+function renderSuitePreview(container, preview, node, nodeKey) {
   if (!String(node.suiteRef || '').trim()) {
     const note = document.createElement('p');
     note.className = 'muted';
@@ -217,9 +249,10 @@ function renderSuitePreview(container, preview, node) {
     empty.textContent = 'This suite has no nodes.';
     list.appendChild(empty);
   }
-  for (const child of previewNodes) {
-    appendPreviewNode(list, child);
-  }
+  const chain = [String(node.suiteRef || '').trim()];
+  previewNodes.forEach((child, index) => {
+    appendPreviewNode(list, child, 'nested:' + nodeKey + '/' + index, chain);
+  });
   container.appendChild(list);
 }
 
@@ -249,7 +282,7 @@ function previewBranchLists(node) {
 }
 
 /** Render a previewed node and all of its foldable children (read-only). */
-function appendPreviewNode(container, node) {
+function appendPreviewNode(container, node, key, chain) {
   const card = document.createElement('div');
   card.className = 'flow-node';
   card.style.opacity = '0.85';
@@ -263,33 +296,99 @@ function appendPreviewNode(container, node) {
   type.textContent = (node && node.type) || 'node';
   const label = document.createElement('strong');
   label.textContent = nodeName(node || {});
-  title.append(icon, type, label);
   card.appendChild(title);
   const summary = document.createElement('div');
   summary.className = 'muted';
   summary.textContent = nodeSummary(node);
+  if (node && node.type === 'suite' && node.suiteRef) summary.title = node.suiteRef;
   if (node && node.enabled === false) {
     summary.textContent += ' (disabled)';
     card.style.opacity = '0.55';
   }
-  card.appendChild(summary);
 
-  // Nested suite refs stay leaves: expanding them would require another fetch.
-  if (!node || node.type === 'suite') {
+  if (!node || node.type !== 'suite') {
+    title.append(icon, type, label);
+    card.appendChild(summary);
+    for (const [listIndex, list] of previewBranchLists(node || {}).entries()) {
+      if (!list.items.length) continue;
+      const box = document.createElement('div');
+      box.className = 'flow-children';
+      if (list.label) {
+        const branchLabel = document.createElement('div');
+        branchLabel.className = 'muted';
+        branchLabel.textContent = list.label;
+        box.appendChild(branchLabel);
+      }
+      list.items.forEach((child, childIndex) => {
+        appendPreviewNode(box, child, key + '/' + listIndex + '/' + childIndex, chain);
+      });
+      card.appendChild(box);
+    }
     container.appendChild(card);
     return;
   }
-  for (const list of previewBranchLists(node)) {
-    if (!list.items.length) continue;
+
+  // Nested suite node: expand on demand, with cycle and depth guards.
+  const ref = String(node.suiteRef || '').trim();
+  let reason = '';
+  if (!ref) reason = 'This suite node has no Suite Ref yet.';
+  else if (chain.includes(ref)) reason = 'Cycle: \\u201C' + ref + '\\u201D already appears above.';
+  else if (chain.length >= PREVIEW_MAX_DEPTH) reason = 'Nested suite previews stop at depth ' + PREVIEW_MAX_DEPTH + '.';
+
+  if (reason) {
+    title.append(icon, type, label);
+    summary.textContent += ' \\u26A0';
+    summary.title = reason;
+  } else {
+    const expanded = expandedNestedSuiteNodes.has(key);
+    const twisty = document.createElement('span');
+    twisty.className = 'twisty';
+    twisty.textContent = expanded ? '\\u25BE' : '\\u25B8';
+    twisty.title = expanded ? 'Collapse nested suite' : 'Preview nested suite';
+    twisty.addEventListener('click', (event) => {
+      event.stopPropagation();
+      if (expandedNestedSuiteNodes.has(key)) {
+        expandedNestedSuiteNodes.delete(key);
+        renderFlow();
+        return;
+      }
+      expandedNestedSuiteNodes.add(key);
+      void loadNestedSuitePreview(key, ref);
+    });
+    title.append(twisty, icon, type, label);
+  }
+  card.appendChild(title);
+  card.appendChild(summary);
+
+  if (!reason && expandedNestedSuiteNodes.has(key)) {
+    const nestedPreview = nestedSuitePreviews.get(key);
     const box = document.createElement('div');
     box.className = 'flow-children';
-    if (list.label) {
-      const branchLabel = document.createElement('div');
-      branchLabel.className = 'muted';
-      branchLabel.textContent = list.label;
-      box.appendChild(branchLabel);
+    const note = document.createElement('p');
+    note.className = 'muted';
+    if (!nestedPreview || nestedPreview.status === 'loading') {
+      note.textContent = 'Loading referenced suite\\u2026';
+    } else if (nestedPreview.status === 'error') {
+      note.textContent = 'Could not load referenced suite: ' + nestedPreview.error;
+    } else {
+      note.textContent = 'Referenced suite \\u201C' + (nestedPreview.name || ref) + '\\u201D \\u2014 read-only preview.';
+      box.appendChild(note);
+      const nestedNodes = Array.isArray(nestedPreview.nodes) ? nestedPreview.nodes : [];
+      if (!nestedNodes.length) {
+        const empty = document.createElement('p');
+        empty.className = 'muted';
+        empty.textContent = 'This suite has no nodes.';
+        box.appendChild(empty);
+      }
+      const nextChain = chain.concat(ref);
+      nestedNodes.forEach((child, index) => {
+        appendPreviewNode(box, child, key + '/' + index, nextChain);
+      });
+      card.appendChild(box);
+      container.appendChild(card);
+      return;
     }
-    for (const child of list.items) appendPreviewNode(box, child);
+    box.appendChild(note);
     card.appendChild(box);
   }
   container.appendChild(card);
@@ -377,7 +476,7 @@ function renderNodes(nodes, listPath, container, level) {
         const previewBox = document.createElement('div');
         previewBox.className = 'flow-children';
         card.appendChild(previewBox);
-        renderSuitePreview(previewBox, preview, node);
+        renderSuitePreview(previewBox, preview, node, nodeKey);
       } else {
         for (const child of children) {
           if (!child.items.length) continue;
@@ -610,6 +709,8 @@ function renderFlow() {
 function loadSuite(data) {
   suitePreviews.clear();
   expandedSuiteNodes.clear();
+  nestedSuitePreviews.clear();
+  expandedNestedSuiteNodes.clear();
   suiteRefStatus.clear();
   suiteData = data;
   $('suite-name').value = data.name || '';

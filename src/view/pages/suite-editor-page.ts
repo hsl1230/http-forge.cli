@@ -178,6 +178,10 @@ const collapsedNodes = new Set();
 // Read-only previews of referenced suites, keyed by node path. Never persisted.
 const suitePreviews = new Map();
 const expandedSuiteNodes = new Set();
+// Nested suite previews inside a referenced suite preview (read-only).
+const nestedSuitePreviews = new Map();
+const expandedNestedSuiteNodes = new Set();
+const PREVIEW_MAX_DEPTH = 5;
 // Suite Ref helpers for the node editor: available refs and cached validity.
 let availableSuiteRefs = [];
 const suiteRefStatus = new Map();
