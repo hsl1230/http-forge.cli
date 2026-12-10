@@ -56,7 +56,7 @@ export function renderRunnerPage(collectionName: string, workspace: ViewerWorksp
           <span>Test Suites</span>
           <div class="tree-actions">
             <button id="new-suite" title="New suite">＋</button>
-            <button id="run-suite" title="Run selected suite">▶</button>
+            <button id="run-suite" title="Run selected suite(s)">▶</button>
             <button id="refresh-suites" title="Refresh suites">⟳</button>
           </div>
         </div>

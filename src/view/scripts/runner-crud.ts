@@ -35,6 +35,41 @@ async function runFolderFor(collectionId, folderPath) {
   }
 }
 
+async function openCompositeSuitePlan(payload) {
+  const created = await api('/api/suites/composite', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  openEditorTab({
+    key: 'suite:' + created.id,
+    title: 'Suite: ' + created.name,
+    type: 'iframe',
+    url: '/suite.html?id=' + encodeURIComponent(created.id) + '&embedded=1',
+  });
+  return created;
+}
+
+async function runAllSuitesInFolder(folderPath) {
+  try {
+    await openCompositeSuitePlan({ folderPath });
+  } catch (error) {
+    setRunOutput(String(error && error.message ? error.message : error), 'error');
+  }
+}
+
+async function runSelectedSuites(suiteIds) {
+  if (!suiteIds || !suiteIds.length) {
+    setRunOutput('Select at least one test suite in the tree first.');
+    return;
+  }
+  try {
+    await openCompositeSuitePlan({ suiteIds });
+  } catch (error) {
+    setRunOutput(String(error && error.message ? error.message : error), 'error');
+  }
+}
+
 async function renameEnvironment(oldName) {
   const newName = window.prompt('New environment name', oldName);
   if (!newName || !newName.trim() || newName.trim() === oldName) return;
@@ -379,6 +414,7 @@ async function deleteSuite() {
   if (!window.confirm('Delete this test suite?')) return;
   await api('/api/suites/' + encodeURIComponent(state.selectedSuiteId), { method: 'DELETE' });
   state.selectedSuiteId = null;
+  state.selectedSuiteIds = [];
   state.selectedNode = null;
   await loadTree();
 }

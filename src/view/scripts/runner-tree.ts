@@ -80,6 +80,17 @@ function renderCollectionTree() {
   }
 }
 
+function toggleSuiteSelection(suiteId) {
+  state.selectedSuiteIds = state.selectedSuiteIds.includes(suiteId)
+    ? state.selectedSuiteIds.filter((id) => id !== suiteId)
+    : [...state.selectedSuiteIds, suiteId];
+  state.selectedSuiteId = state.selectedSuiteIds.length
+    ? state.selectedSuiteIds[state.selectedSuiteIds.length - 1]
+    : null;
+  state.selectedNode = null;
+  renderSuiteTree();
+}
+
 function renderSuiteNodes(nodes, parent, level, query) {
   for (const node of nodes || []) {
     if (!nodeMatches(node, query)) continue;
@@ -87,9 +98,11 @@ function renderSuiteNodes(nodes, parent, level, query) {
     const children = Array.isArray(node.children) ? node.children : [];
     const key = 'suite:' + node.type + ':' + (node.path || node.id || node.name);
     const expanded = state.expanded.has(key) || Boolean(query);
-    const selected = state.selectedNode
-      && state.selectedNode.type === node.type
-      && state.selectedNode.id === (node.id || node.path);
+    const selected = node.type === 'suite'
+      ? state.selectedSuiteIds.includes(node.id)
+      : state.selectedNode
+        && state.selectedNode.type === node.type
+        && state.selectedNode.id === (node.id || node.path);
     li.appendChild(treeRow(node.name, {
       level,
       hasChildren: children.length > 0,
@@ -102,11 +115,17 @@ function renderSuiteNodes(nodes, parent, level, query) {
         else state.expanded.add(key);
         renderSuiteTree();
       },
-      onClick: () => {
-        if (node.type === 'suite') {
-          state.selectedSuiteId = node.id;
-          openEditorTab({ key: 'suite:' + node.id, title: 'Suite: ' + node.name, type: 'iframe', url: '/suite.html?id=' + encodeURIComponent(node.id) + '&embedded=1' });
+      onClick: (event) => {
+        if (node.type !== 'suite') return;
+        if (event.ctrlKey || event.metaKey) {
+          toggleSuiteSelection(node.id);
+          return;
         }
+        state.selectedSuiteIds = [node.id];
+        state.selectedSuiteId = node.id;
+        state.selectedNode = null;
+        renderSuiteTree();
+        openEditorTab({ key: 'suite:' + node.id, title: 'Suite: ' + node.name, type: 'iframe', url: '/suite.html?id=' + encodeURIComponent(node.id) + '&embedded=1' });
       },
       onContextMenu: (event) => suiteContextMenu(event, node),
     }));
@@ -211,6 +230,7 @@ async function selectTreeNode(node, collectionId) {
     ...(node.type === 'request' ? { requestId: node.id, folderPath: node.folderPath } : {}),
   };
   state.selectedSuiteId = null;
+  state.selectedSuiteIds = [];
   state.collectionId = collectionId;
   const current = state.tree.collections.find((collection) => collection.id === collectionId);
   $('collection-name').textContent = current ? current.name : '';

@@ -17,6 +17,10 @@ what is still open.
 - Result **virtualization**: runs above 300 rows render only the rows near the
   viewport (fixed-height rows + spacer), preserving group headers, collapse,
   detail modals, and context menus. Smaller runs keep rich rows.
+- **Batch suite runs**: ctrl/cmd-click multi-select plus **Run selected suites**
+  and **Run all suites in folder** build the same temporary composite plans as
+  VS Code (`Folder: <name>` / `Selected Suites (<n>)`, folder hooks once per
+  folder, stable `composite-*` ids) and open them in the suite editor.
 
 ## Still open
 None.

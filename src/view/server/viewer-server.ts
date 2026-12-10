@@ -16,8 +16,10 @@ import {
   runFolder,
   runRequest,
   runSuite,
+  runSuites,
   ResultStorageService,
   resolveSuiteDirectory,
+  suiteRefForSuite,
   TestSuiteStore,
   type Collection,
   type CollectionFolderItem,
@@ -26,6 +28,7 @@ import {
   type ISuiteRunObserver,
   type RequestAuth,
   type ResultSummary,
+  type ServiceContainer,
   type SuiteFlowNode,
   type SuiteRequestNode,
   type TestSuite,
@@ -159,6 +162,32 @@ function createLiveObserver(record: LiveRunRecord): ISuiteRunObserver {
       pushLiveLog(record, `[${level}] ${message}`);
     },
   };
+}
+
+/**
+ * Component suite ids for a persisted composite plan. Composite suites store
+ * external suite refs, not source ids; map the refs back so the run uses core
+ * `runSuites` (which builds folder hooks once) instead of `runSuite` (which
+ * would also discover the root hook chain and duplicate it).
+ */
+async function resolveCompositeSuiteIds(
+  container: ServiceContainer,
+  suite: TestSuite,
+): Promise<string[] | undefined> {
+  if (!suite.isTemporary || !suite.id.startsWith('composite-')) return undefined;
+  const suites = await container.testSuite.getAllSuites();
+  const idByRef = new Map(
+    suites
+      .filter((candidate) => !candidate.isTemporary)
+      .map((candidate) => [suiteRefForSuite(candidate), candidate.id]),
+  );
+  const ids = new Set<string>();
+  for (const node of suite.nodes) {
+    if (node.type !== 'suite' || node.hook === true) continue;
+    const id = idByRef.get(String(node.suiteRef ?? ''));
+    if (id) ids.add(id);
+  }
+  return ids.size ? [...ids] : undefined;
 }
 
 function openBrowserOnListen(url: string, shouldOpen: boolean): void {
@@ -449,12 +478,25 @@ export async function startViewer(parsed: ViewArgs): Promise<void> {
         const environment = typeof body.environment === 'string' && body.environment
           ? body.environment
           : selectedEnvironment;
-        const result = await runSuite({
-          workspaceFolder: parsed.workspace,
-          suiteId,
-          environment,
-          include: ['perRequest'],
-        });
+        const suite = await container.testSuite.getSuite(suiteId);
+        const compositeSuiteIds = suite ? await resolveCompositeSuiteIds(container, suite) : undefined;
+        const result = compositeSuiteIds && suite
+          ? await runSuites({
+              workspaceFolder: parsed.workspace,
+              suiteIds: compositeSuiteIds,
+              name: suite.name,
+              iterations: suite.config.iterations,
+              stopOnError: suite.config.stopOnError,
+              delay: suite.config.delayBetweenRequests,
+              environment,
+              include: ['perRequest'],
+            })
+          : await runSuite({
+              workspaceFolder: parsed.workspace,
+              suiteId,
+              environment,
+              include: ['perRequest'],
+            });
         sendJson(res, 200, result);
         return;
       }
@@ -516,20 +558,39 @@ export async function startViewer(parsed: ViewArgs): Promise<void> {
         const environment = typeof body.environment === 'string' && body.environment
           ? body.environment
           : selectedEnvironment;
+        const suite = await container.testSuite.getSuite(suiteId);
+        const compositeSuiteIds = suite ? await resolveCompositeSuiteIds(container, suite) : undefined;
         const record = createLiveRun(liveRuns, 'suite', `Suite ${suiteId}`);
         const abort = new AbortController();
         liveRunAborts.set(record.id, abort);
-        void runSuite({
-          workspaceFolder: parsed.workspace,
-          suiteId,
-          environment,
-          include: ['perRequest'],
-          abortSignal: abort.signal,
-          observer: createLiveObserver(record),
-          onConsoleOutput: (messages) => {
-            for (const message of messages) pushLiveLog(record, `[console] ${message}`);
-          },
-        })
+        const liveRun = compositeSuiteIds && suite
+          ? runSuites({
+              workspaceFolder: parsed.workspace,
+              suiteIds: compositeSuiteIds,
+              name: suite.name,
+              iterations: suite.config.iterations,
+              stopOnError: suite.config.stopOnError,
+              delay: suite.config.delayBetweenRequests,
+              environment,
+              include: ['perRequest'],
+              abortSignal: abort.signal,
+              observer: createLiveObserver(record),
+              onConsoleOutput: (messages) => {
+                for (const message of messages) pushLiveLog(record, `[console] ${message}`);
+              },
+            })
+          : runSuite({
+              workspaceFolder: parsed.workspace,
+              suiteId,
+              environment,
+              include: ['perRequest'],
+              abortSignal: abort.signal,
+              observer: createLiveObserver(record),
+              onConsoleOutput: (messages) => {
+                for (const message of messages) pushLiveLog(record, `[console] ${message}`);
+              },
+            });
+        void liveRun
           .then((result) => {
             record.status = 'completed';
             record.summary = record.summary ?? (result as { summary?: unknown })?.summary;

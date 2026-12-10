@@ -93,6 +93,7 @@ const state = {
   suiteRequest: null,
   selectedNode: null,
   selectedSuiteId: null,
+  selectedSuiteIds: [],
   selectedEnvironment: null,
   expanded: new Set(),
   tabs: [],

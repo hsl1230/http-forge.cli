@@ -588,7 +588,7 @@ same static bundle as `docs`; `/runner.html` adds:
 - editor tabs that embed the separate collection/folder/suite/environment pages inside the top-right pane;
 - extension-style collapsible trees for Collections, Test Suites, and Environments;
 - collection import from the Collections toolbar `⇩` button or the collection context menu (Postman / HTTP Forge JSON, OpenAPI JSON/YAML, HAR, or cURL text; format auto-detected with an optional name override) and export from the collection context menu (Postman JSON, OpenAPI JSON/YAML, or a single REST Client `.http` download);
-- right-click context menus per tree node (collection, folder, request, suite, suite folder, environment), including new request/folder on collections, Run collection / Run folder (opens a suite editor for the temporary suite), Duplicate collection/folder/environment, Rename environment, and suite-folder create/rename/delete;
+- right-click context menus per tree node (collection, folder, request, suite, suite folder, environment), including new request/folder on collections, Run collection / Run folder (opens a suite editor for the temporary suite), Run selected suites (ctrl/cmd-click multi-select) and Run all suites in folder (nested folders included) as temporary composite plans, Duplicate collection/folder/environment, Rename environment, and suite-folder create/rename/delete;
 - multi-collection switching and environment selection (loaded from the workspace); Set active updates the tree badge and the runner dropdown from the context menu, the runner dropdown, or the environment editor;
 - collection/folder/request create, rename, and delete actions;
 - dedicated editor pages with separate scripts:

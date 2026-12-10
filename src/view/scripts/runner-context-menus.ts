@@ -66,17 +66,24 @@ function collectionContextMenu(event, node, collectionId) {
 
 function suiteContextMenu(event, node) {
   if (node.type === 'suite') {
+    const selectedSuiteIds = [...new Set(
+      state.selectedSuiteIds.includes(node.id)
+        ? state.selectedSuiteIds
+        : [node.id, ...state.selectedSuiteIds],
+    )];
     showContextMenu(event, [
       { label: 'Open suite editor', action: () => openEditorTab({ key: 'suite:' + node.id, title: 'Suite: ' + node.name, type: 'iframe', url: '/suite.html?id=' + encodeURIComponent(node.id) + '&embedded=1&env=' + encodeURIComponent($('environment').value || '') }) },
-      { label: 'Run suite', action: () => { state.selectedSuiteId = node.id; return runSelectedSuite(); } },
-      { label: 'Rename suite', action: () => { state.selectedSuiteId = node.id; state.selectedNode = { type: 'suite', id: node.id, name: node.name }; return renameSuite(); } },
-      { label: 'Delete suite', action: () => { state.selectedSuiteId = node.id; return deleteSuite(); } },
+      { label: 'Run suite', action: () => { state.selectedSuiteIds = [node.id]; state.selectedSuiteId = node.id; renderSuiteTree(); return runSelectedSuite(); } },
+      { label: 'Run selected suites', action: () => runSelectedSuites(selectedSuiteIds) },
+      { label: 'Rename suite', action: () => { state.selectedSuiteIds = [node.id]; state.selectedSuiteId = node.id; state.selectedNode = { type: 'suite', id: node.id, name: node.name }; return renameSuite(); } },
+      { label: 'Delete suite', action: () => { state.selectedSuiteIds = [node.id]; state.selectedSuiteId = node.id; return deleteSuite(); } },
     ]);
     return;
   }
   // suite folder
   const folderPath = node.path || node.id;
   showContextMenu(event, [
+    { label: 'Run all suites in folder', action: () => runAllSuitesInFolder(folderPath) },
     { label: 'New suite here', action: () => { state.selectedNode = { type: 'suite-folder', path: folderPath }; return createSuite(folderPath); } },
     { label: 'New subfolder', action: () => createSuiteFolder(folderPath) },
     { label: 'Rename folder', action: () => renameSuiteFolder(folderPath) },

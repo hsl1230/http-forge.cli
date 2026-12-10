@@ -1,4 +1,4 @@
-import type { ServiceContainer } from '@http-forge/core';
+import { buildCompositeSuite, type ServiceContainer, type TestSuite } from '@http-forge/core';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { sendJson, readJsonObject } from '../../common/http-helpers';
 
@@ -57,6 +57,36 @@ export async function handleSuiteRoutes(
   if (segments.length === 2 && segments[2] === 'temp' && req.method === 'POST') {
     // handled elsewhere (kept in viewer-server for now)
     return false;
+  }
+
+  // POST /api/suites/composite — build a temporary multi-suite plan.
+  if (segments.length === 3 && segments[2] === 'composite' && req.method === 'POST') {
+    const body = await readJsonObject(req);
+    const folderPath = typeof body.folderPath === 'string'
+      ? body.folderPath.trim().replace(/^\/+|\/+$/g, '')
+      : '';
+    const requestedSuiteIds = Array.isArray(body.suiteIds)
+      ? body.suiteIds.map((id) => String(id ?? '').trim()).filter(Boolean)
+      : [];
+    if (!folderPath && requestedSuiteIds.length === 0) {
+      sendJson(res, 400, { error: 'folderPath or suiteIds is required' });
+      return true;
+    }
+    const suiteIds = folderPath
+      ? await container.testSuite.getSuiteIdsInFolder(folderPath)
+      : [...new Set(requestedSuiteIds)];
+    const loaded = await Promise.all(suiteIds.map((id) => container.testSuite.getSuite(id)));
+    const suites = loaded.filter((suite): suite is TestSuite => suite !== undefined && !suite.isTemporary);
+    if (suites.length === 0) {
+      sendJson(res, 404, { error: folderPath ? 'No test suites in this folder.' : 'No suites found.' });
+      return true;
+    }
+    const folderName = folderPath.split('/').filter(Boolean).pop() || folderPath;
+    const name = folderPath ? `Folder: ${folderName}` : `Selected Suites (${suites.length})`;
+    const composite = buildCompositeSuite(suites, name, container.config.getSuitesPath());
+    await container.testSuite.updateSuite(composite);
+    sendJson(res, 201, { id: composite.id, name: composite.name });
+    return true;
   }
 
   // POST /api/suites/:id/duplicate

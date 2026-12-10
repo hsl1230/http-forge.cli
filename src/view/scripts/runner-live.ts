@@ -67,7 +67,11 @@ function pollLiveRun() {
 }
 
 async function runSelectedSuite() {
-  const suiteId = state.selectedSuiteId;
+  if (state.selectedSuiteIds.length > 1) {
+    await runSelectedSuites(state.selectedSuiteIds);
+    return;
+  }
+  const suiteId = state.selectedSuiteId || state.selectedSuiteIds[0];
   if (!suiteId) {
     setRunOutput('Select a test suite in the tree first.');
     return;
