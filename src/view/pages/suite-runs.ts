@@ -212,6 +212,7 @@ function pollLiveRun(runId) {
         $('stop-suite').disabled = true;
         showStatus('Suite run ' + record.status + '.');
         await loadHistory();
+        void refreshSuiteRefContext();
       }
     } catch (error) {
       $('stop-suite').disabled = true;

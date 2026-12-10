@@ -1,5 +1,5 @@
 import type { ServiceContainer } from '@http-forge/core';
-import { isHookSuiteRef, loadSuiteReferencePreview, resolveSuiteRef, suiteRefForSuite } from '@http-forge/core';
+import { isHookSuiteRef, loadSuiteReferencePreview, resolveSuiteRef, ResultStorageService, suiteRefForSuite } from '@http-forge/core';
 import * as fs from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import * as path from 'node:path';
@@ -49,10 +49,11 @@ export async function handleSuiteReferenceRoutes(
     if (req.method === 'POST') {
       const body = await readJsonObject(req);
       const refs = Array.isArray(body.refs) ? body.refs.map(String) : [];
+      const lastRunAt = await latestRunTime(ctx.container, suite.id);
       const results: Record<string, unknown> = {};
       for (const ref of refs) {
         const trimmed = ref.trim();
-        if (trimmed) results[trimmed] = validateRef(suitesDir, suites, trimmed);
+        if (trimmed) results[trimmed] = validateRef(suitesDir, suites, trimmed, lastRunAt);
       }
       sendJson(res, 200, { results });
       return true;
@@ -81,12 +82,28 @@ export async function handleSuiteReferenceRoutes(
   return true;
 }
 
+/** Latest completed run start time (ms) for a suite, if any. */
+async function latestRunTime(container: ServiceContainer, suiteId: string): Promise<number | undefined> {
+  try {
+    const storage = new ResultStorageService(container.config);
+    const runs = await storage.listRuns(suiteId);
+    const times = runs
+      .filter((run) => run.status !== 'running')
+      .map((run) => Date.parse(run.startTime))
+      .filter((time) => Number.isFinite(time));
+    return times.length ? Math.max(...times) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /** Resolve a ref without materializing content (used by the editors). */
 function validateRef(
   suitesDir: string,
   suites: Array<{ id: string; name: string; folderPath?: string }>,
-  ref: string
-): { ref: string; valid: boolean; suiteId?: string; name?: string; error?: string } {
+  ref: string,
+  lastRunAt?: number
+): { ref: string; valid: boolean; suiteId?: string; name?: string; modifiedAt?: number; stale?: boolean; error?: string } {
   const resolved = resolveSuiteRef(suitesDir, ref);
   if (!resolved) {
     return { ref, valid: false, error: `Suite not found: "${ref}"` };
@@ -101,6 +118,13 @@ function validateRef(
   } catch {
     // keep the ref as the display name
   }
+  let modifiedAt: number | undefined;
+  try {
+    modifiedAt = fs.statSync(resolved.filePath).mtimeMs;
+  } catch {
+    // mtime is best-effort
+  }
   const suite = suites.find((entry) => suiteRefForSuite(entry) === resolved.ref);
-  return { ref: resolved.ref, valid: true, suiteId: suite?.id, name };
+  const stale = lastRunAt !== undefined && modifiedAt !== undefined && modifiedAt > lastRunAt;
+  return { ref: resolved.ref, valid: true, suiteId: suite?.id, name, modifiedAt, stale };
 }

@@ -39,7 +39,8 @@ function nodeSummary(node) {
     const label = status && status.valid && status.name && status.name !== status.ref
       ? status.name + ' \u2014 ' + ref
       : ref;
-    return node.hook === true ? label + ' (hook)' : label;
+    const changed = status && status.valid && status.stale === true ? ' \u00B7 changed' : '';
+    return label + changed + (node.hook === true ? ' (hook)' : '');
   }
   return node.type || '';
 }
@@ -300,7 +301,12 @@ function appendPreviewNode(container, node, key, chain) {
   const summary = document.createElement('div');
   summary.className = 'muted';
   summary.textContent = nodeSummary(node);
-  if (node && node.type === 'suite' && node.suiteRef) summary.title = node.suiteRef;
+  if (node && node.type === 'suite' && node.suiteRef) {
+    const status = suiteRefStatus.get(node.suiteRef);
+    summary.title = status && status.valid && status.stale === true
+      ? node.suiteRef + ' \u2014 changed since the last run'
+      : node.suiteRef;
+  }
   if (node && node.enabled === false) {
     summary.textContent += ' (disabled)';
     card.style.opacity = '0.55';
@@ -467,7 +473,12 @@ function renderNodes(nodes, listPath, container, level) {
     const summary = document.createElement('div');
     summary.className = 'muted';
     summary.textContent = nodeSummary(node);
-    if (node.type === 'suite' && node.suiteRef) summary.title = node.suiteRef;
+    if (node.type === 'suite' && node.suiteRef) {
+      const status = suiteRefStatus.get(node.suiteRef);
+      summary.title = status && status.valid && status.stale === true
+        ? node.suiteRef + ' \u2014 changed since the last run'
+        : node.suiteRef;
+    }
     if (node.enabled === false) summary.textContent += ' (disabled)';
     card.appendChild(summary);
 
