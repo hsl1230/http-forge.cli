@@ -164,7 +164,10 @@ const SUITE_BODY = `
 `;
 
 const SUITE_SCRIPT = `
-const suiteId = queryParam('id');
+const blockParentId = queryParam('block');
+const blockRef = queryParam('ref');
+const blockMode = Boolean(blockParentId && blockRef);
+const suiteId = blockMode ? blockParentId : queryParam('id');
 let suiteData = null;
 let editing = null;
 let liveLogIndex = 0;
@@ -175,6 +178,20 @@ const collapsedNodes = new Set();
 const NODE_TYPES = ['request', 'script', 'if', 'for', 'while', 'switch', 'block', 'suite'];
 
 async function saveSuite() {
+  if (blockMode) {
+    const block = {
+      id: (suiteData && suiteData.id) || (suiteData && suiteData.name) || 'block',
+      name: (suiteData && suiteData.name) || 'Block',
+      nodes: (suiteData && suiteData.nodes) || [],
+    };
+    await api('/api/suites/' + encodeURIComponent(suiteId) + '/external/file', {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ kind: 'block', ref: blockRef, content: JSON.stringify(block, null, 2) }),
+    });
+    markDirty(false);
+    showStatus('Block saved.');
+    return;
+  }
   const updated = {
     ...suiteData,
     name: $('suite-name').value,
@@ -195,6 +212,19 @@ async function saveSuite() {
   showStatus('Suite saved.');
 }
 
+/** Block mode edits an external block file: hide suite-only chrome. */
+function applyBlockModeChrome() {
+  if (!blockMode) return;
+  const toolbar = document.querySelector('.suite-toolbar');
+  if (toolbar) toolbar.style.display = 'none';
+  const right = document.querySelector('.suite-right');
+  if (right) right.style.display = 'none';
+  const layout = document.querySelector('.suite-layout');
+  if (layout) layout.style.gridTemplateColumns = '1fr';
+  const saveButtons = document.querySelectorAll('#save-suite');
+  saveButtons.forEach((button) => { button.textContent = 'Save block'; });
+}
+
 function showResultContextMenu(event, entry) {
   showEditorContextMenu(event, [
     { label: '\\u270E Edit', action: () => editResultRequest(entry) },
@@ -204,7 +234,11 @@ function showResultContextMenu(event, entry) {
 
 (async () => {
   if (!suiteId) throw new Error('Missing suite id');
+  applyBlockModeChrome();
   await reloadSuite();
+  if (blockMode) {
+    document.title = 'Block · ' + (suiteData && suiteData.name ? suiteData.name : blockRef);
+  }
 
   setTimeout(() => {
     const addNodeBtn = $('add-node');

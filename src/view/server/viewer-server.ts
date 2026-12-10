@@ -51,6 +51,7 @@ import { renderEnvironmentEditorPage } from '../pages/environment-editor-page';
 import { renderFolderEditorPage } from '../pages/folder-editor-page';
 import { renderRunnerPage, withViewerChrome } from '../pages/runner-page';
 import { renderSuiteEditorPage } from '../pages/suite-editor-page';
+import { renderSuiteScriptPage } from '../pages/suite-script-page';
 import type { RunnerRequest, ViewArgs, ViewerWorkspace } from '../common/types';
 import { buildSuiteTree, mapCollectionItems } from '../common/workspace-tree';
 
@@ -299,6 +300,7 @@ export async function startViewer(parsed: ViewArgs): Promise<void> {
   files.set('collection.html', renderCollectionEditorPage());
   files.set('folder.html', renderFolderEditorPage());
   files.set('suite.html', renderSuiteEditorPage());
+  files.set('suite-script.html', renderSuiteScriptPage());
   files.set('environment.html', renderEnvironmentEditorPage());
   const liveRuns = new Map<string, LiveRunRecord>();
   const liveRunAborts = new Map<string, AbortController>();

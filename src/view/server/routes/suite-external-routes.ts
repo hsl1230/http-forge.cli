@@ -8,7 +8,7 @@ import * as fs from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import * as path from 'node:path';
 import type { URL } from 'node:url';
-import { sendJson } from '../../common/http-helpers';
+import { readJsonObject, sendJson } from '../../common/http-helpers';
 
 export interface SuiteExternalRouteContext {
   container: ServiceContainer;
@@ -75,7 +75,63 @@ export async function handleSuiteExternalRoutes(
     return true;
   }
 
+  // POST /api/suites/:id/external — create a block/script file (New button).
+  if (segments.length === 4 && req.method === 'POST') {
+    const body = await readJsonObject(req);
+    const kind = String(body.kind ?? '').toLowerCase();
+    const canonical = resolveExternalRef(kind, String(body.ref ?? ''));
+    if (!canonical) {
+      sendJson(res, 400, { error: 'kind must be block or script and ref is required' });
+      return true;
+    }
+    const fullPath = resolveWithin(suiteDir, canonical);
+    if (!fullPath) {
+      sendJson(res, 400, { error: 'Invalid ref' });
+      return true;
+    }
+    const existed = fs.existsSync(fullPath);
+    if (!existed) {
+      fs.mkdirSync(path.dirname(fullPath), { recursive: true });
+      fs.writeFileSync(fullPath, initialContent(kind, canonical), 'utf-8');
+    }
+    sendJson(res, existed ? 200 : 201, { ref: canonical, created: !existed });
+    return true;
+  }
+
+  // PUT /api/suites/:id/external/file — write a block/script file.
+  if (segments.length === 5 && segments[4] === 'file' && req.method === 'PUT') {
+    const body = await readJsonObject(req);
+    const kind = String(body.kind ?? '').toLowerCase();
+    const canonical = resolveExternalRef(kind, String(body.ref ?? ''));
+    if (!canonical) {
+      sendJson(res, 400, { error: 'kind must be block or script and ref is required' });
+      return true;
+    }
+    if (typeof body.content !== 'string') {
+      sendJson(res, 400, { error: 'content must be a string' });
+      return true;
+    }
+    const fullPath = resolveWithin(suiteDir, canonical);
+    if (!fullPath) {
+      sendJson(res, 400, { error: 'Invalid ref' });
+      return true;
+    }
+    fs.mkdirSync(path.dirname(fullPath), { recursive: true });
+    fs.writeFileSync(fullPath, body.content, 'utf-8');
+    sendJson(res, 200, { saved: true, ref: canonical });
+    return true;
+  }
+
   return false;
+}
+
+/** Empty-file payloads, matching the extension's createSuiteBlock/Script. */
+function initialContent(kind: string, canonical: string): string {
+  if (kind === 'block') {
+    const name = path.basename(canonical).replace(/\.block\.json$/, '');
+    return JSON.stringify({ id: name, name, nodes: [] }, null, 2);
+  }
+  return '';
 }
 
 function listFiles(dir: string, folder: string, pattern: RegExp, prefix: string): string[] {

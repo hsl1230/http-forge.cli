@@ -4,16 +4,35 @@ function markDirty(dirty) { $('dirty-state').textContent = dirty ? 'Unsaved chan
 function nodeName(node) { return node.name || node.type || 'node'; }
 
 function nodeSummary(node) {
+  if (!node) return '';
   if (node.type === 'request') {
     const r = node.request || {};
-    return (r.collectionName ? r.collectionName + ' / ' : '') + (r.name || r.requestId || 'request');
+    const parts = [r.collectionName, r.folderPath].filter(Boolean);
+    return parts.length ? parts.join(' › ') : (r.method || '');
   }
-  if (node.type === 'script') return String(node.script || '').split('\\n')[0].slice(0, 90);
-  if (node.type === 'if') return 'if (' + (node.if || '') + ')';
-  if (node.type === 'while') return 'while (' + (node.while || '') + ')';
-  if (node.type === 'for') return 'for (' + (node.loopCondition || '') + ')';
-  if (node.type === 'switch') return 'switch (' + (node.expression || '') + ')';
-  if (node.type === 'block') return 'block';
+  if (node.type === 'script') {
+    if (node.scriptRef) return 'ref → ' + node.scriptRef;
+    const src = typeof node.script === 'string' ? node.script : (node.script || []).join('\\n');
+    const first = String(src || '').trim().split('\\n')[0].trim();
+    return first || '(empty)';
+  }
+  if (node.type === 'if') return node.if || node.condition || '(no condition)';
+  if (node.type === 'for') {
+    const condition = node.loopCondition !== undefined && node.loopCondition !== null
+      ? node.loopCondition
+      : (node.condition !== undefined && node.condition !== null ? node.condition : 'true');
+    return 'cond: ' + condition + (node.maxIterations ? ', max ' + node.maxIterations : '');
+  }
+  if (node.type === 'while') {
+    return (node.while || node.condition || 'false') + (node.maxIterations ? ', max ' + node.maxIterations : '');
+  }
+  if (node.type === 'switch') return 'switch(' + (node.expression || '?') + ')';
+  if (node.type === 'block') {
+    return node.storage === 'external'
+      ? 'external: ' + (node.blockRef || 'block')
+      : ((node.nodes || []).length + ' node(s)');
+  }
+  if (node.type === 'suite') return node.suitePath || '(no path)';
   return node.type || '';
 }
 
@@ -324,8 +343,58 @@ function loadSuite(data) {
   markDirty(false);
 }
 
+/**
+ * Materialize external block children so the flow tree matches the extension,
+ * which loads a block's nodes when it is expanded. Content is read fresh from
+ * the block file; inline blocks are left untouched.
+ */
+async function hydrateExternalBlocks(nodes) {
+  for (const node of nodes || []) {
+    if (!node || typeof node !== 'object') continue;
+    if (node.type === 'block' && node.storage === 'external' && node.blockRef) {
+      try {
+        const file = await readExternalRef('block', node.blockRef);
+        const data = JSON.parse(file.content || '{}');
+        node.nodes = Array.isArray(data.nodes) ? data.nodes : [];
+        await hydrateExternalBlocks(node.nodes);
+      } catch (error) {
+        // Missing or unreadable block file: keep the node metadata only.
+        if (!Array.isArray(node.nodes)) node.nodes = [];
+      }
+      continue;
+    }
+    for (const key of ['nodes', 'then', 'else', 'default']) {
+      if (Array.isArray(node[key])) await hydrateExternalBlocks(node[key]);
+    }
+    if (Array.isArray(node.elseif)) {
+      for (const branch of node.elseif) {
+        if (branch && Array.isArray(branch.nodes)) await hydrateExternalBlocks(branch.nodes);
+      }
+    }
+    if (Array.isArray(node.cases)) {
+      for (const entry of node.cases) {
+        if (entry && Array.isArray(entry.nodes)) await hydrateExternalBlocks(entry.nodes);
+      }
+    }
+  }
+}
+
 async function reloadSuite() {
-  loadSuite(await api('/api/suites/' + encodeURIComponent(suiteId)));
+  if (blockMode) {
+    const file = await api(
+      '/api/suites/' + encodeURIComponent(suiteId) + '/external/file' +
+      '?kind=block&ref=' + encodeURIComponent(blockRef),
+    );
+    let data = {};
+    try { data = JSON.parse(file.content || '{}'); } catch (error) { data = {}; }
+    const nodes = Array.isArray(data.nodes) ? data.nodes : [];
+    await hydrateExternalBlocks(nodes);
+    loadSuite({ id: data.id || 'block', name: data.name || 'Block', nodes: nodes, scripts: {}, config: {} });
+    return;
+  }
+  const data = await api('/api/suites/' + encodeURIComponent(suiteId));
+  await hydrateExternalBlocks(data.nodes || []);
+  loadSuite(data);
   await loadHistory();
 }
 

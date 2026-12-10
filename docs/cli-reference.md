@@ -636,10 +636,12 @@ http-forge view --collection "Payments API"
 
 The viewer exposes `/`, `/runner.html`, `/health`, `/api/workspace`,
 `/api/requests`, `/api/request?id=<requestId>`, and `POST /api/run`. The suite
-editor also exposes `GET /api/suites/:id/external` (external block/script refs)
-and `GET /api/suites/:id/external/file?kind=block|script&ref=...` (file
-content). Binding to a non-loopback host prints a security warning because the
-runner can execute requests for anyone who can reach it.
+editor also exposes `GET /api/suites/:id/external` (external block/script refs),
+`POST /api/suites/:id/external` (create a ref), and
+`GET`/`PUT /api/suites/:id/external/file?kind=block|script&ref=...` (read/write
+file content); `/suite-script.html` edits an external script file. Binding to a
+non-loopback host prints a security warning because the runner can execute
+requests for anyone who can reach it.
 
 #### Corporate TLS inspection / private CAs (Windows)
 

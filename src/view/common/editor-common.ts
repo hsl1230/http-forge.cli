@@ -232,6 +232,17 @@ function mountMonacoEditor(container, id, initial, language, attachCompletionFn)
   return textarea;
 }
 
+/**
+ * Set the content of an editor mounted by mountMonacoEditor(), keeping the
+ * hidden textarea (read by save handlers) and the Monaco model in sync.
+ */
+function setMountedEditorValue(container, value) {
+  const text = value === undefined || value === null ? '' : String(value);
+  if (container && container.__monacoEditor) container.__monacoEditor.setValue(text);
+  const textarea = container ? container.querySelector('textarea') : null;
+  if (textarea) textarea.value = text;
+}
+
 function hint(box, text) {
   const paragraph = document.createElement('p');
   paragraph.className = 'muted';

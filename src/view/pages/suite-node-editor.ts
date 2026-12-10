@@ -63,16 +63,25 @@ function nodeSlug(value) {
   return String(value || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+\$/g, '');
 }
 
-function stripExternalRef(ref, kind) {
-  const text = String(ref || '').replace(/\\\\/g, '/');
-  if (kind === 'block') return text.replace(/^blocks\\//, '').replace(/\\.block\\.json\$/, '');
-  return text.replace(/^scripts\\//, '').replace(/\\.js\$/, '');
+/** Same normalization as the extension's _normalizeBlockRef. */
+function normalizeBlockRefClient(ref) {
+  if (!ref) return '';
+  const raw = String(ref).trim().replace(/\\\\/g, '/').replace(/^\\.\\//, '');
+  const name = raw.startsWith('blocks/') ? raw.slice('blocks/'.length) : raw;
+  return 'blocks/' + name.replace(/\\.block\\.json\$/, '') + '.block.json';
 }
 
-function externalRefSet(refs, kind, name) {
-  const list = (refs && refs[kind === 'block' ? 'blocks' : 'scripts']) || [];
-  const canonical = kind === 'block' ? 'blocks/' + name + '.block.json' : 'scripts/' + name + '.js';
-  return list.indexOf(canonical) !== -1;
+/** Same normalization as the extension's _normalizeScriptRef. */
+function normalizeScriptRefClient(ref) {
+  if (!ref) return '';
+  const name = String(ref).trim().replace(/\\\\/g, '/').replace(/^\\.\\//, '')
+    .replace(/^scripts\\//, '').replace(/\\.js\$/, '');
+  return name ? 'scripts/' + name + '.js' : '';
+}
+
+/** Datalist label for a script ref (the extension strips scripts/ and .js). */
+function scriptRefLabel(ref) {
+  return String(ref || '').replace(/^scripts\\//, '').replace(/\\.js\$/, '');
 }
 
 async function loadExternalRefs() {
@@ -90,15 +99,13 @@ async function readExternalRef(kind, ref) {
   );
 }
 
-/**
- * Set the content of an editor mounted by mountMonacoEditor(), keeping the
- * hidden textarea (used by save) and the Monaco model in sync.
- */
-function setMountedEditorValue(container, value) {
-  const text = value === undefined || value === null ? '' : String(value);
-  if (container && container.__monacoEditor) container.__monacoEditor.setValue(text);
-  const textarea = container ? container.querySelector('textarea') : null;
-  if (textarea) textarea.value = text;
+/** Create an external block/script file (the extension's New action). */
+async function createExternalRef(kind, ref) {
+  return api('/api/suites/' + encodeURIComponent(suiteId) + '/external', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ kind: kind, ref: ref }),
+  });
 }
 
 /**
@@ -107,7 +114,7 @@ function setMountedEditorValue(container, value) {
  */
 function addExternalRefRow(box, options) {
   const kind = options.kind;
-  const refs = options.refs;
+  const canonicalRefs = (options.canonicalRefs || []).slice();
   const row = document.createElement('label');
   row.className = 'setting-row';
   row.id = 'node-' + kind + '-ref-row';
@@ -127,21 +134,46 @@ function addExternalRefRow(box, options) {
   input.style.flex = '1';
   const list = document.createElement('datalist');
   list.id = 'node-' + kind + '-ref-list';
-  const names = kind === 'block' ? (refs.blocks || []) : (refs.scripts || []);
-  for (const entry of names) {
+  for (const entry of options.datalistValues || []) {
     const option = document.createElement('option');
-    option.value = stripExternalRef(entry, kind);
+    option.value = entry;
     list.appendChild(option);
   }
   const button = document.createElement('button');
   button.type = 'button';
   button.className = 'secondary';
   button.id = 'node-' + kind + '-ref-action';
-  button.textContent = options.value && externalRefSet(refs, kind, stripExternalRef(options.value, kind)) ? 'Open' : 'New';
+  button.textContent = 'New';
   wrap.append(input, list, button);
   row.append(name, wrap);
   box.appendChild(row);
-  return { row: row, input: input, button: button, refs: refs };
+
+  const normalize = kind === 'block' ? normalizeBlockRefClient : normalizeScriptRefClient;
+  const syncButton = () => {
+    const normalized = normalize(input.value.trim());
+    button.textContent = normalized && canonicalRefs.indexOf(normalized) !== -1 ? 'Open' : 'New';
+  };
+  syncButton();
+  input.addEventListener('input', syncButton);
+
+  return {
+    row: row,
+    input: input,
+    button: button,
+    /** Record a file the server just created so the button flips to Open. */
+    markCreated: (canonical) => {
+      if (canonicalRefs.indexOf(canonical) === -1) canonicalRefs.push(canonical);
+      const datalistValue = kind === 'block' ? canonical : scriptRefLabel(canonical);
+      const exists = Array.from(list.options).some((option) => option.value === datalistValue);
+      if (!exists) {
+        const option = document.createElement('option');
+        option.value = datalistValue;
+        list.appendChild(option);
+      }
+      syncButton();
+    },
+    exists: (canonical) => canonicalRefs.indexOf(canonical) !== -1,
+  };
 }
 
 async function openNodeEditor(node, nodePath) {
@@ -218,6 +250,7 @@ async function openNodeEditor(node, nodePath) {
     }
   } else if (node.type === 'script') {
     const refs = await loadExternalRefs();
+    const canonicalScripts = (refs.scripts || []).slice();
     const storage = node.storage === 'external' ? 'external' : 'inline';
     const storageSelect = nodeSelect(
       body,
@@ -226,33 +259,66 @@ async function openNodeEditor(node, nodePath) {
       [{ value: 'inline', label: 'Inline' }, { value: 'external', label: 'External' }],
       storage,
     );
-    const refValue = stripExternalRef(node.scriptRef, 'script');
     const refParts = addExternalRefRow(body, {
       kind: 'script',
-      refs: refs,
+      canonicalRefs: canonicalScripts,
+      datalistValues: canonicalScripts.map(scriptRefLabel),
       label: 'Script Ref (file name, e.g. setup or setup.js)',
-      value: refValue,
+      value: node.scriptRef || '',
       placeholder: 'e.g. setup',
       visible: storage === 'external',
     });
 
-    let initial = typeof node.script === 'string'
-      ? node.script
-      : (Array.isArray(node.script) ? node.script.join('\\n') : '');
-    let externalLoaded = false;
-    if (storage === 'external' && refValue) {
-      try {
-        const file = await readExternalRef('script', refValue);
-        initial = file && typeof file.content === 'string' ? file.content : '';
-        externalLoaded = true;
-      } catch (error) {
-        initial = '';
-      }
-    }
     const editorHost = document.createElement('div');
     editorHost.id = 'node-script-editor-host';
     body.appendChild(editorHost);
-    mountMonacoEditor(editorHost, 'node-script-source', initial, 'javascript', null);
+
+    let editorMounted = false;
+    const mountEditor = (value) => {
+      if (editorMounted) {
+        setMountedEditorValue(editorHost, value);
+        return;
+      }
+      mountMonacoEditor(editorHost, 'node-script-source', value, 'javascript', null);
+      editorMounted = true;
+    };
+    const syncScriptMode = () => {
+      const isExternal = storageSelect.value === 'external';
+      refParts.row.style.display = isExternal ? '' : 'none';
+      editorHost.style.display = isExternal ? 'none' : '';
+    };
+
+    if (storage === 'inline') {
+      const initial = typeof node.script === 'string'
+        ? node.script
+        : (Array.isArray(node.script) ? node.script.join('\\n') : '');
+      mountEditor(initial);
+    }
+    syncScriptMode();
+
+    // Only inline content is moved out when switching to external, matching
+    // the extension (which never rewrites the file for an external node).
+    let movedFromInline = false;
+    let movedContent = '';
+    storageSelect.addEventListener('change', () => {
+      if (storageSelect.value === 'external') {
+        if (editorMounted) {
+          movedContent = $('node-script-source').value;
+          movedFromInline = true;
+        }
+      } else {
+        movedFromInline = false;
+        if (!editorMounted) mountEditor('');
+        const ref = refParts.input.value.trim();
+        if (ref && refParts.exists(normalizeScriptRefClient(ref))) {
+          readExternalRef('script', ref)
+            .then((file) => setMountedEditorValue(editorHost, file && typeof file.content === 'string' ? file.content : ''))
+            .catch((error) => showStatus(String(error), true));
+        }
+      }
+      syncScriptMode();
+    });
+    editing.getMovedScript = () => (movedFromInline ? movedContent : undefined);
 
     nodeSelect(
       body,
@@ -262,33 +328,21 @@ async function openNodeEditor(node, nodePath) {
       node.phase || 'pre',
     );
 
-    storageSelect.addEventListener('change', () => {
-      refParts.row.style.display = storageSelect.value === 'external' ? '' : 'none';
-    });
     refParts.button.addEventListener('click', () => {
       const ref = refParts.input.value.trim();
       if (!ref) return;
-      const exists = externalRefSet(refParts.refs, 'script', ref);
-      if (!exists) {
-        // The file is created on save from the inline content.
-        refParts.button.textContent = 'Open';
+      const canonical = normalizeScriptRefClient(ref);
+      if (!refParts.exists(canonical)) {
+        createExternalRef('script', ref)
+          .then((result) => { refParts.markCreated(result && result.ref ? result.ref : canonical); })
+          .catch((error) => showStatus(String(error), true));
         return;
       }
-      readExternalRef('script', ref)
-        .then((file) => {
-          externalLoaded = true;
-          setMountedEditorValue(editorHost, file && typeof file.content === 'string' ? file.content : '');
-          refParts.button.textContent = 'Open';
-        })
-        .catch((error) => showStatus(String(error), true));
+      window.open(
+        '/suite-script.html?suite=' + encodeURIComponent(suiteId) + '&ref=' + encodeURIComponent(ref),
+        '_blank',
+      );
     });
-    editing.getExternalScriptContent = () => {
-      const textarea = $('node-script-source');
-      return {
-        loaded: externalLoaded,
-        value: textarea ? textarea.value : initial,
-      };
-    };
   } else if (node.type === 'if') {
     nodeInput(body, 'node-if-condition', 'Condition (JS expression → truthy/falsy)', node.if || '', "pm.variables.get('role') === 'admin'");
     hint(body, 'Manage then and else branches in the flow tree.');
@@ -307,6 +361,7 @@ async function openNodeEditor(node, nodePath) {
     hint(body, 'Manage cases and the default branch in the flow tree using + Add Case and + Add Default.');
   } else if (node.type === 'block') {
     const refs = await loadExternalRefs();
+    const canonicalBlocks = (refs.blocks || []).slice();
     const storage = node.storage === 'external' ? 'external' : 'inline';
     const storageSelect = nodeSelect(
       body,
@@ -315,75 +370,38 @@ async function openNodeEditor(node, nodePath) {
       [{ value: 'inline', label: 'Inline' }, { value: 'external', label: 'External' }],
       storage,
     );
-    const refValue = stripExternalRef(node.blockRef, 'block');
     const refParts = addExternalRefRow(body, {
       kind: 'block',
-      refs: refs,
+      canonicalRefs: canonicalBlocks,
+      // The extension lists the canonical refs verbatim for blocks.
+      datalistValues: canonicalBlocks,
       label: 'Block Ref (file path, e.g. blocks/auth-flow.block.json)',
-      value: refValue,
+      value: node.blockRef || '',
       placeholder: 'blocks/my-block.block.json (or just my-block)',
       visible: storage === 'external',
     });
 
-    const nodesLabel = document.createElement('label');
-    nodesLabel.className = 'setting-row';
-    nodesLabel.id = 'node-block-nodes-row';
-    nodesLabel.style.display = storage === 'external' ? '' : 'none';
-    nodesLabel.style.alignItems = 'flex-start';
-    const nodesName = document.createElement('span');
-    nodesName.textContent = 'Block nodes (JSON)';
-    const nodesEditor = document.createElement('textarea');
-    nodesEditor.id = 'node-block-nodes';
-    nodesEditor.style.minHeight = '140px';
-    nodesEditor.style.flex = '1';
-    nodesEditor.value = JSON.stringify({ nodes: Array.isArray(node.nodes) ? node.nodes : [] }, null, 2);
-    nodesLabel.append(nodesName, nodesEditor);
-    body.appendChild(nodesLabel);
-
-    let externalLoaded = false;
-    if (storage === 'external' && refValue) {
-      try {
-        const file = await readExternalRef('block', refValue);
-        externalLoaded = true;
-        nodesEditor.value = file && typeof file.content === 'string'
-          ? file.content
-          : JSON.stringify({ nodes: [] }, null, 2);
-      } catch (error) {
-        externalLoaded = true;
-      }
-    }
-    editing.getExternalBlockNodes = () => ({
-      loaded: externalLoaded,
-      value: nodesEditor.value,
-    });
-
     storageSelect.addEventListener('change', () => {
-      const isExternal = storageSelect.value === 'external';
-      refParts.row.style.display = isExternal ? '' : 'none';
-      nodesLabel.style.display = isExternal ? '' : 'none';
-      // The editor is the source of truth once the node is external: it holds
-      // the loaded file content, or the inline children being moved out.
-      if (isExternal) externalLoaded = true;
+      refParts.row.style.display = storageSelect.value === 'external' ? '' : 'none';
     });
+
     refParts.button.addEventListener('click', () => {
       const ref = refParts.input.value.trim();
       if (!ref) return;
-      if (!externalRefSet(refParts.refs, 'block', ref)) {
-        refParts.button.textContent = 'Open';
-        nodesEditor.value = JSON.stringify({ nodes: [] }, null, 2);
-        externalLoaded = true;
+      const canonical = normalizeBlockRefClient(ref);
+      if (!refParts.exists(canonical)) {
+        createExternalRef('block', ref)
+          .then((result) => { refParts.markCreated(result && result.ref ? result.ref : canonical); })
+          .catch((error) => showStatus(String(error), true));
         return;
       }
-      readExternalRef('block', ref)
-        .then((file) => {
-          externalLoaded = true;
-          nodesEditor.value = file && typeof file.content === 'string'
-            ? file.content
-            : JSON.stringify({ nodes: [] }, null, 2);
-          refParts.button.textContent = 'Open';
-        })
-        .catch((error) => showStatus(String(error), true));
+      // Open the block in its own flow-tree panel, like the extension.
+      window.open(
+        '/suite.html?block=' + encodeURIComponent(suiteId) + '&ref=' + encodeURIComponent(ref),
+        '_blank',
+      );
     });
+
     hint(body, 'Group node – add children in the flow tree. When External, children are stored in a separate file.');
   } else if (node.type === 'suite') {
     nodeInput(body, 'node-suite-path', 'Suite Path (path to external suite file)', node.suitePath || '', 'e.g. sanity/page-composition/setup.suite.json');
@@ -436,18 +454,18 @@ async function saveNodeEditor() {
     const storageSelect = $('node-script-storage');
     const refInput = $('node-script-ref');
     const refValue = refInput ? refInput.value.trim() : '';
-    const content = editing.getExternalScriptContent ? editing.getExternalScriptContent() : null;
     if (storageSelect) {
       node.storage = storageSelect.value;
       if (storageSelect.value === 'external') {
         node.scriptRef = refValue || nodeSlug(node.name || 'script');
-        if (content) node.script = content.value;
+        // Only write the file when inline content was moved out in this edit.
+        const moved = editing.getMovedScript ? editing.getMovedScript() : undefined;
+        if (moved !== undefined) node.script = moved;
       } else {
-        // Keep scriptRef so the core can move the file content back on save.
-        if (content) node.script = content.value;
+        node.script = ($('node-script-source') || {}).value || '';
       }
-    } else if (content) {
-      node.script = content.value;
+    } else {
+      node.script = ($('node-script-source') || {}).value || '';
     }
     node.phase = $('node-script-phase') ? $('node-script-phase').value : (node.phase || 'pre');
   } else if (node.type === 'if') {
@@ -471,21 +489,6 @@ async function saveNodeEditor() {
         const refInput = $('node-block-ref');
         const refValue = refInput ? refInput.value.trim() : '';
         node.blockRef = refValue || nodeSlug(node.name || 'block');
-        const external = editing.getExternalBlockNodes ? editing.getExternalBlockNodes() : null;
-        if (external && external.loaded) {
-          const text = (external.value || '').trim();
-          if (text) {
-            let parsed;
-            try {
-              parsed = JSON.parse(text);
-            } catch (error) {
-              throw new Error('Block nodes must be valid JSON');
-            }
-            node.nodes = Array.isArray(parsed)
-              ? parsed
-              : (Array.isArray(parsed && parsed.nodes) ? parsed.nodes : []);
-          }
-        }
       }
     }
   } else if (node.type === 'suite') {
