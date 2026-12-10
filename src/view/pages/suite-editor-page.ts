@@ -175,6 +175,9 @@ let liveTimer = null;
 let currentLiveRunId = null;
 let currentRunId = null;
 const collapsedNodes = new Set();
+// Read-only previews of referenced suites, keyed by node path. Never persisted.
+const suitePreviews = new Map();
+const expandedSuiteNodes = new Set();
 const NODE_TYPES = ['request', 'script', 'if', 'for', 'while', 'switch', 'block', 'suite'];
 
 async function saveSuite() {

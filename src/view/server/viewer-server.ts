@@ -341,6 +341,12 @@ export async function startViewer(parsed: ViewArgs): Promise<void> {
         if (externalHandled) return;
       }
 
+      if (segments[0] === 'api' && segments[1] === 'suites' && segments[3] === 'references') {
+        const { handleSuiteReferenceRoutes } = await import('./routes/suite-reference-routes');
+        const referenceHandled = await handleSuiteReferenceRoutes({ container }, req, res, segments, url);
+        if (referenceHandled) return;
+      }
+
       if (pathname === '/api/requests') {
         const target = resolveCollection(url.searchParams.get('collectionId'));
         if (!target) {
