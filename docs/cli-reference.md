@@ -577,9 +577,10 @@ http-forge docs --collection payments --out ./public/docs
 
 ### `view`
 
-Serve a collection as a **local web viewer and request workbench**. The
-documentation pages come from the same static bundle as `docs`; `/runner.html`
-adds:
+Serve the workspace as a **local web viewer and request workbench**. Every
+collection is listed in the tree; the first one (or the one passed with
+`--collection`) is selected initially. The documentation pages come from the
+same static bundle as `docs`; `/runner.html` adds:
 
 - three resizable panes: workspace trees on the left, tabbed request/editor host on the top right, and console logs on the bottom right;
 - a concise HTTP Forge console pane (full result payloads stay in the suite page, not the console);
@@ -620,12 +621,13 @@ Edits are in-memory overrides for the current run only. Nothing is written back
 to the collection, and the server binds to loopback by default.
 
 ```bash
+http-forge view
+http-forge view --port 8080 --env staging --open
 http-forge view --collection "Payments API"
-http-forge view --collection payments --port 8080 --env staging --open
 ```
 
 **Options:**
-- `--collection <ref>` — Collection id, slug, or name (required)
+- `--collection <ref>` — Initially selected collection (id, slug, or name; defaults to the first collection in the workspace)
 - `--workspace <path>` — Workspace folder (default: `$HTTP_FORGE_WORKSPACE` or cwd)
 - `--host <host>` — Bind host (default: `127.0.0.1`)
 - `--port, -p <port>` — Bind port (default: `4173`; `0` picks a free port)
@@ -636,6 +638,27 @@ The viewer exposes `/`, `/runner.html`, `/health`, `/api/workspace`,
 `/api/requests`, `/api/request?id=<requestId>`, and `POST /api/run`. Binding to a
 non-loopback host prints a security warning because the runner can execute
 requests for anyone who can reach it.
+
+#### Corporate TLS inspection / private CAs (Windows)
+
+Node does not read the OS certificate store, so requests through a TLS-inspecting
+proxy can fail with `unable to get local issuer certificate`. Provide the extra
+root CA in either way — it is **appended** to Node's bundled roots, so public
+hosts keep working:
+
+```bash
+# Environment variable: path to a PEM file (all platforms)
+export HTTP_FORGE_CA_CERT=/path/to/corp-root.pem        # Windows: set HTTP_FORGE_CA_CERT=C:\certs\corp-root.pem
+http-forge view
+
+# Or in http-forge.config.json (applies to every host)
+# { "request": { "tls": { "caPath": "C:/certs/corp-root.pem" } } }
+
+# Node's own mechanism also works: NODE_EXTRA_CA_CERTS=/path/to/pem
+```
+
+`strictSSL` (default `true`) still verifies the chain; only the trust anchors
+change. Do not disable `strictSSL` as a workaround.
 
 ---
 

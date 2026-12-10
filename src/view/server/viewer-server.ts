@@ -165,8 +165,6 @@ function openBrowserOnListen(url: string, shouldOpen: boolean): void {
 }
 
 export async function startViewer(parsed: ViewArgs): Promise<void> {
-  if (!parsed.collectionRef) throw new Error('collectionRef is required');
-
   const container = createNodeContainer(parsed.workspace);
   const cookieJar = new PersistentCookieJar(container.cookie);
   let sessionVariables: Record<string, string> = {};
@@ -184,7 +182,18 @@ export async function startViewer(parsed: ViewArgs): Promise<void> {
   const variableKeys = new Set<string>();
   try {
     const collections = container.collection.getAllCollections();
-    ({ collection } = resolveCollectionRef(collections, parsed.collectionRef));
+    // `--collection` is optional: without it the viewer opens with the first
+    // collection selected and lets the user switch from the tree.
+    if (!parsed.collectionRef) {
+      if (collections.length === 0) {
+        throw new Error(
+          `No collections found in "${parsed.workspace}". Add a collection under .http-forge/assets/collections or pass --collection <ref>.`
+        );
+      }
+      collection = collections[0];
+    } else {
+      ({ collection } = resolveCollectionRef(collections, parsed.collectionRef));
+    }
     environments = container.environmentConfig.getEnvironmentNames();
     selectedEnvironment = parsed.environment
       ?? (environments.includes(container.environmentConfig.getSelectedEnvironment())

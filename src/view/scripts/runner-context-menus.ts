@@ -62,7 +62,7 @@ function collectionContextMenu(event, node, collectionId) {
 function suiteContextMenu(event, node) {
   if (node.type === 'suite') {
     showContextMenu(event, [
-      { label: 'Open suite editor', action: () => openEditorTab({ key: 'suite:' + node.id, title: 'Suite: ' + node.name, type: 'iframe', url: '/suite.html?id=' + encodeURIComponent(node.id) + '&embedded=1' }) },
+      { label: 'Open suite editor', action: () => openEditorTab({ key: 'suite:' + node.id, title: 'Suite: ' + node.name, type: 'iframe', url: '/suite.html?id=' + encodeURIComponent(node.id) + '&embedded=1&env=' + encodeURIComponent($('environment').value || '') }) },
       { label: 'Run suite', action: () => { state.selectedSuiteId = node.id; return runSelectedSuite(); } },
       { label: 'Rename suite', action: () => { state.selectedSuiteId = node.id; state.selectedNode = { type: 'suite', id: node.id, name: node.name }; return renameSuite(); } },
       { label: 'Delete suite', action: () => { state.selectedSuiteId = node.id; return deleteSuite(); } },

@@ -590,7 +590,25 @@ async function initEnvironmentSelect() {
     const option = document.createElement('option');
     option.value = environment; option.textContent = environment; select.appendChild(option);
   }
-  if (workspace.selectedEnvironment) select.value = workspace.selectedEnvironment;
+  // Listen for environment activation from the parent runner (embedded mode).
+  if (window.parent && window.parent !== window) {
+    window.addEventListener('message', (event) => {
+      const data = event.data || {};
+      if (data.type === 'http-forge-environment-activated' && data.name) {
+        if (Array.from(select.options).some((o) => o.value === data.name)) {
+          select.value = data.name;
+        }
+      }
+    });
+  }
+  const requestedEnv = queryParam('env');
+  if (requestedEnv && workspace.environments && workspace.environments.includes(requestedEnv)) {
+    select.value = requestedEnv;
+    // activate it server-side so runs use it
+    api('/api/environments/' + encodeURIComponent(requestedEnv) + '/select', { method: 'POST' }).catch(() => {});
+  } else if (workspace.selectedEnvironment) {
+    select.value = workspace.selectedEnvironment;
+  }
 }
 
 initEnvironmentSelect().catch((error) => showStatus(String(error), true));

@@ -241,6 +241,9 @@ async function selectEnvironment(name) {
   $('environment').value = name;
   renderEnvironmentTree();
   syncEnvironmentSelect();
+  document.querySelectorAll('#editor-frame').forEach((frame) => {
+    try { frame.contentWindow?.postMessage({ type: 'http-forge-environment-activated', name }, '*'); } catch (e) { /* ignore */ }
+  });
 }
 
 `;

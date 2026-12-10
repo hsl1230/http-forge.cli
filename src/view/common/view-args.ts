@@ -31,15 +31,17 @@ export function parseViewArgs(args: string[]): ViewArgs {
 
 export function printViewUsage(): void {
   process.stdout.write(`
-Usage: http-forge view --collection <ref> [options]
+Usage: http-forge view [options]
 
-Serve a collection as a local web viewer + request workbench. Select an
-environment, edit query/header/body/variable overrides, and inspect structured
-response status, headers, body, assertions, and raw JSON. Binds to loopback by
-default; nothing is written to the collection.
+Serve the workspace as a local web viewer + request workbench. Every collection
+is listed in the tree; the first one (or the one given with --collection) is
+selected initially. Select an environment, edit query/header/body/variable
+overrides, and inspect structured response status, headers, body, assertions,
+and raw JSON. Binds to loopback by default.
 
 Options:
-  --collection <ref>    Collection id, slug, or name (required)
+  --collection <ref>    Initially selected collection (id, slug, or name;
+                        defaults to the first collection in the workspace)
   --workspace <path>    Workspace folder (default: \$HTTP_FORGE_WORKSPACE or cwd)
   --host <host>         Bind host (default: 127.0.0.1)
   --port, -p <port>     Bind port (default: 4173; 0 picks a free port)
@@ -48,8 +50,9 @@ Options:
   -h, --help            Show this help
 
 Examples:
+  http-forge view
+  http-forge view --port 8080 --env staging --open
   http-forge view --collection "Payments API"
-  http-forge view --collection payments --port 8080 --env staging --open
 
 `);
 }

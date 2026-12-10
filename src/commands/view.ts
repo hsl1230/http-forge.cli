@@ -15,11 +15,5 @@ export async function handleView(args: string[]): Promise<void> {
   }
 
   const parsed = parseViewArgs(args);
-  if (!parsed.collectionRef) {
-    console.error('Error: --collection <ref> is required');
-    printViewUsage();
-    process.exit(2);
-  }
-
   await startViewer(parsed);
 }
