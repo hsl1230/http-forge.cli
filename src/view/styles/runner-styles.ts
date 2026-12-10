@@ -4,7 +4,7 @@ export const RUNNER_STYLES = `
 header{display:flex;gap:1rem;align-items:center;justify-content:space-between;padding:.7rem 1.2rem;border-bottom:1px solid var(--line);position:sticky;top:0;background:Canvas;z-index:2}
 header .brand{font-weight:700}header .muted,.muted{color:#777;font-size:.9rem}
 header .env{display:flex;gap:.4rem;align-items:center;font-size:.9rem}
-.layout{display:grid;grid-template-columns:var(--sidebar-width,320px) 4px minmax(0,1fr);height:calc(100vh - 53px);min-height:0;overflow:hidden}
+.layout{display:grid;grid-template-columns:var(--sidebar-width,320px) 4px minmax(0,1fr);height:calc(100vh - 56px);min-height:0;overflow:hidden}
 aside{border-right:1px solid var(--line);padding:.8rem;overflow:auto;height:100%;max-height:none}
 .resize-handle{background:var(--line);position:relative;z-index:5;flex:0 0 auto}
 .resize-handle:hover{background:var(--vscode-focusBorder,#007acc)}
@@ -16,7 +16,15 @@ aside{border-right:1px solid var(--line);padding:.8rem;overflow:auto;height:100%
 .editor-tab.active{background:var(--vscode-editor-background,#1e1e1e);color:#fff;border-bottom:2px solid var(--vscode-focusBorder,#007acc)}
 .editor-tab .close{padding:0 .2rem;border:0;background:transparent;color:inherit}
 .editor-content{flex:1;min-height:0;overflow:hidden;position:relative}
-.request-pane{height:100%;overflow:auto;padding:1rem 1.2rem}
+.request-pane{height:100%;overflow:hidden;padding:1rem 1.2rem;display:flex;flex-direction:column}
+.request-pane > .request-line,.request-pane > #request-meta,.request-pane > #save-status,.request-pane > .tabs{flex:0 0 auto}
+#editor{flex:1 1 auto;min-height:0;overflow:auto}
+.resize-response{flex:0 0 4px;cursor:ns-resize;background:var(--line)}
+.resize-response:hover{background:var(--vscode-focusBorder,#007acc)}
+.response{flex:0 0 auto;height:var(--response-height,240px);min-height:80px;max-height:60vh;overflow:auto;display:flex;flex-direction:column;border-top:1px solid var(--line);margin-top:.5rem}
+.response #response-summary{flex:0 0 auto}
+.response .tabs{flex:0 0 auto}
+#response-content{flex:1 1 auto;min-height:0;overflow:auto}
 .request-pane #response-content pre,.request-pane #editor pre{max-height:none;overflow:visible}
 .request-pane textarea{field-sizing:content;max-height:none}
 .resizing{user-select:none}.resizing iframe,.resizing #editor-frame{pointer-events:none}

@@ -25,8 +25,10 @@ export const EDITOR_STYLES = `
 .progress-bar-container{height:10px;background:var(--bg);border-radius:999px;overflow:hidden}
 .progress-bar{height:100%;width:0;background:var(--vscode-focusBorder,#007acc);transition:width .2s}
 .progress-stats{display:flex;gap:.8rem;margin-top:.3rem;font-size:.8rem;color:#777}
-.suite-layout{display:grid;grid-template-columns:minmax(300px,440px) minmax(0,1fr);min-height:72vh;border:1px solid var(--line);border-radius:.5rem;overflow:hidden}
+.suite-layout{display:grid;grid-template-columns:var(--suite-left-width,360px) 4px minmax(0,1fr);min-height:72vh;border:1px solid var(--line);border-radius:.5rem;overflow:hidden}
 .suite-left{border-right:1px solid var(--line);padding:.8rem;display:flex;flex-direction:column;min-width:0}
+.resize-handle.resize-v{cursor:ew-resize;width:4px;background:var(--line);flex:0 0 auto}
+.resize-handle.resize-v:hover{background:var(--vscode-focusBorder,#007acc)}
 .suite-right{padding:.8rem;min-width:0;overflow:auto}
 .flow-node{border:1px solid var(--line);border-radius:.4rem;padding:.45rem .55rem;margin-bottom:.35rem;background:var(--bg)}
 .flow-title{display:flex;gap:.4rem;align-items:center}.flow-title .method{font-size:.72rem}

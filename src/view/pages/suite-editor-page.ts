@@ -38,6 +38,7 @@ const SUITE_BODY = `
     <div id="flow-nodes-list" style="flex:1;overflow:auto"></div>
     <div style="margin-top:.6rem"><button id="save-suite" class="secondary">Save Suite</button></div>
   </aside>
+  <div class="resize-handle resize-v" id="suite-resize" title="Resize flow nodes"></div>
   <main class="suite-right">
     <div class="config-grid">
       <div class="config-item"><label for="suite-name">Suite name</label><input id="suite-name" type="text"></div>
@@ -245,6 +246,34 @@ function showResultContextMenu(event, entry) {
 (async () => {
   if (!suiteId) throw new Error('Missing suite id');
   applyBlockModeChrome();
+  const suiteLayout = document.querySelector('.suite-layout');
+  const suiteLeft = document.querySelector('.suite-left');
+  const suiteResize = document.getElementById('suite-resize');
+  if (suiteLayout && suiteLeft && suiteResize) {
+    try {
+      const saved = JSON.parse(localStorage.getItem('hf-suite-layout') || '{}');
+      if (saved.left) suiteLayout.style.setProperty('--suite-left-width', saved.left + 'px');
+    } catch (error) { /* ignore corrupt layout state */ }
+    let drag = null;
+    suiteResize.addEventListener('mousedown', (event) => {
+      drag = { start: event.clientX, size: suiteLeft.offsetWidth };
+      document.body.style.cursor = 'ew-resize';
+      document.body.classList.add('resizing');
+      event.preventDefault();
+    });
+    document.addEventListener('mousemove', (event) => {
+      if (!drag) return;
+      const width = Math.max(200, Math.min(window.innerWidth - 300, drag.size + event.clientX - drag.start));
+      suiteLayout.style.setProperty('--suite-left-width', width + 'px');
+    });
+    document.addEventListener('mouseup', () => {
+      if (!drag) return;
+      drag = null;
+      document.body.style.cursor = '';
+      document.body.classList.remove('resizing');
+      localStorage.setItem('hf-suite-layout', JSON.stringify({ left: suiteLeft.offsetWidth }));
+    });
+  }
   await reloadSuite();
   if (blockMode) {
     document.title = 'Block · ' + (suiteData && suiteData.name ? suiteData.name : blockRef);

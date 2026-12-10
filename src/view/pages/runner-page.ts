@@ -108,6 +108,7 @@ export function renderRunnerPage(collectionName: string, workspace: ViewerWorksp
               <button data-tab="settings">Settings</button>
             </div>
             <div id="editor"></div>
+            <div class="resize-handle resize-h" id="resize-response" title="Resize response"></div>
             <div class="response" id="response-section">
               <div id="response-summary" class="summary muted">No response yet.</div>
               <div class="tabs" id="response-tabs">

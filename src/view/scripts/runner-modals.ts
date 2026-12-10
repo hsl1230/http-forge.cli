@@ -77,12 +77,14 @@ function initResizers() {
   const layout = $('layout');
   const sidebar = $('sidebar');
   const consoleArea = $('console-area');
+  const responseSection = $('response-section');
   if (!layout || !sidebar || !consoleArea) return;
 
   try {
     const saved = JSON.parse(localStorage.getItem('hf-viewer-layout') || '{}');
     if (saved.sidebar) layout.style.setProperty('--sidebar-width', saved.sidebar + 'px');
     if (saved.console) layout.style.setProperty('--console-height', saved.console + 'px');
+    if (saved.response) layout.style.setProperty('--response-height', saved.response + 'px');
   } catch (error) { /* ignore corrupt layout state */ }
 
   let drag = null;
@@ -98,24 +100,38 @@ function initResizers() {
     document.body.classList.add('resizing');
     event.preventDefault();
   });
+  const responseResize = $('resize-response');
+  if (responseResize && responseSection) {
+    responseResize.addEventListener('mousedown', (event) => {
+      drag = { type: 'response', start: event.clientY, size: responseSection.offsetHeight };
+      document.body.style.cursor = 'ns-resize';
+      document.body.classList.add('resizing');
+      event.preventDefault();
+    });
+  }
   document.addEventListener('mousemove', (event) => {
     if (!drag) return;
     if (drag.type === 'v') {
       const width = Math.max(200, Math.min(window.innerWidth - 300, drag.size + event.clientX - drag.start));
       layout.style.setProperty('--sidebar-width', width + 'px');
-    } else {
+    } else if (drag.type === 'h') {
       const height = Math.max(80, Math.min(window.innerHeight - 200, drag.size - (event.clientY - drag.start)));
       layout.style.setProperty('--console-height', height + 'px');
+    } else if (drag.type === 'response') {
+      const height = Math.max(80, Math.min(window.innerHeight - 120, drag.size + event.clientY - drag.start));
+      layout.style.setProperty('--response-height', height + 'px');
     }
   });
   document.addEventListener('mouseup', () => {
     if (!drag) return;
+    const previousType = drag.type;
     drag = null;
     document.body.style.cursor = '';
     document.body.classList.remove('resizing');
     localStorage.setItem('hf-viewer-layout', JSON.stringify({
       sidebar: sidebar.offsetWidth,
       console: consoleArea.offsetHeight,
+      response: responseSection ? responseSection.offsetHeight : 240,
     }));
   });
 }
