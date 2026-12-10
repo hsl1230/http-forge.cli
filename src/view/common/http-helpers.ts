@@ -36,3 +36,23 @@ export function sendJson(res: http.ServerResponse, status: number, payload: unkn
   });
   res.end(body);
 }
+
+/**
+ * Send an in-memory file as a browser download.
+ * Includes an ASCII fallback plus an RFC 5987 filename for non-ASCII names.
+ */
+export function sendDownload(
+  res: http.ServerResponse,
+  filename: string,
+  contentType: string,
+  body: string,
+): void {
+  const asciiName = filename.replace(/[^\x20-\x7E]/g, '_').replace(/["\\]/g, '');
+  res.writeHead(200, {
+    'Content-Type': contentType.includes('charset') ? contentType : `${contentType}; charset=utf-8`,
+    'Content-Length': Buffer.byteLength(body),
+    'Content-Disposition': `attachment; filename="${asciiName}"; filename*=UTF-8''${encodeURIComponent(filename)}`,
+    'Cache-Control': 'no-store',
+  });
+  res.end(body);
+}

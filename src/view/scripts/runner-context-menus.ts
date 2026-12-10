@@ -36,11 +36,16 @@ function collectionContextMenu(event, node, collectionId) {
   const scoped = { ...node, collectionId };
   const items = [];
   if (node.type === 'collection') {
+    items.push({ label: 'Import collection…', action: openImportCollectionDialog });
     items.push({ label: 'Open collection editor', action: () => openEditorTab({ key: 'collection:' + collectionId, title: 'Collection: ' + node.name, type: 'iframe', url: '/collection.html?id=' + encodeURIComponent(collectionId) + '&embedded=1' }) });
     items.push({ label: 'New request', action: () => { state.selectedNode = scoped; return createRequest(); } });
     items.push({ label: 'New folder', action: () => { state.selectedNode = scoped; return createFolder(); } });
     items.push({ label: 'Run collection', action: () => runCollectionById(collectionId, node.name) });
     items.push({ label: 'Duplicate collection', action: () => duplicateCollection(collectionId, node.name) });
+    items.push({ label: 'Export as Postman JSON', action: () => exportCollectionDownload(collectionId, 'json', 'Postman JSON') });
+    items.push({ label: 'Export as OpenAPI JSON', action: () => exportCollectionDownload(collectionId, 'openapi', 'OpenAPI JSON') });
+    items.push({ label: 'Export as OpenAPI YAML', action: () => exportCollectionDownload(collectionId, 'openapi', 'OpenAPI YAML', 'as=yaml') });
+    items.push({ label: 'Export as REST Client (.http)', action: () => exportCollectionDownload(collectionId, 'rest-client', 'REST Client') });
   } else if (node.type === 'folder') {
     items.push({ label: 'Open folder editor', action: () => openEditorTab({ key: 'folder:' + collectionId + ':' + node.id, title: 'Folder: ' + node.name, type: 'iframe', url: '/folder.html?collectionId=' + encodeURIComponent(collectionId) + '&id=' + encodeURIComponent(node.id) + '&embedded=1' }) });
     items.push({ label: 'New request here', action: () => { state.selectedNode = scoped; return createRequest(); } });

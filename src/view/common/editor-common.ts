@@ -107,6 +107,10 @@ export const EDITOR_STYLES = `
 .summary-cards{display:flex;gap:.5rem;flex-wrap:wrap;margin:.6rem 0}.summary-card{border:1px solid var(--line);border-radius:.4rem;padding:.4rem .7rem;min-width:80px}
 .summary-card .value{font-size:1.2rem;font-weight:700}.summary-card .label{font-size:.75rem;color:#777}
 .results-list{display:flex;flex-direction:column;gap:.15rem}
+.results-list.virtualized{display:block;height:min(60vh,600px);overflow-y:auto;position:relative}
+.results-list.virtualized .virtual-spacer{position:absolute;top:0;left:0;width:1px;pointer-events:none}
+.results-list.virtualized .virtual-items{position:absolute;left:0;right:0}
+.results-list.virtualized .result-item,.results-list.virtualized .result-group-header{height:36px;box-sizing:border-box;overflow:hidden}
 .result-item{display:flex;gap:.5rem;align-items:center;padding:.3rem .4rem;border-bottom:1px solid var(--line);font-size:.85rem}
 .result-item .status-icon{width:1rem;text-align:center}.result-item.pass .status-icon{color:#4caf50}.result-item.fail .status-icon{color:#f44336}
 .result-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

@@ -270,7 +270,10 @@ async function showResultModal(entry) {
   $('result-modal').hidden = false;
   const file = entry.resultFile;
   if (!file || !currentRunId) {
-    $('result-body-content').textContent = 'Response details are unavailable for this result.';
+    const consoleOutput = Array.isArray(entry.consoleOutput) ? entry.consoleOutput : [];
+    $('result-body-content').textContent = consoleOutput.length
+      ? consoleOutput.join('\\n')
+      : 'Response details are unavailable for this result.';
     return;
   }
   try {

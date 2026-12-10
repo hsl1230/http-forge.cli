@@ -652,6 +652,16 @@ export async function startViewer(parsed: ViewArgs): Promise<void> {
 
       // ── Collection / folder / request management ────────────────────────
       if (segments[0] === 'api' && segments[1] === 'collections') {
+        const { handleCollectionImportExportRoutes } = await import('./routes/collection-import-export-routes');
+        const importExportHandled = await handleCollectionImportExportRoutes(
+          { container },
+          req,
+          res,
+          segments,
+          url,
+        );
+        if (importExportHandled) return;
+
         const collectionId = segments[2];
 
         if (segments.length === 2) {

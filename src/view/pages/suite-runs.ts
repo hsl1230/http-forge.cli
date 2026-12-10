@@ -1,66 +1,176 @@
 export const SUITE_RUNS_SCRIPT = `
-function renderResults(results) {
-  const box = $('run-results');
-  box.innerHTML = '';
-  if (!results.length) {
-    box.textContent = 'No per-request results.';
-    return;
-  }
+const RESULT_VIRTUAL_THRESHOLD = 300;
+const RESULT_VIRTUAL_ROW_HEIGHT = 36;
+const RESULT_VIRTUAL_BUFFER = 8;
+let resultGroupCache = null;
+const resultCollapsedGroups = new Set();
+let resultVirtualItems = [];
+let resultVirtualStart = -1;
+let resultVirtualEnd = -1;
+let resultFollowEnabled = true;
 
-  // Group results by collection/group for parity with VS Code's grouped results.
+function resultGroupKey(entry) {
+  return entry.groupPath || entry.collectionName || entry.collectionId || 'Requests';
+}
+
+function resultPassed(entry) {
+  return entry.allPassed !== false && entry.p !== false && entry.passed !== false;
+}
+
+function createResultRow(entry, compact) {
+  const passed = resultPassed(entry);
+  const row = document.createElement('div');
+  row.className = 'result-item ' + (passed ? 'pass' : 'fail');
+  const icon = document.createElement('span');
+  icon.className = 'status-icon';
+  icon.textContent = passed ? '✓' : '✗';
+  const name = document.createElement('span');
+  name.className = 'result-name';
+  name.textContent = entry.name || entry.n || 'request';
+  const status = document.createElement('span');
+  status.textContent = entry.status ?? entry.s ?? '';
+  const duration = document.createElement('span');
+  duration.className = 'muted';
+  duration.textContent = entry.httpDuration ?? entry.duration ?? (entry.ht !== undefined ? entry.ht + 'ms' : (entry.d !== undefined ? entry.d + 'ms' : ''));
+  row.title = 'Click to view details';
+  row.addEventListener('click', () => showResultModal(entry));
+  row.addEventListener('contextmenu', (event) => {
+    event.preventDefault();
+    showResultContextMenu(event, entry);
+  });
+  const menuBtn = document.createElement('button');
+  menuBtn.className = 'btn secondary btn-sm';
+  menuBtn.textContent = '⋯';
+  menuBtn.style.marginLeft = 'auto';
+  menuBtn.addEventListener('click', (event) => { event.stopPropagation(); showResultContextMenu(event, entry); });
+  row.append(icon, name, status, duration, menuBtn);
+  const consoleOutput = Array.isArray(entry.consoleOutput) ? entry.consoleOutput : [];
+  if (!compact && consoleOutput.length) {
+    const details = document.createElement('details');
+    const summary = document.createElement('summary');
+    summary.textContent = 'Console output';
+    details.appendChild(summary);
+    const pre = document.createElement('pre');
+    pre.textContent = consoleOutput.join('\\n');
+    details.appendChild(pre);
+    details.addEventListener('click', (event) => event.stopPropagation());
+    row.appendChild(details);
+  }
+  return row;
+}
+
+function groupResults(results) {
   const groups = new Map();
   for (const entry of results) {
-    const key = entry.groupPath || entry.collectionName || entry.collectionId || 'Requests';
+    const key = resultGroupKey(entry);
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(entry);
   }
+  return groups;
+}
 
-  const renderRow = (entry) => {
-    const passed = entry.allPassed !== false && entry.p !== false && entry.passed !== false;
-    const row = document.createElement('div');
-    row.className = 'result-item ' + (passed ? 'pass' : 'fail');
-    const icon = document.createElement('span');
-    icon.className = 'status-icon';
-    icon.textContent = passed ? '✓' : '✗';
-    const name = document.createElement('span');
-    name.className = 'result-name';
-    name.textContent = entry.name || entry.n || 'request';
-    const status = document.createElement('span');
-    status.textContent = entry.status ?? entry.s ?? '';
-    const duration = document.createElement('span');
-    duration.className = 'muted';
-    duration.textContent = entry.httpDuration ?? entry.duration ?? (entry.ht !== undefined ? entry.ht + 'ms' : (entry.d !== undefined ? entry.d + 'ms' : ''));
-    row.title = 'Click to view details';
-    row.addEventListener('click', () => showResultModal(entry));
-    row.addEventListener('contextmenu', (e) => {
-      e.preventDefault();
-      showResultContextMenu(e, entry);
-    });
-    const menuBtn = document.createElement('button');
-    menuBtn.className = 'btn secondary btn-sm';
-    menuBtn.textContent = '⋯';
-    menuBtn.style.marginLeft = 'auto';
-    menuBtn.addEventListener('click', (e) => { e.stopPropagation(); showResultContextMenu(e, entry); });
-    row.append(icon, name, status, duration, menuBtn);
-    if (Array.isArray(entry.consoleOutput) && entry.consoleOutput.length) {
-      const details = document.createElement('details');
-      const summary = document.createElement('summary');
-      summary.textContent = 'Console output';
-      details.appendChild(summary);
-      const pre = document.createElement('pre');
-      pre.textContent = entry.consoleOutput.join('\\n');
-      details.appendChild(pre);
-      details.addEventListener('click', (e) => e.stopPropagation());
-      row.appendChild(details);
+function rebuildResultDisplayItems() {
+  const items = [];
+  if (!resultGroupCache) {
+    resultVirtualItems = items;
+    return items;
+  }
+  if (resultGroupCache.size <= 1) {
+    for (const entries of resultGroupCache.values()) {
+      for (const entry of entries) items.push({ kind: 'result', entry });
     }
-    box.appendChild(row);
-  };
+  } else {
+    for (const [name, entries] of resultGroupCache) {
+      const collapsed = resultCollapsedGroups.has(name);
+      items.push({ kind: 'group', key: name, label: name, count: entries.length, collapsed });
+      if (!collapsed) {
+        for (const entry of entries) items.push({ kind: 'result', entry });
+      }
+    }
+  }
+  resultVirtualItems = items;
+  return items;
+}
 
+function ensureResultVirtualShell(box) {
+  if (!box.querySelector('.virtual-spacer')) {
+    const spacer = document.createElement('div');
+    spacer.className = 'virtual-spacer';
+    box.appendChild(spacer);
+  }
+  if (!box.querySelector('.virtual-items')) {
+    const items = document.createElement('div');
+    items.className = 'virtual-items';
+    box.appendChild(items);
+  }
+}
+
+function renderResultVirtualWindow(box) {
+  if (!box || !box.classList.contains('virtualized')) return;
+  const spacer = box.querySelector('.virtual-spacer');
+  const container = box.querySelector('.virtual-items');
+  if (!spacer || !container) return;
+  const total = resultVirtualItems.length;
+  spacer.style.height = (total * RESULT_VIRTUAL_ROW_HEIGHT) + 'px';
+  const viewport = box.clientHeight || 420;
+  const start = Math.max(0, Math.floor(box.scrollTop / RESULT_VIRTUAL_ROW_HEIGHT) - RESULT_VIRTUAL_BUFFER);
+  const end = Math.min(total, start + Math.ceil(viewport / RESULT_VIRTUAL_ROW_HEIGHT) + RESULT_VIRTUAL_BUFFER * 2);
+  if (start === resultVirtualStart && end === resultVirtualEnd && container.childElementCount === end - start) return;
+  resultVirtualStart = start;
+  resultVirtualEnd = end;
+  container.style.top = (start * RESULT_VIRTUAL_ROW_HEIGHT) + 'px';
+  const fragment = document.createDocumentFragment();
+  for (let index = start; index < end; index++) {
+    const item = resultVirtualItems[index];
+    if (!item) continue;
+    if (item.kind === 'group') {
+      const header = document.createElement('div');
+      header.className = 'result-group-header';
+      header.textContent = (item.collapsed ? '▸ ' : '▾ ') + item.label + ' (' + item.count + ')';
+      header.style.cursor = 'pointer';
+      header.style.fontWeight = 'bold';
+      header.style.padding = '.4rem .6rem';
+      header.style.borderBottom = '1px solid var(--line)';
+      header.addEventListener('click', () => toggleResultGroup(item.key));
+      fragment.appendChild(header);
+    } else {
+      fragment.appendChild(createResultRow(item.entry, true));
+    }
+  }
+  container.innerHTML = '';
+  container.appendChild(fragment);
+}
+
+function bindResultVirtualScroll(box) {
+  if (box.__resultVirtualBound) return;
+  box.__resultVirtualBound = true;
+  box.addEventListener('scroll', () => {
+    if (!box.classList.contains('virtualized')) return;
+    const atBottom = box.clientHeight > 0
+      && box.scrollHeight - box.scrollTop - box.clientHeight < 40;
+    resultFollowEnabled = atBottom;
+    renderResultVirtualWindow(box);
+  });
+}
+
+function toggleResultGroup(key) {
+  if (resultCollapsedGroups.has(key)) resultCollapsedGroups.delete(key);
+  else resultCollapsedGroups.add(key);
+  rebuildResultDisplayItems();
+  const box = $('run-results');
+  if (!box) return;
+  resultVirtualStart = -1;
+  resultVirtualEnd = -1;
+  renderResultVirtualWindow(box);
+}
+
+function renderResultGroupsRich(box, groups) {
   if (groups.size <= 1) {
-    for (const entry of results) renderRow(entry);
+    for (const entries of groups.values()) {
+      for (const entry of entries) box.appendChild(createResultRow(entry, false));
+    }
     return;
   }
-
   for (const [groupName, entries] of groups) {
     const header = document.createElement('div');
     header.className = 'result-group-header';
@@ -71,54 +181,53 @@ function renderResults(results) {
     header.style.borderBottom = '1px solid var(--line)';
     const groupBody = document.createElement('div');
     groupBody.className = 'result-group-body';
-    header.addEventListener('click', () => {
-      groupBody.hidden = !groupBody.hidden;
-    });
+    header.addEventListener('click', () => { groupBody.hidden = !groupBody.hidden; });
     box.appendChild(header);
     box.appendChild(groupBody);
-    const prevBox = box;
-    // render into groupBody
-    const origAppend = box.appendChild.bind(box);
-    // temporarily redirect
-    for (const entry of entries) {
-      const passed = entry.allPassed !== false && entry.p !== false && entry.passed !== false;
-      const row = document.createElement('div');
-      row.className = 'result-item ' + (passed ? 'pass' : 'fail');
-      const icon = document.createElement('span');
-      icon.className = 'status-icon';
-      icon.textContent = passed ? '✓' : '✗';
-      const name = document.createElement('span');
-      name.className = 'result-name';
-      name.textContent = entry.name || entry.n || 'request';
-      const status = document.createElement('span');
-      status.textContent = entry.status ?? entry.s ?? '';
-      const duration = document.createElement('span');
-      duration.className = 'muted';
-      duration.textContent = entry.httpDuration ?? entry.duration ?? (entry.ht !== undefined ? entry.ht + 'ms' : (entry.d !== undefined ? entry.d + 'ms' : ''));
-      row.title = 'Click to view details';
-      row.addEventListener('click', () => showResultModal(entry));
-      row.addEventListener('contextmenu', (e) => { e.preventDefault(); showResultContextMenu(e, entry); });
-      const menuBtn = document.createElement('button');
-      menuBtn.className = 'btn secondary btn-sm';
-      menuBtn.textContent = '⋯';
-      menuBtn.style.marginLeft = 'auto';
-      menuBtn.addEventListener('click', (e) => { e.stopPropagation(); showResultContextMenu(e, entry); });
-      row.append(icon, name, status, duration, menuBtn);
-      if (Array.isArray(entry.consoleOutput) && entry.consoleOutput.length) {
-        const details = document.createElement('details');
-        const summary = document.createElement('summary');
-        summary.textContent = 'Console output';
-        details.appendChild(summary);
-        const pre = document.createElement('pre');
-        pre.textContent = entry.consoleOutput.join('\\n');
-        details.appendChild(pre);
-        details.addEventListener('click', (e) => e.stopPropagation());
-        row.appendChild(details);
-      }
-      groupBody.appendChild(row);
-    }
+    for (const entry of entries) groupBody.appendChild(createResultRow(entry, false));
   }
-  return;
+}
+
+function renderResults(results, options) {
+  const box = $('run-results');
+  if (!box) return;
+  const entries = Array.isArray(results) ? results : [];
+  const wasVirtual = box.classList.contains('virtualized');
+  const previousScroll = box.scrollTop;
+  const wasAtBottom = wasVirtual && box.clientHeight > 0
+    && box.scrollHeight - box.scrollTop - box.clientHeight < 40;
+  const follow = Boolean(options && options.follow) && resultFollowEnabled;
+  box.innerHTML = '';
+  if (!entries.length) {
+    box.classList.remove('virtualized');
+    box.textContent = 'No per-request results.';
+    resultGroupCache = null;
+    resultVirtualItems = [];
+    resultVirtualStart = -1;
+    resultVirtualEnd = -1;
+    return;
+  }
+
+  resultGroupCache = groupResults(entries);
+  const items = rebuildResultDisplayItems();
+  const virtual = entries.length > RESULT_VIRTUAL_THRESHOLD;
+  box.classList.toggle('virtualized', virtual);
+  if (!virtual) {
+    renderResultGroupsRich(box, resultGroupCache);
+    return;
+  }
+
+  ensureResultVirtualShell(box);
+  bindResultVirtualScroll(box);
+  const totalHeight = items.length * RESULT_VIRTUAL_ROW_HEIGHT;
+  const spacer = box.querySelector('.virtual-spacer');
+  if (spacer) spacer.style.height = totalHeight + 'px';
+  box.scrollTop = (follow || wasAtBottom)
+    ? Math.max(0, totalHeight - (box.clientHeight || 420))
+    : Math.min(previousScroll, Math.max(0, totalHeight - (box.clientHeight || 420)));
+  resultVirtualStart = -1;
+  resultVirtualEnd = -1;
+  renderResultVirtualWindow(box);
 }
 
 function renderStatistics(results, failedRequests) {
@@ -204,7 +313,7 @@ function pollLiveRun(runId) {
         skipped: progress.skipped,
         total: progress.total,
       });
-      renderResults(record.results || []);
+      renderResults(record.results || [], { follow: true });
       renderStatistics(record.results || [], []);
       if (record.status === 'running') {
         pollLiveRun(runId);
@@ -225,6 +334,8 @@ async function runSuite() {
   showStatus('Running suite…');
   liveLogIndex = 0;
   currentRunId = null;
+  resultFollowEnabled = true;
+  resultCollapsedGroups.clear();
   $('progress-section').hidden = false;
   $('progress-bar').style.width = '0%';
   $('stop-suite').disabled = false;
@@ -337,6 +448,8 @@ async function loadHistory() {
 
 async function loadHistoryRun(runId) {
   currentRunId = runId;
+  resultFollowEnabled = true;
+  resultCollapsedGroups.clear();
   const data = await api('/api/runs/detail?suiteId=' + encodeURIComponent(suiteId) + '&runId=' + encodeURIComponent(runId));
   renderSummaryCards(data.manifest.stats || {});
   const results = (data.summaries || []).map((summary) => ({

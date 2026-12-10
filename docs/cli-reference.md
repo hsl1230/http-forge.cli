@@ -587,13 +587,14 @@ same static bundle as `docs`; `/runner.html` adds:
 - live run polling for suite/collection/folder runs, with logs and per-request results appearing incrementally;
 - editor tabs that embed the separate collection/folder/suite/environment pages inside the top-right pane;
 - extension-style collapsible trees for Collections, Test Suites, and Environments;
+- collection import from the Collections toolbar `⇩` button or the collection context menu (Postman / HTTP Forge JSON, OpenAPI JSON/YAML, HAR, or cURL text; format auto-detected with an optional name override) and export from the collection context menu (Postman JSON, OpenAPI JSON/YAML, or a single REST Client `.http` download);
 - right-click context menus per tree node (collection, folder, request, suite, suite folder, environment), including new request/folder on collections, Run collection / Run folder (opens a suite editor for the temporary suite), Duplicate collection/folder/environment, Rename environment, and suite-folder create/rename/delete;
 - multi-collection switching and environment selection (loaded from the workspace); Set active updates the tree badge and the runner dropdown from the context menu, the runner dropdown, or the environment editor;
 - collection/folder/request create, rename, and delete actions;
 - dedicated editor pages with separate scripts:
   - `collection.html`: Overview, Variables, Authorization, Scripts
   - `folder.html`: Overview, Authorization, Scripts
-  - `suite.html`: extension-style suite layout with Suites actions, Run/Stop, live progress, a foldable flow-node tree, typed node type/editor modals (including external-suite `suite` nodes), node context menus matching the extension (edit, move up/down, open original, reset to collection, enable/disable, remove, plus `+ Child`/`+ Then`/`+ Else`/`+ Case`/`+ Default` branch actions), a searchable request picker when adding request nodes, result-row menus (edit, open original), HTML/JUnit export, and structured Results (summary cards + per-request rows grouped by collection/folder; clicking a row opens the extension-style response detail modal: status/name/meta header, Response Body with format selector and Copy, Response Headers, Request URL/method/duration/headers/body, and Tests), Statistics (HTTP response-time percentiles + error summary), and History (loadable/deletable runs) tabs. Detail content is read from the persisted run result (`/api/runs/result`), so live and history rows behave the same. Suite folders support create/rename/delete, and runs honour folder-level `_setup`/`_teardown` hook suites.
+  - `suite.html`: extension-style suite layout with Suites actions, Run/Stop, live progress, a foldable flow-node tree, typed node type/editor modals (including external-suite `suite` nodes), node context menus matching the extension (edit, move up/down, open original, reset to collection, enable/disable, remove, plus `+ Child`/`+ Then`/`+ Else`/`+ Case`/`+ Default` branch actions), a searchable request picker when adding request nodes, result-row menus (edit, open original), HTML/JUnit export, and structured Results (summary cards + per-request rows grouped by collection/folder; runs above 300 rows use a windowed list that creates only rows near the viewport while preserving group headers and collapse; clicking a row opens the extension-style response detail modal: status/name/meta header, Response Body with format selector and Copy, Response Headers, Request URL/method/duration/headers/body, and Tests; live rows without a stored result show their console output there), Statistics (HTTP response-time percentiles + error summary), and History (loadable/deletable runs) tabs. Detail content is read from the persisted run result (`/api/runs/result`), so live and history rows behave the same. Suite folders support create/rename/delete, and runs honour folder-level `_setup`/`_teardown` hook suites.
   - `environment.html`: Variables, Globals
 - a filterable workspace tree;
 - VS Code dark-theme styling aligned with the extension (header, sidebar, tabs, inputs, buttons, tables, badges, modals, context menus);
@@ -635,7 +636,11 @@ http-forge view --collection "Payments API"
 - `--open` — Open the viewer in the default browser
 
 The viewer exposes `/`, `/runner.html`, `/health`, `/api/workspace`,
-`/api/requests`, `/api/request?id=<requestId>`, and `POST /api/run`. The suite
+`/api/requests`, `/api/request?id=<requestId>`, and `POST /api/run`. Collection
+transfer is exposed as `POST /api/collections/import` (JSON body with
+`content`, optional `filename`, `type` (`auto`/`postman`/`openapi`/`har`/`curl`),
+and `name`) and `GET /api/collections/:id/export?format=json|openapi|rest-client`
+(`openapi` also accepts `as=yaml`). The suite
 editor also exposes `GET /api/suites/:id/external` (external block/script refs),
 `POST /api/suites/:id/external` (create a ref), and
 `GET`/`PUT /api/suites/:id/external/file?kind=block|script&ref=...` (read/write

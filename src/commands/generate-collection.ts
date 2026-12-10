@@ -25,10 +25,10 @@ import {
   NestDiscoveryProvider,
   SpringDiscoveryProvider,
   type IOpenApiImporter,
-  type UnifiedRequest,
 } from '@http-forge/core';
 import * as path from 'path';
 import { outputResult } from '../output/format';
+import { hydrateParsedCollection } from '../services/collection-import-service';
 
 export async function handleGenerateCollection(args: string[]): Promise<void> {
   if (args[0] === '--help' || args[0] === '-h') {
@@ -213,7 +213,7 @@ export async function handleGenerateCollection(args: string[]): Promise<void> {
       const name = collectionName ?? 'Imported from HAR';
       const created = await container.collection.createCollection(name);
 
-      await hydrateCollection(created, collection.items, container);
+      await hydrateParsedCollection(container, created, collection.items);
 
       const requestCount = countRequests(created.items);
 
@@ -341,53 +341,6 @@ async function runAiEnhancement(
     if (outputFormat === 'table') process.stderr.write(`  ${msg}\n`);
   });
   if (outputFormat === 'table') process.stderr.write('AI enhancement complete.\n');
-}
-
-// ─── HAR helper ───────────────────────────────────────────────────────────────
-
-/**
- * Recreate a parsed HAR collection (folders by hostname + requests) using the
- * collection service so it gets persisted and id-tracked like any other import.
- */
-async function hydrateCollection(
-  collection: import('@http-forge/core').Collection,
-  items: Array<import('@http-forge/core').UnifiedFolder | UnifiedRequest>,
-  container: ReturnType<typeof import('@http-forge/core').createNodeContainer>
-): Promise<void> {
-  for (const item of items) {
-    if (item.type === 'folder') {
-      const folder = await container.collection.createFolder({
-        collectionId: collection.id,
-        name: item.name,
-      });
-      for (const child of item.items ?? []) {
-        if (child.type === 'request') {
-          await createHarRequest(container, collection.id, folder.id, child);
-        }
-      }
-    } else if (item.type === 'request') {
-      await createHarRequest(container, collection.id, undefined, item);
-    }
-  }
-}
-
-async function createHarRequest(
-  container: ReturnType<typeof import('@http-forge/core').createNodeContainer>,
-  collectionId: string,
-  parentId: string | undefined,
-  req: UnifiedRequest
-): Promise<void> {
-  const options: any = {
-    collectionId,
-    parentId,
-    name: req.name,
-    method: req.method,
-    url: req.url,
-  };
-  if (req.headers?.length) options.headers = req.headers;
-  if (req.query?.length) options.query = req.query;
-  if (req.body) options.body = req.body;
-  await container.collection.createRequest(options);
 }
 
 export async function handleGenerateCollectionFromDiscovery(args: string[]): Promise<void> {

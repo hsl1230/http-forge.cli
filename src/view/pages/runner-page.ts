@@ -10,6 +10,7 @@ import { RUNNER_RUNS_SCRIPT } from '../scripts/runner-runs';
 import { RUNNER_INIT_SCRIPT } from '../scripts/runner-init';
 import { RUNNER_COMPLETION_SCRIPT } from '../scripts/runner-completion';
 import { RUNNER_CONTEXT_MENUS_SCRIPT } from '../scripts/runner-context-menus';
+import { RUNNER_IMPORT_EXPORT_SCRIPT } from '../scripts/runner-import-export';
 import { RUNNER_TREE_SCRIPT } from '../scripts/runner-tree';
 import { RUNNER_STYLES } from '../styles/runner-styles';
 import type { ViewerWorkspace } from '../common/types';
@@ -36,6 +37,7 @@ export function renderRunnerPage(collectionName: string, workspace: ViewerWorksp
         <div class="tree-header">
           <span>Collections</span>
           <div class="tree-actions">
+            <button id="import-collection" title="Import collection">⇩</button>
             <button id="new-collection" title="New collection">＋</button>
             <button id="run-collection" title="Run selected collection">▶</button>
             <button id="refresh-collections" title="Refresh collections">⟳</button>
@@ -145,8 +147,30 @@ export function renderRunnerPage(collectionName: string, workspace: ViewerWorksp
       </div>
     </div>
   </div>
+  <div id="import-collection-modal" class="modal-backdrop" hidden>
+    <div class="modal-card">
+      <h3>Import collection</h3>
+      <label for="import-collection-file">File (Postman, OpenAPI, HTTP Forge JSON, or HAR)</label>
+      <input id="import-collection-file" type="file" accept=".json,.har,.yaml,.yml,.txt">
+      <label for="import-collection-type">Format</label>
+      <select id="import-collection-type">
+        <option value="auto">Auto-detect</option>
+        <option value="postman">Postman / HTTP Forge JSON</option>
+        <option value="openapi">OpenAPI (JSON or YAML)</option>
+        <option value="har">HAR archive</option>
+        <option value="curl">cURL command</option>
+      </select>
+      <label for="import-collection-name">Name (optional)</label>
+      <input id="import-collection-name" type="text" placeholder="Use the name from the file">
+      <div class="panel-actions">
+        <button id="import-collection-submit" class="primary" disabled>Import</button>
+        <button id="import-collection-cancel" class="secondary">Cancel</button>
+      </div>
+      <div id="import-collection-status" class="muted"></div>
+    </div>
+  </div>
   <script>window.__FORGE_VIEWER__ = ${safeJsonForScript(workspace)};</script>
-  <script>${RUNNER_CORE_SCRIPT}${RUNNER_AUTH_SCRIPT}${RUNNER_CRUD_SCRIPT}${RUNNER_EDITORS_SCRIPT}${RUNNER_LIVE_SCRIPT}${RUNNER_MODALS_SCRIPT}${RUNNER_RUNS_SCRIPT}${RUNNER_TREE_SCRIPT}${RUNNER_COMPLETION_SCRIPT}${RUNNER_CONTEXT_MENUS_SCRIPT}${RUNNER_INIT_SCRIPT}
+  <script>${RUNNER_CORE_SCRIPT}${RUNNER_AUTH_SCRIPT}${RUNNER_CRUD_SCRIPT}${RUNNER_EDITORS_SCRIPT}${RUNNER_LIVE_SCRIPT}${RUNNER_MODALS_SCRIPT}${RUNNER_RUNS_SCRIPT}${RUNNER_TREE_SCRIPT}${RUNNER_COMPLETION_SCRIPT}${RUNNER_IMPORT_EXPORT_SCRIPT}${RUNNER_CONTEXT_MENUS_SCRIPT}${RUNNER_INIT_SCRIPT}
 init().catch((error) => { console.error(error); document.body.innerHTML = '<pre style="padding:1rem;color:#b91c1c">' + esc(String(error && error.stack ? error.stack : error)) + '</pre>'; });</script>
 </body>
 </html>`;

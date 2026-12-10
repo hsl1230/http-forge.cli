@@ -10,17 +10,16 @@ what is still open.
   actions (reliable replacement for HTML5 drag-and-drop, which was removed).
 - Result list **grouping**: results group by collection/group path with
   collapsible headers; single-group runs render flat.
+- Collection **import/export** in the runner: toolbar/context-menu upload for
+  Postman / HTTP Forge JSON, OpenAPI (JSON/YAML), HAR, and cURL; collection
+  context-menu downloads for Postman JSON, OpenAPI (JSON/YAML), and a single
+  REST Client `.http` file.
+- Result **virtualization**: runs above 300 rows render only the rows near the
+  viewport (fixed-height rows + spacer), preserving group headers, collapse,
+  detail modals, and context menus. Smaller runs keep rich rows.
 
 ## Still open
-### Collection import/export dialogs in runner (`src/view/scripts/`)
-- Import/export exist as CLI commands but not in the runner UI.
-- Target: context-menu items "Import collection" (file picker → POST) and
-  "Export collection" (download JSON/OpenAPI/REST Client).
-- Server: verify/add import/export routes.
-
-### Result virtualization (very large runs)
-- `renderResults` renders every row; grouping is implemented but a windowed
-  renderer is not. Only matters for multi-thousand-result runs.
+None.
 
 ## Notes
 - Keep edits surgical and consistent with the SOLID module layout.

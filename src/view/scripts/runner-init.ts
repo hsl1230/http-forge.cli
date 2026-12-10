@@ -52,6 +52,13 @@ async function init() {
   $('history-close').addEventListener('click', () => { $('history-modal').hidden = true; });
   $('history-modal').addEventListener('click', (event) => { if (event.target === $('history-modal')) $('history-modal').hidden = true; });
   $('new-collection').addEventListener('click', createCollection);
+  $('import-collection').addEventListener('click', openImportCollectionDialog);
+  $('import-collection-file').addEventListener('change', updateImportCollectionSubmit);
+  $('import-collection-submit').addEventListener('click', () => submitImportCollection().catch(showError));
+  $('import-collection-cancel').addEventListener('click', closeImportCollectionDialog);
+  $('import-collection-modal').addEventListener('click', (event) => {
+    if (event.target === $('import-collection-modal')) closeImportCollectionDialog();
+  });
   $('new-folder').addEventListener('click', createFolder);
   $('new-request').addEventListener('click', createRequest);
   $('rename-item').addEventListener('click', renameItem);

@@ -86,6 +86,8 @@ pre{background:var(--bg);padding:.8rem;overflow:auto;border-radius:.4rem;max-hei
 .modal-backdrop[hidden]{display:none !important}
 .modal-card{background:Canvas;color:inherit;border:1px solid var(--line);border-radius:.5rem;padding:1rem;max-width:780px;width:calc(100vw - 2rem);max-height:86vh;overflow:auto;box-shadow:0 12px 40px #0005}
 .modal-card h3{margin-top:0}
+#import-collection-modal label{display:block;margin:.6rem 0 .25rem;font-size:.85rem;color:#777}
+#import-collection-modal input[type=file],#import-collection-modal select,#import-collection-modal input[type=text]{width:100%}
 .history-list{display:flex;flex-direction:column;gap:.5rem;max-height:60vh;overflow:auto}
 .history-item{display:flex;align-items:center;gap:.5rem;padding:.4rem .6rem;border:1px solid var(--line);border-radius:.3rem}
 .history-item .grow{flex:1}
