@@ -70,6 +70,28 @@ aside input{width:100%;padding:.45rem .6rem;font:inherit;margin-bottom:.6rem}
 .tabs button.active{border-bottom-color:var(--accent);font-weight:600}
 .kv{display:flex;flex-direction:column;gap:.35rem;margin-bottom:.6rem}
 .kv-row{display:grid;grid-template-columns:minmax(120px,1fr) minmax(160px,2fr) auto;gap:.35rem}
+.body-type-selector{display:flex;flex-wrap:wrap;gap:.25rem .75rem;align-items:center;border-bottom:1px solid var(--line);padding-bottom:.5rem;margin-bottom:.7rem}
+.body-type-option{display:flex;align-items:center;gap:.3rem;font-size:.9rem;cursor:pointer}
+.body-type-option input{width:auto;margin:0}
+.raw-format-selector{display:flex;align-items:center;gap:.4rem;margin-left:auto}
+.raw-format-selector select{width:auto}
+.body-panel{display:none;flex-direction:column;gap:.5rem;min-height:0}
+.body-panel.active{display:flex}
+.body-placeholder{padding:2rem;text-align:center;color:#777}
+.param-list{display:flex;flex-direction:column;gap:.35rem;margin-bottom:.6rem}
+.param-row{display:flex;gap:.35rem;align-items:center}
+.param-row .key{flex:1;min-width:120px}
+.param-row .value,.param-row .text-value{flex:2;min-width:160px}
+.param-row .type-select{width:80px}
+.param-row .param-checkbox{width:auto;margin:0}
+.param-row .remove-btn{padding:.2rem .45rem}
+.form-data-row .file-value{display:none;flex:2;align-items:center;gap:.35rem;min-width:0}
+.form-data-row.file-type .text-value{display:none}
+.form-data-row.file-type .file-value{display:flex}
+.form-data-row .file-name{color:#777;font-size:.8rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.body-raw-editor .monaco-editor-wrapper{height:320px !important}
+.binary-upload{display:flex;align-items:center;gap:.6rem}
+.binary-upload .file-name{color:#777}
 .kv-row input,textarea,select{font:inherit;padding:.38rem .5rem;border:1px solid var(--line);border-radius:.3rem;background:Canvas;color:inherit}
 textarea{width:100%;min-height:220px;font-family:ui-monospace,SFMono-Regular,monospace;font-size:.86rem}
 button{font:inherit;padding:.4rem .75rem;border-radius:.35rem;border:1px solid var(--line);background:var(--bg);cursor:pointer}

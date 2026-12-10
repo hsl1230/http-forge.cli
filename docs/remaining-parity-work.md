@@ -21,6 +21,11 @@ what is still open.
   and **Run all suites in folder** build the same temporary composite plans as
   VS Code (`Folder: <name>` / `Selected Suites (<n>)`, folder hooks once per
   folder, stable `composite-*` ids) and open them in the suite editor.
+- **Request Body tab**: the runner now has the extension's body type selector,
+  raw format selector, form-data/URL-encoded field editors, binary picker, and
+  GraphQL Query/Variables editors. Save and Run use the canonical `RequestBody`
+  shape; core `runRequest` accepts structured body overrides and the Node HTTP
+  client sends form-data as multipart.
 
 ## Still open
 None.

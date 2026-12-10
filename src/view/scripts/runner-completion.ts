@@ -30,7 +30,9 @@ function variableCompletions(token) {
 }
 
 function bodyCompletionProvider(detail) {
-  const originalKeys = detail.body ? collectJsonKeys(parseJsonSafe(detail.body.content)) : new Set();
+  const content = detail.body ? detail.body.content : undefined;
+  const parsed = typeof content === 'string' ? parseJsonSafe(content) : content;
+  const originalKeys = detail.body ? collectJsonKeys(parsed) : new Set();
   const isGraphql = detail.body && detail.body.type === 'graphql';
 
   return (text, pos, force) => {

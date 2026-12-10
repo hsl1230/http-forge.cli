@@ -14,9 +14,7 @@ async function runSelected() {
   };
   const scripts = collectMountedScripts();
   if (scripts) payload.scripts = scripts;
-  const bodyEditor = $('body-editor');
-  const originalBody = (state.detail && state.detail.body && state.detail.body.content) || '';
-  if (bodyEditor && bodyEditor.value !== originalBody) payload.body = bodyEditor.value;
+  payload.body = collectRequestBody();
   const runButton = $('run');
   runButton.disabled = true;
   runButton.textContent = 'Running…';

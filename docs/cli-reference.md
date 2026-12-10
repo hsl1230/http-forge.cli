@@ -600,7 +600,10 @@ same static bundle as `docs`; `/runner.html` adds:
 - VS Code dark-theme styling aligned with the extension (header, sidebar, tabs, inputs, buttons, tables, badges, modals, context menus);
 - request saving back to the collection;
 - editable method, URL, query parameters, headers, body, variables, pre-request
-  and post-response scripts, and request settings;
+  and post-response scripts, and request settings; the Body tab mirrors the
+  extension with `none` / `form-data` / `x-www-form-urlencoded` / `raw` /
+  `binary` / `GraphQL` types, a raw format selector, structured field editors,
+  and GraphQL Query/Variables editors;
 - completion for header names/values, query names, environment variable names
   (including environment editor value fields), JSON body keys, and common `pm`
   script APIs (`Ctrl/Cmd+Space`);

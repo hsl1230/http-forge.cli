@@ -2,7 +2,7 @@ import type { ServiceContainer } from '@http-forge/core';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { runRequest } from '@http-forge/core';
 import { sendJson, readJsonObject, readBody } from '../../common/http-helpers';
-import { toScripts, toSettings, toStringRecord, toUnknownRecord, HTTP_METHODS } from '../../common/request-mappers';
+import { toRequestBody, toScripts, toSettings, toStringRecord, toUnknownRecord, HTTP_METHODS } from '../../common/request-mappers';
 
 export interface RunRouteContext {
   container: ServiceContainer;
@@ -64,6 +64,9 @@ export async function handleRunRoutes(
   }
   const scriptsOverride = toScripts(payload.scripts);
   const settingsOverride = toSettings(payload.settings);
+  const bodyOverride = typeof payload.body === 'string'
+    ? (payload.body.length > 0 ? payload.body : undefined)
+    : toRequestBody(payload.body);
   const result = await ctx.runWithLock
     ? await ctx.runWithLock(() => runRequest({
         workspaceFolder: parsed.workspace,
@@ -73,7 +76,7 @@ export async function handleRunRoutes(
         headers: toStringRecord(payload.headers),
         query: toStringRecord(payload.query),
         variables: { ...ctx.sessionVariables, ...toUnknownRecord(payload.variables) },
-        ...(typeof payload.body === 'string' && payload.body.length > 0 ? { body: payload.body } : {}),
+        ...(bodyOverride !== undefined ? { body: bodyOverride } : {}),
         ...(method ? { method } : {}),
         ...(urlOverride ? { url: urlOverride } : {}),
         ...(scriptsOverride ? { scripts: scriptsOverride as any } : {}),
@@ -90,7 +93,7 @@ export async function handleRunRoutes(
         headers: toStringRecord(payload.headers),
         query: toStringRecord(payload.query),
         variables: { ...ctx.sessionVariables, ...toUnknownRecord(payload.variables) },
-        ...(typeof payload.body === 'string' && payload.body.length > 0 ? { body: payload.body } : {}),
+        ...(bodyOverride !== undefined ? { body: bodyOverride } : {}),
         ...(method ? { method } : {}),
         ...(urlOverride ? { url: urlOverride } : {}),
         ...(scriptsOverride ? { scripts: scriptsOverride as any } : {}),

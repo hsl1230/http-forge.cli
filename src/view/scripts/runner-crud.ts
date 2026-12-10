@@ -145,7 +145,6 @@ async function loadRequests(options) {
 
 async function saveSelected() {
   if (!state.selectedId || !state.detail) return;
-  const bodyEditor = $('body-editor');
   const payload = {
     method: $('method-editor').value,
     url: $('url-editor').value,
@@ -158,24 +157,8 @@ async function saveSelected() {
   if (scripts) payload.scripts = scripts;
   const auth = collectAuth('request', state.detail.auth);
   if (auth) payload.auth = auth;
-  if (bodyEditor) {
-    const originalBody = state.detail.body || null;
-    const originalContent = originalBody
-      ? (typeof originalBody.content === 'string' ? originalBody.content : JSON.stringify(originalBody.content ?? '', null, 2))
-      : '';
-    const isGet = String(payload.method || '').toUpperCase() === 'GET';
-    if (isGet && !bodyEditor.value.trim()) {
-      // A GET never stores an empty body (matches the extension): clear it.
-      payload.body = null;
-    } else if (bodyEditor.value !== originalContent) {
-      // Only persist an edited body so an untouched structured body is kept as-is.
-      payload.body = {
-        type: (originalBody && originalBody.type) || 'raw',
-        format: (originalBody && originalBody.format) || 'json',
-        content: bodyEditor.value,
-      };
-    }
-  }
+  const body = collectRequestBody();
+  if (body) payload.body = body;
   if (state.suiteRequest) {
     await api(
       '/api/suites/' + encodeURIComponent(state.suiteRequest.suiteId) +

@@ -1,4 +1,367 @@
 export const RUNNER_EDITORS_SCRIPT = `
+function bodyRawLanguage(format) {
+  if (format === 'json') return 'json';
+  if (format === 'xml') return 'xml';
+  if (format === 'html') return 'html';
+  if (format === 'javascript') return 'javascript';
+  return 'plaintext';
+}
+
+function bodyEntryRow(container, entry, kind) {
+  const item = entry || {};
+  const row = document.createElement('div');
+  row.className = 'param-row' + (kind === 'form-data' ? ' form-data-row' : '');
+
+  const enabled = document.createElement('input');
+  enabled.type = 'checkbox';
+  enabled.className = 'param-checkbox';
+  enabled.checked = item.enabled !== false;
+  enabled.title = 'Include in request';
+
+  const key = document.createElement('input');
+  key.type = 'text';
+  key.className = 'key';
+  key.placeholder = 'Key';
+  key.value = typeof item.key === 'string' ? item.key : '';
+
+  row.append(enabled, key);
+
+  if (kind === 'form-data') {
+    const type = document.createElement('select');
+    type.className = 'type-select';
+    for (const value of ['text', 'file']) {
+      const option = document.createElement('option');
+      option.value = value;
+      option.textContent = value === 'file' ? 'File' : 'Text';
+      type.appendChild(option);
+    }
+    type.value = item.type === 'file' ? 'file' : 'text';
+
+    const textValue = document.createElement('input');
+    textValue.type = 'text';
+    textValue.className = 'text-value';
+    textValue.placeholder = 'Value';
+    textValue.value = typeof item.value === 'string' && item.type !== 'file' ? item.value : '';
+
+    const fileValue = document.createElement('div');
+    fileValue.className = 'file-value';
+    const fileInput = document.createElement('input');
+    fileInput.type = 'file';
+    fileInput.className = 'file-input';
+    fileInput.hidden = true;
+    const selectFile = document.createElement('button');
+    selectFile.type = 'button';
+    selectFile.className = 'secondary select-file-btn';
+    selectFile.textContent = 'Select';
+    const fileName = document.createElement('span');
+    fileName.className = 'file-name';
+    fileName.textContent = item.type === 'file' && typeof item.value === 'string' && item.value
+      ? item.value
+      : 'No file selected';
+    selectFile.addEventListener('click', () => fileInput.click());
+    fileInput.addEventListener('change', () => {
+      if (!fileInput.files || !fileInput.files.length) return;
+      row.__file = fileInput.files[0];
+      fileName.textContent = row.__file.name;
+    });
+    fileValue.append(fileInput, selectFile, fileName);
+    row.append(type, textValue, fileValue);
+
+    const syncType = () => row.classList.toggle('file-type', type.value === 'file');
+    type.addEventListener('change', syncType);
+    syncType();
+  } else {
+    const value = document.createElement('input');
+    value.type = 'text';
+    value.className = 'value';
+    value.placeholder = 'Value';
+    value.value = typeof item.value === 'string' ? item.value : '';
+    row.append(value);
+  }
+
+  const remove = document.createElement('button');
+  remove.type = 'button';
+  remove.className = 'secondary remove-btn';
+  remove.title = 'Remove';
+  remove.textContent = '×';
+  remove.addEventListener('click', () => row.remove());
+  row.appendChild(remove);
+  container.appendChild(row);
+  return row;
+}
+
+function collectBodyRows(container, kind) {
+  const entries = [];
+  if (!container) return entries;
+  container.querySelectorAll('.param-row').forEach((row) => {
+    const key = row.querySelector('.key').value.trim();
+    if (!key) return;
+    const enabled = row.querySelector('.param-checkbox').checked;
+    if (kind === 'form-data') {
+      const type = row.querySelector('.type-select').value === 'file' ? 'file' : 'text';
+      const fileName = row.querySelector('.file-name');
+      const value = type === 'file'
+        ? (row.__file ? row.__file.name : (fileName && fileName.textContent !== 'No file selected' ? fileName.textContent : ''))
+        : row.querySelector('.text-value').value;
+      entries.push({ key, value, type, enabled });
+    } else {
+      entries.push({ key, value: row.querySelector('.value').value, enabled });
+    }
+  });
+  return entries;
+}
+
+function collectRequestBody() {
+  const checked = document.querySelector('input[name="body-type"]:checked');
+  const type = checked ? checked.value : 'none';
+  if (type === 'none') return { type: 'none', content: null };
+  if (type === 'raw') {
+    const editor = $('body-editor');
+    const format = $('raw-format');
+    return { type, format: format ? format.value : 'json', content: editor ? editor.value : '' };
+  }
+  if (type === 'form-data') return { type, content: collectBodyRows($('form-data-list'), 'form-data') };
+  if (type === 'x-www-form-urlencoded') return { type, content: collectBodyRows($('urlencoded-list'), 'urlencoded') };
+  if (type === 'binary') {
+    const name = $('selected-file-name');
+    return {
+      type,
+      content: name && name.textContent !== 'No file selected' ? name.textContent : null,
+    };
+  }
+  if (type === 'graphql') {
+    const query = $('graphql-query-editor');
+    const variables = $('graphql-variables-editor');
+    const original = state.detail && state.detail.body && state.detail.body.type === 'graphql'
+      && state.detail.body.content && typeof state.detail.body.content === 'object'
+      ? state.detail.body.content
+      : {};
+    return {
+      type,
+      content: {
+        query: query ? query.value : '',
+        variables: variables ? variables.value : '',
+        ...(original.operationName ? { operationName: original.operationName } : {}),
+      },
+    };
+  }
+  return null;
+}
+
+function renderBodyPane(box, detail) {
+  const body = detail.body && typeof detail.body === 'object' ? detail.body : null;
+  const currentType = body && body.type ? body.type : 'none';
+  const currentFormat = body && body.format ? body.format : 'json';
+
+  const selector = document.createElement('div');
+  selector.className = 'body-type-selector';
+
+  const types = [
+    ['none', 'none'],
+    ['form-data', 'form-data'],
+    ['x-www-form-urlencoded', 'x-www-form-urlencoded'],
+    ['raw', 'raw'],
+    ['binary', 'binary'],
+    ['graphql', 'GraphQL'],
+  ];
+  for (const [value, label] of types) {
+    const option = document.createElement('label');
+    option.className = 'body-type-option';
+    const radio = document.createElement('input');
+    radio.type = 'radio';
+    radio.name = 'body-type';
+    radio.value = value;
+    radio.checked = value === currentType;
+    const text = document.createElement('span');
+    text.textContent = label;
+    option.append(radio, text);
+    selector.appendChild(option);
+  }
+
+  const formatSelector = document.createElement('div');
+  formatSelector.className = 'raw-format-selector';
+  const formatSelect = document.createElement('select');
+  formatSelect.id = 'raw-format';
+  for (const [value, label] of [['json', 'JSON'], ['text', 'Text'], ['xml', 'XML'], ['html', 'HTML'], ['javascript', 'JavaScript']]) {
+    const option = document.createElement('option');
+    option.value = value;
+    option.textContent = label;
+    formatSelect.appendChild(option);
+  }
+  formatSelect.value = currentFormat;
+  formatSelector.appendChild(formatSelect);
+  selector.appendChild(formatSelector);
+
+  const content = document.createElement('div');
+  content.className = 'body-content';
+  const panels = {};
+  const addPanel = (name) => {
+    const panel = document.createElement('div');
+    panel.className = 'body-panel';
+    panel.dataset.bodyPanel = name;
+    content.appendChild(panel);
+    panels[name] = panel;
+    return panel;
+  };
+
+  const nonePanel = addPanel('none');
+  const placeholder = document.createElement('div');
+  placeholder.className = 'body-placeholder';
+  const placeholderText = document.createElement('span');
+  placeholderText.textContent = 'This request does not have a body';
+  placeholder.appendChild(placeholderText);
+  nonePanel.appendChild(placeholder);
+
+  const formPanel = addPanel('form-data');
+  const formList = document.createElement('div');
+  formList.id = 'form-data-list';
+  formList.className = 'param-list';
+  formPanel.appendChild(formList);
+  const formEntries = body && body.type === 'form-data' && Array.isArray(body.content) ? body.content : [];
+  for (const entry of formEntries) bodyEntryRow(formList, entry, 'form-data');
+  const addForm = document.createElement('button');
+  addForm.type = 'button';
+  addForm.className = 'secondary add-param-btn';
+  addForm.textContent = '+ Add Field';
+  addForm.addEventListener('click', () => bodyEntryRow(formList, {}, 'form-data'));
+  formPanel.appendChild(addForm);
+
+  const urlencodedPanel = addPanel('x-www-form-urlencoded');
+  const urlencodedList = document.createElement('div');
+  urlencodedList.id = 'urlencoded-list';
+  urlencodedList.className = 'param-list';
+  urlencodedPanel.appendChild(urlencodedList);
+  const urlencodedEntries = body && body.type === 'x-www-form-urlencoded'
+    ? (Array.isArray(body.content) ? body.content : (typeof body.content === 'string' && body.content
+        ? body.content.split('&').map((pair) => {
+            const parts = pair.split('=');
+            return { key: decodeURIComponent(parts[0] || ''), value: decodeURIComponent(parts[1] || ''), enabled: true };
+          }).filter((entry) => entry.key)
+        : []))
+    : [];
+  for (const entry of urlencodedEntries) bodyEntryRow(urlencodedList, entry, 'urlencoded');
+  const addUrlencoded = document.createElement('button');
+  addUrlencoded.type = 'button';
+  addUrlencoded.className = 'secondary add-param-btn';
+  addUrlencoded.textContent = '+ Add Field';
+  addUrlencoded.addEventListener('click', () => bodyEntryRow(urlencodedList, {}, 'urlencoded'));
+  urlencodedPanel.appendChild(addUrlencoded);
+
+  const rawPanel = addPanel('raw');
+  const rawContent = body && body.type === 'raw'
+    ? (typeof body.content === 'string' ? body.content : (body.content == null ? '' : JSON.stringify(body.content, null, 2)))
+    : '';
+  let rawContainer = null;
+  let rawTextarea = null;
+  const ensureRawEditor = () => {
+    if (rawTextarea) return;
+    rawContainer = document.createElement('div');
+    rawContainer.className = 'body-raw-editor';
+    rawTextarea = mountMonacoEditor(rawContainer, 'body-editor', rawContent, bodyRawLanguage(formatSelect.value), null);
+    attachCompletion(rawTextarea, bodyCompletionProvider(detail));
+    rawPanel.appendChild(rawContainer);
+  };
+
+  const binaryPanel = addPanel('binary');
+  const binaryUpload = document.createElement('div');
+  binaryUpload.className = 'binary-upload';
+  const binaryInput = document.createElement('input');
+  binaryInput.type = 'file';
+  binaryInput.id = 'binary-file-input';
+  binaryInput.hidden = true;
+  const binarySelect = document.createElement('button');
+  binarySelect.type = 'button';
+  binarySelect.id = 'select-file-btn';
+  binarySelect.className = 'secondary';
+  binarySelect.textContent = 'Select File';
+  const binaryName = document.createElement('span');
+  binaryName.id = 'selected-file-name';
+  binaryName.className = 'file-name';
+  binaryName.textContent = body && body.type === 'binary' && typeof body.content === 'string' && body.content
+    ? body.content
+    : 'No file selected';
+  binarySelect.addEventListener('click', () => binaryInput.click());
+  binaryInput.addEventListener('change', () => {
+    if (!binaryInput.files || !binaryInput.files.length) return;
+    binaryName.textContent = binaryInput.files[0].name;
+  });
+  binaryUpload.append(binaryInput, binarySelect, binaryName);
+  binaryPanel.appendChild(binaryUpload);
+
+  const graphqlPanel = addPanel('graphql');
+  let graphqlReady = false;
+  const ensureGraphql = () => {
+    if (graphqlReady) return;
+    graphqlReady = true;
+    const graphqlContent = body && body.type === 'graphql' && body.content && typeof body.content === 'object'
+      ? body.content
+      : {};
+    const graphqlContainer = document.createElement('div');
+    graphqlContainer.className = 'scripts-tabs-container';
+    graphqlContainer.style.height = '320px';
+    const graphqlTabs = document.createElement('div');
+    graphqlTabs.className = 'script-tabs-vertical';
+    const queryTab = document.createElement('button');
+    queryTab.type = 'button';
+    queryTab.className = 'script-tab-vertical active';
+    queryTab.innerHTML = '<span class="script-tab-icon">\u27e8</span><span class="script-tab-label">Query</span>';
+    const variablesTab = document.createElement('button');
+    variablesTab.type = 'button';
+    variablesTab.className = 'script-tab-vertical';
+    variablesTab.innerHTML = '<span class="script-tab-icon">{}</span><span class="script-tab-label">Variables</span>';
+    graphqlTabs.append(queryTab, variablesTab);
+    const graphqlPanels = document.createElement('div');
+    graphqlPanels.className = 'script-panels';
+    const queryPanel = document.createElement('div');
+    queryPanel.className = 'script-tab-panel active';
+    const variablesPanel = document.createElement('div');
+    variablesPanel.className = 'script-tab-panel';
+    const queryInitial = typeof graphqlContent.query === 'string' ? graphqlContent.query : '';
+    const variablesInitial = typeof graphqlContent.variables === 'string'
+      ? graphqlContent.variables
+      : (graphqlContent.variables ? JSON.stringify(graphqlContent.variables, null, 2) : '');
+    const queryTextarea = mountMonacoEditor(queryPanel, 'graphql-query-editor', queryInitial, 'graphql', null);
+    const variablesTextarea = mountMonacoEditor(variablesPanel, 'graphql-variables-editor', variablesInitial, 'json', null);
+    attachCompletion(queryTextarea, bodyCompletionProvider(detail));
+    attachCompletion(variablesTextarea, bodyCompletionProvider(detail));
+    graphqlPanels.append(queryPanel, variablesPanel);
+    graphqlContainer.append(graphqlTabs, graphqlPanels);
+    graphqlPanel.appendChild(graphqlContainer);
+    const activateGraphql = (which) => {
+      queryTab.classList.toggle('active', which === 'query');
+      variablesTab.classList.toggle('active', which === 'variables');
+      queryPanel.classList.toggle('active', which === 'query');
+      variablesPanel.classList.toggle('active', which === 'variables');
+    };
+    queryTab.addEventListener('click', () => activateGraphql('query'));
+    variablesTab.addEventListener('click', () => activateGraphql('variables'));
+  };
+
+  const show = (type) => {
+    for (const name of Object.keys(panels)) {
+      panels[name].classList.toggle('active', name === type);
+    }
+    formatSelector.style.display = type === 'raw' ? 'flex' : 'none';
+    if (type === 'raw') ensureRawEditor();
+    if (type === 'graphql') ensureGraphql();
+  };
+  selector.querySelectorAll('input[name="body-type"]').forEach((radio) => {
+    radio.addEventListener('change', () => {
+      if (radio.checked) show(radio.value);
+    });
+  });
+  formatSelect.addEventListener('change', () => {
+    const editor = rawContainer ? rawContainer.__monacoEditor : null;
+    const model = editor && editor.getModel ? editor.getModel() : null;
+    if (model && window.monaco && window.monaco.editor && window.monaco.editor.setModelLanguage) {
+      window.monaco.editor.setModelLanguage(model, bodyRawLanguage(formatSelect.value));
+    }
+  });
+
+  box.append(selector, content);
+  show(currentType);
+}
+
 function renderRequest() {
   const detail = state.detail;
   if (!detail) return;
@@ -55,19 +418,7 @@ function renderRequest() {
       valueProvider: inputCompletionProvider('header-value'),
     });
   });
-  pane('body', (box) => {
-    const label = document.createElement('p');
-    label.className = 'muted';
-    label.textContent = detail.body
-      ? 'Body override (' + detail.body.type + (detail.body.format ? '/' + detail.body.format : '') + '). Edit the content sent for this run.'
-      : 'This request has no saved body. You can still send a raw body override.';
-    const textarea = document.createElement('textarea');
-    textarea.id = 'body-editor';
-    textarea.placeholder = detail.body ? '' : 'Optional raw body override…';
-    textarea.value = detail.body?.content || '';
-    attachCompletion(textarea, bodyCompletionProvider(detail));
-    box.append(label, textarea);
-  });
+  pane('body', (box) => renderBodyPane(box, detail));
   pane('auth', (box) => {
     hint(box, 'Request authorization. Changes are saved with the request.');
     authEditor(box, detail.auth, 'request');

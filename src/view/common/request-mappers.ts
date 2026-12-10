@@ -37,10 +37,9 @@ export function toRequestDetail(summary: RequestDetailSummary, request: Collecti
       ? {
           type: body.type,
           format: body.format,
-          // A null/undefined content means "no content", not the JSON string `""`.
-          content: typeof body.content === 'string'
-            ? body.content
-            : (body.content == null ? '' : JSON.stringify(body.content, null, 2)),
+          // Preserve structured content (form fields, GraphQL query/variables)
+          // so the editor can round-trip it; raw bodies stay strings.
+          content: body.content ?? (body.type === 'raw' ? '' : null),
         }
       : null,
   };
