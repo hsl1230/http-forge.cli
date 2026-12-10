@@ -121,28 +121,77 @@ function renderSuitePreview(container, preview, node) {
     list.appendChild(empty);
   }
   for (const child of previewNodes) {
-    const card = document.createElement('div');
-    card.className = 'flow-node';
-    card.style.opacity = '0.85';
-    const title = document.createElement('div');
-    title.className = 'flow-title';
-    const icon = document.createElement('span');
-    icon.className = 'flow-node-icon';
-    icon.textContent = { request: '\\u{1F310}', script: '\\u26A1', if: '\\u25C7', for: '\\u21BB', while: '\\u21BA', switch: '\\u21CC', block: '\\u25A3', suite: '\\u{1F4C1}' }[child && child.type] || '\\u2022';
-    const type = document.createElement('span');
-    type.className = 'method';
-    type.textContent = (child && child.type) || 'node';
-    const label = document.createElement('strong');
-    label.textContent = nodeName(child || {});
-    title.append(icon, type, label);
-    card.appendChild(title);
-    const summary = document.createElement('div');
-    summary.className = 'muted';
-    summary.textContent = nodeSummary(child);
-    card.appendChild(summary);
-    list.appendChild(card);
+    appendPreviewNode(list, child);
   }
   container.appendChild(list);
+}
+
+/** Child lists for a read-only preview card (branches are labelled). */
+function previewBranchLists(node) {
+  const lists = [];
+  if (Array.isArray(node.then)) lists.push({ label: 'then', items: node.then });
+  if (Array.isArray(node.elseif)) {
+    node.elseif.forEach((branch) => {
+      if (branch && Array.isArray(branch.nodes)) {
+        lists.push({ label: 'else if: ' + (branch.condition || 'true'), items: branch.nodes });
+      }
+    });
+  }
+  if (Array.isArray(node.else)) lists.push({ label: 'else', items: node.else });
+  if (Array.isArray(node.cases)) {
+    node.cases.forEach((entry, index) => {
+      if (entry && Array.isArray(entry.nodes)) {
+        const matcher = entry.equals !== undefined ? String(entry.equals) : (entry.condition || 'case ' + index);
+        lists.push({ label: 'case ' + matcher, items: entry.nodes });
+      }
+    });
+  }
+  if (Array.isArray(node.default)) lists.push({ label: 'default', items: node.default });
+  if (Array.isArray(node.nodes)) lists.push({ label: '', items: node.nodes });
+  return lists;
+}
+
+/** Render a previewed node and all of its foldable children (read-only). */
+function appendPreviewNode(container, node) {
+  const card = document.createElement('div');
+  card.className = 'flow-node';
+  card.style.opacity = '0.85';
+  const title = document.createElement('div');
+  title.className = 'flow-title';
+  const icon = document.createElement('span');
+  icon.className = 'flow-node-icon';
+  icon.textContent = { request: '\\u{1F310}', script: '\\u26A1', if: '\\u25C7', for: '\\u21BB', while: '\\u21BA', switch: '\\u21CC', block: '\\u25A3', suite: '\\u{1F4C1}' }[node && node.type] || '\\u2022';
+  const type = document.createElement('span');
+  type.className = 'method';
+  type.textContent = (node && node.type) || 'node';
+  const label = document.createElement('strong');
+  label.textContent = nodeName(node || {});
+  title.append(icon, type, label);
+  card.appendChild(title);
+  const summary = document.createElement('div');
+  summary.className = 'muted';
+  summary.textContent = nodeSummary(node);
+  card.appendChild(summary);
+
+  // Nested suite refs stay leaves: expanding them would require another fetch.
+  if (!node || node.type === 'suite') {
+    container.appendChild(card);
+    return;
+  }
+  for (const list of previewBranchLists(node)) {
+    if (!list.items.length) continue;
+    const box = document.createElement('div');
+    box.className = 'flow-children';
+    if (list.label) {
+      const branchLabel = document.createElement('div');
+      branchLabel.className = 'muted';
+      branchLabel.textContent = list.label;
+      box.appendChild(branchLabel);
+    }
+    for (const child of list.items) appendPreviewNode(box, child);
+    card.appendChild(box);
+  }
+  container.appendChild(card);
 }
 
 function renderNodes(nodes, listPath, container, level) {
