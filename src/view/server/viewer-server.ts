@@ -333,6 +333,12 @@ export async function startViewer(parsed: ViewArgs): Promise<void> {
       );
       if (metaHandled) return;
 
+      if (segments[0] === 'api' && segments[1] === 'suites' && segments[3] === 'external') {
+        const { handleSuiteExternalRoutes } = await import('./routes/suite-external-routes');
+        const externalHandled = await handleSuiteExternalRoutes({ container }, req, res, segments, url);
+        if (externalHandled) return;
+      }
+
       if (pathname === '/api/requests') {
         const target = resolveCollection(url.searchParams.get('collectionId'));
         if (!target) {
