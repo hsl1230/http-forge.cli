@@ -38,8 +38,8 @@ import { openBrowser } from '../common/browser';
 import { readBody, readJsonObject, sendJson } from '../common/http-helpers';
 import {
   HTTP_METHODS,
+  normalizeBodyForSave,
   toKeyValueEntries,
-  toRequestBody,
   toRequestDetail,
   toScripts,
   toSettings,
@@ -744,8 +744,12 @@ export async function startViewer(parsed: ViewArgs): Promise<void> {
               if (headers) updates.headers = headers;
               const query = toKeyValueEntries(body.query);
               if (query) updates.query = query;
-              const requestBody = toRequestBody(body.body);
-              if (requestBody) updates.body = requestBody;
+              const currentRequest = container.collection.findRequest(collectionId, requestId);
+              const effectiveMethod = typeof body.method === 'string'
+                ? body.method
+                : currentRequest?.method;
+              const requestBody = normalizeBodyForSave(body.body, effectiveMethod);
+              if (requestBody !== undefined) updates.body = requestBody;
               const scripts = toScripts(body.scripts);
               if (scripts) updates.scripts = scripts;
               const settings = toSettings(body.settings);
@@ -890,8 +894,9 @@ export async function startViewer(parsed: ViewArgs): Promise<void> {
             if (headers) updated.headers = headers;
             const query = toKeyValueEntries(patch.query);
             if (query) updated.query = query;
-            const requestBody = toRequestBody(patch.body);
-            if (requestBody) updated.body = requestBody;
+            const effectiveMethod = typeof patch.method === 'string' ? patch.method : current.method;
+            const requestBody = normalizeBodyForSave(patch.body, effectiveMethod);
+            if (requestBody !== undefined) updated.body = requestBody;
             const scripts = toScripts(patch.scripts);
             if (scripts) updated.scripts = scripts;
             const settings = toSettings(patch.settings);

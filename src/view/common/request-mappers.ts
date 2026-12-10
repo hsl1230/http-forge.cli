@@ -37,9 +37,10 @@ export function toRequestDetail(summary: RequestDetailSummary, request: Collecti
       ? {
           type: body.type,
           format: body.format,
+          // A null/undefined content means "no content", not the JSON string `""`.
           content: typeof body.content === 'string'
             ? body.content
-            : JSON.stringify(body.content ?? '', null, 2),
+            : (body.content == null ? '' : JSON.stringify(body.content, null, 2)),
         }
       : null,
   };
@@ -90,6 +91,52 @@ export function toRequestBody(value: unknown): RequestBody | undefined {
     ...(typeof record.format === 'string' ? { format: record.format as RequestBody['format'] } : {}),
     content: record.content ?? null,
   };
+}
+
+/**
+ * Normalize a body update for persistence.
+ *
+ * Returns `null` to clear a stored body, `undefined` to keep it unchanged, or
+ * the body to save. A GET request never keeps an empty body: the extension
+ * saves `body: null` in that case, whereas a runner save would otherwise leave
+ * a `{ "type": "raw", "format": "json" }` body and an empty `body.json` behind.
+ */
+export function normalizeBodyForSave(
+  value: unknown,
+  effectiveMethod: string | undefined
+): RequestBody | null | undefined {
+  if (value === null) return null;
+  const body = toRequestBody(value);
+  if (!body) return undefined;
+  if (String(effectiveMethod || '').toUpperCase() === 'GET' && isEmptyBody(body)) {
+    return null;
+  }
+  return body;
+}
+
+/** True when a body carries no content worth persisting. */
+function isEmptyBody(body: RequestBody): boolean {
+  switch (body.type) {
+    case 'none':
+      return true;
+    case 'raw':
+      return body.content === null
+        || body.content === undefined
+        || (typeof body.content === 'string' && body.content.trim() === '');
+    case 'form-data':
+    case 'x-www-form-urlencoded':
+      return !Array.isArray(body.content) || body.content.length === 0;
+    case 'binary':
+      return !body.content;
+    case 'graphql': {
+      const content = body.content as { query?: unknown; variables?: unknown } | null | undefined;
+      if (!content || typeof content !== 'object') return true;
+      return String(content.query ?? '').trim() === ''
+        && String(content.variables ?? '').trim() === '';
+    }
+    default:
+      return false;
+  }
 }
 
 export function toStringRecord(value: unknown): Record<string, string> | undefined {

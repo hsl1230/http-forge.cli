@@ -10,14 +10,13 @@ async function runSelected() {
     headers: collectKv($('headers-editor') || document.createElement('div')),
     query: collectKv($('query-editor') || document.createElement('div')),
     variables: collectKv($('variables-editor') || document.createElement('div')),
-    scripts: {
-      preRequest: ($('pre-script-editor') || {}).value || '',
-      postResponse: ($('post-script-editor') || {}).value || '',
-    },
     settings: collectSettings(),
   };
+  const scripts = collectMountedScripts();
+  if (scripts) payload.scripts = scripts;
   const bodyEditor = $('body-editor');
-  if (bodyEditor) payload.body = bodyEditor.value;
+  const originalBody = (state.detail && state.detail.body && state.detail.body.content) || '';
+  if (bodyEditor && bodyEditor.value !== originalBody) payload.body = bodyEditor.value;
   const runButton = $('run');
   runButton.disabled = true;
   runButton.textContent = 'Running…';

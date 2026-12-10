@@ -257,6 +257,20 @@ async function openRequestTarget(data) {
   });
 }
 
+// The Scripts pane is built lazily (only when its tab is first opened), so the
+// script editors are usually absent. Sending empty strings in that case would
+// override the scripts stored on disk with nothing — for a run that silently
+// skips the request's post-response script, and for a save it erases them.
+function collectMountedScripts() {
+  const pre = $('pre-script-editor');
+  const post = $('post-script-editor');
+  if (!pre && !post) return undefined;
+  return {
+    preRequest: pre ? (pre.value || '') : '',
+    postResponse: post ? (post.value || '') : '',
+  };
+}
+
 function collectSettings() {
   const out = {};
   const numberValue = (key) => {
