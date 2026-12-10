@@ -405,8 +405,70 @@ async function openNodeEditor(node, nodePath) {
 
     hint(body, 'Group node – add children in the flow tree. When External, children are stored in a separate file.');
   } else if (node.type === 'suite') {
-    nodeInput(body, 'node-suite-ref', 'Suite Ref (path relative to the suites root, without extension)', node.suiteRef || '', 'e.g. sanity/page-composition/sanity-pc-menu');
-    hint(body, "Executes the referenced suite's nodes inline.");
+    const refInput = nodeInput(body, 'node-suite-ref', 'Suite Ref (path relative to the suites root, without extension)', node.suiteRef || '', 'e.g. sanity/page-composition/sanity-pc-menu');
+    const refList = document.createElement('datalist');
+    refList.id = 'node-suite-ref-list';
+    for (const entry of availableSuiteRefs) {
+      const option = document.createElement('option');
+      option.value = entry.ref;
+      if (entry.name) option.label = entry.name;
+      refList.appendChild(option);
+    }
+    body.appendChild(refList);
+    refInput.setAttribute('list', 'node-suite-ref-list');
+
+    const statusLine = document.createElement('p');
+    statusLine.className = 'muted';
+    statusLine.id = 'node-suite-ref-status';
+    statusLine.textContent = 'Resolving…';
+    body.appendChild(statusLine);
+
+    const openButton = document.createElement('button');
+    openButton.type = 'button';
+    openButton.className = 'secondary';
+    openButton.id = 'node-suite-ref-open';
+    openButton.textContent = 'Open Referenced Suite';
+    openButton.disabled = true;
+    openButton.addEventListener('click', () => openReferencedSuiteByRef(refInput.value));
+    body.appendChild(openButton);
+
+    hint(body, "Runs inline with this suite's config; the referenced suite's iterations, delay and stopOnError are ignored.");
+
+    let validateTimer = null;
+    const applyStatus = (ref, result) => {
+      if (refInput.value.trim() !== ref) return;
+      if (result && result.valid) {
+        statusLine.textContent = '\u2713 ' + (result.name || result.ref || ref);
+        openButton.disabled = false;
+      } else {
+        statusLine.textContent = '\u26A0 ' + ((result && result.error) || 'Suite not found');
+        openButton.disabled = true;
+      }
+    };
+    const validate = () => {
+      const ref = refInput.value.trim();
+      if (!ref) {
+        statusLine.textContent = 'No Suite Ref set.';
+        openButton.disabled = true;
+        return;
+      }
+      const cached = suiteRefStatus.get(ref);
+      if (cached) applyStatus(ref, cached);
+      api('/api/suites/' + encodeURIComponent(suiteId) + '/references/validate?ref=' + encodeURIComponent(ref))
+        .then((result) => {
+          suiteRefStatus.set(ref, result);
+          applyStatus(ref, result);
+        })
+        .catch((error) => {
+          statusLine.textContent = '\u26A0 ' + String(error && error.message ? error.message : error);
+          openButton.disabled = true;
+        });
+    };
+    refInput.addEventListener('input', () => {
+      clearTimeout(validateTimer);
+      validateTimer = setTimeout(validate, 300);
+    });
+    validate();
   } else {
     hint(body, 'Edit this node as JSON. Nested child node arrays can also be edited from the flow tree.');
     const textarea = document.createElement('textarea'); textarea.id = 'node-json-source'; textarea.value = JSON.stringify(node, null, 2);
@@ -506,6 +568,7 @@ async function saveNodeEditor() {
   markDirty(true);
   $('node-modal').hidden = true;
   renderFlow();
+  if (typeof refreshSuiteRefContext === 'function') void refreshSuiteRefContext();
 }
 
 `;

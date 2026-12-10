@@ -32,7 +32,11 @@ function nodeSummary(node) {
       ? 'external: ' + (node.blockRef || 'block')
       : ((node.nodes || []).length + ' node(s)');
   }
-  if (node.type === 'suite') return node.suiteRef || '(no ref)';
+  if (node.type === 'suite') {
+    const ref = node.suiteRef || '(no ref)';
+    const status = node.suiteRef ? suiteRefStatus.get(node.suiteRef) : null;
+    return status && status.valid === false ? ref + ' \u26A0' : ref;
+  }
   return node.type || '';
 }
 
@@ -82,6 +86,95 @@ function loadSuitePreview(node) {
     '/api/suites/' + encodeURIComponent(suiteId) + '/references?ref=' + encodeURIComponent(ref),
   );
 }
+
+function collectSuiteRefs(nodes) {
+  const refs = new Set();
+  const walk = (list) => {
+    for (const node of list || []) {
+      if (!node || typeof node !== 'object') continue;
+      if (node.type === 'suite' && node.hook !== true
+        && typeof node.suiteRef === 'string' && node.suiteRef.trim()) {
+        refs.add(node.suiteRef.trim());
+      }
+      for (const key of ['nodes', 'then', 'else', 'default']) {
+        if (Array.isArray(node[key])) walk(node[key]);
+      }
+      if (Array.isArray(node.elseif)) {
+        for (const branch of node.elseif) if (branch && Array.isArray(branch.nodes)) walk(branch.nodes);
+      }
+      if (Array.isArray(node.cases)) {
+        for (const entry of node.cases) if (entry && Array.isArray(entry.nodes)) walk(entry.nodes);
+      }
+    }
+  };
+  walk(nodes);
+  return Array.from(refs);
+}
+
+async function refreshSuiteRefContext() {
+  try {
+    const suites = await api('/api/suites');
+    availableSuiteRefs = suites.map((suite) => ({
+      ref: suite.folderPath ? suite.folderPath + '/' + suite.id : suite.id,
+      name: suite.name,
+    }));
+  } catch (error) {
+    availableSuiteRefs = [];
+  }
+  suiteRefStatus.clear();
+  const refs = collectSuiteRefs(suiteData && suiteData.nodes ? suiteData.nodes : []);
+  if (refs.length) {
+    try {
+      const response = await api('/api/suites/' + encodeURIComponent(suiteId) + '/references/validate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ refs }),
+      });
+      const results = (response && response.results) || {};
+      for (const ref of Object.keys(results)) suiteRefStatus.set(ref, results[ref]);
+    } catch (error) {
+      // Keep the previous map; the summary simply omits warnings.
+    }
+  }
+  renderFlow();
+}
+
+function loadSuitePreviewFor(nodeKey, node) {
+  suitePreviews.set(nodeKey, { ref: node.suiteRef, status: 'loading' });
+  renderFlow();
+  return loadSuitePreview(node)
+    .then((data) => {
+      suitePreviews.set(nodeKey, {
+        ref: node.suiteRef,
+        status: 'loaded',
+        name: data && data.name,
+        nodes: (data && data.nodes) || [],
+      });
+    })
+    .catch((error) => {
+      suitePreviews.set(nodeKey, {
+        ref: node.suiteRef,
+        status: 'error',
+        error: String(error && error.message ? error.message : error),
+      });
+    })
+    .then(() => renderFlow());
+}
+
+function pathPartsFromKey(key) {
+  return String(key).split('.').map((part) => (/^\d+\$/.test(part) ? Number(part) : part));
+}
+
+window.addEventListener('focus', () => {
+  if (!suiteData) return;
+  for (const key of Array.from(expandedSuiteNodes)) {
+    const node = getByPath(suiteData, pathPartsFromKey(key));
+    if (node && node.type === 'suite') {
+      void loadSuitePreviewFor(key, node);
+    }
+  }
+  void refreshSuiteRefContext();
+});
 
 function renderSuitePreview(container, preview, node) {
   if (!String(node.suiteRef || '').trim()) {
@@ -235,25 +328,7 @@ function renderNodes(nodes, listPath, container, level) {
             return;
           }
           expandedSuiteNodes.add(nodeKey);
-          suitePreviews.set(nodeKey, { ref: node.suiteRef, status: 'loading' });
-          renderFlow();
-          loadSuitePreview(node)
-            .then((data) => {
-              suitePreviews.set(nodeKey, {
-                ref: node.suiteRef,
-                status: 'loaded',
-                name: data && data.name,
-                nodes: (data && data.nodes) || [],
-              });
-            })
-            .catch((error) => {
-              suitePreviews.set(nodeKey, {
-                ref: node.suiteRef,
-                status: 'error',
-                error: String(error && error.message ? error.message : error),
-              });
-            })
-            .then(() => renderFlow());
+          void loadSuitePreviewFor(nodeKey, node);
           return;
         }
         if (collapsedNodes.has(nodeKey)) collapsedNodes.delete(nodeKey);
@@ -343,8 +418,8 @@ function showEditorContextMenu(event, items) {
   setTimeout(() => document.addEventListener('click', close), 0);
 }
 
-function openReferencedSuite(node) {
-  const ref = String(node.suiteRef || '').trim();
+function openReferencedSuiteByRef(value) {
+  const ref = String(value || '').trim();
   if (!ref) {
     showStatus('This suite node has no Suite Ref.', true);
     return;
@@ -355,6 +430,10 @@ function openReferencedSuite(node) {
     return;
   }
   window.open('/suite.html?id=' + encodeURIComponent(id), '_blank');
+}
+
+function openReferencedSuite(node) {
+  openReferencedSuiteByRef(node && node.suiteRef);
 }
 
 function showNodeContextMenu(event, node, siblings, nodePath) {
@@ -520,6 +599,7 @@ function renderFlow() {
 function loadSuite(data) {
   suitePreviews.clear();
   expandedSuiteNodes.clear();
+  suiteRefStatus.clear();
   suiteData = data;
   $('suite-name').value = data.name || '';
   $('suite-description').value = data.description || '';
@@ -528,6 +608,7 @@ function loadSuite(data) {
   $('stop-on-error').checked = Boolean(data.config && data.config.stopOnError);
   renderFlow();
   markDirty(false);
+  void refreshSuiteRefContext();
 }
 
 /**
