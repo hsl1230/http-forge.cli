@@ -33,7 +33,7 @@ const SUITE_BODY = `
   <aside class="suite-left">
     <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:.6rem">
       <strong>Flow nodes</strong>
-      <button id="add-node" class="secondary">+ Add Node</button>
+      <button id="add-node" class="secondary" onclick="showTypePicker(); return false;">+ Add Node</button>
     </div>
     <div id="flow-nodes-list" style="flex:1;overflow:auto"></div>
     <div style="margin-top:.6rem"><button id="save-suite" class="secondary">Save Suite</button></div>
@@ -206,7 +206,12 @@ function showResultContextMenu(event, entry) {
   if (!suiteId) throw new Error('Missing suite id');
   await reloadSuite();
 
-  $('add-node').addEventListener('click', showTypePicker);
+  setTimeout(() => {
+    const addNodeBtn = $('add-node');
+    if (addNodeBtn) {
+      addNodeBtn.onclick = () => { showTypePicker(); return false; };
+    }
+  }, 0);
   $('type-cancel').addEventListener('click', () => { $('type-modal').hidden = true; });
   $('node-cancel').addEventListener('click', () => { $('node-modal').hidden = true; });
   $('result-modal-close').addEventListener('click', closeResultModal);

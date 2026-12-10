@@ -926,6 +926,13 @@ export async function startViewer(parsed: ViewArgs): Promise<void> {
         if (handled) return;
       }
 
+      const { handleResultRoutes } = await import('./routes/result-routes');
+      const resultHandled = await handleResultRoutes(
+        { container, parsed, selectedEnvironment, sendJson, readJsonObject, setSelectedEnvironment: (name) => { selectedEnvironment = name; } },
+        req, res, pathname, segments, url,
+      );
+      if (resultHandled) return;
+
       if (segments[0] === 'api' && segments[1] === 'suite-folders') {
         const { handleSuiteFolderRoutes } = await import('./routes/suite-folder-routes');
         const handled = await handleSuiteFolderRoutes(
