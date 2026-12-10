@@ -84,11 +84,14 @@ function renderNodes(nodes, listPath, container, level) {
       card.classList.remove('drag-over');
       const siblings = window.__dragSiblings;
       const fromIndex = window.__dragIndex;
-      if (!siblings || siblings !== nodes) return;
+      const dragged = window.__dragNode;
+      if (!siblings || !dragged || fromIndex < 0) return;
       const toIndex = nodes.indexOf(node);
-      if (fromIndex < 0 || toIndex < 0 || fromIndex === toIndex) return;
-      const [moved] = siblings.splice(fromIndex, 1);
-      siblings.splice(toIndex, 0, moved);
+      if (toIndex < 0 || (siblings === nodes && fromIndex === toIndex)) return;
+      // Remove from source list
+      siblings.splice(fromIndex, 1);
+      // Insert into target list
+      nodes.splice(toIndex, 0, dragged);
       window.__dragNode = null;
       window.__dragSiblings = null;
       window.__dragIndex = -1;

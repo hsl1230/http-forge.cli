@@ -36,6 +36,9 @@ export const EDITOR_STYLES = `
 .node-type-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.4rem}
 .modal-backdrop{position:fixed;inset:0;background:#0006;display:flex;align-items:center;justify-content:center;z-index:50}
 .modal-card{background:Canvas;color:inherit;border:1px solid var(--line);border-radius:.5rem;padding:1rem;max-width:780px;width:calc(100vw - 2rem);max-height:86vh;overflow:auto;box-shadow:0 12px 40px #0005}
+.flow-node{cursor:grab}
+.flow-node:active{cursor:grabbing}
+.flow-node.drag-over{outline:2px dashed var(--accent,#2563eb);background:var(--bg,#8881)}
 .scripts-tabs-container{display:flex;flex-direction:row;height:320px;gap:0;border:1px solid var(--vscode-panel-border,#3c3c3c);border-radius:4px;overflow:hidden}
 .script-tabs-vertical{display:flex;flex-direction:column;width:120px;min-width:120px;border-right:1px solid var(--vscode-panel-border,#3c3c3c);background:var(--vscode-sideBar-background,#252526)}
 .script-tab-vertical{display:flex;align-items:center;gap:8px;padding:12px;border:none;background:transparent;color:var(--vscode-foreground,#cccccc);cursor:pointer;text-align:left;border-left:3px solid transparent;font-size:12px;transition:all .15s ease}
