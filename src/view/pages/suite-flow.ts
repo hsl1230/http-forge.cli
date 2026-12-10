@@ -32,7 +32,7 @@ function nodeSummary(node) {
       ? 'external: ' + (node.blockRef || 'block')
       : ((node.nodes || []).length + ' node(s)');
   }
-  if (node.type === 'suite') return node.suiteRef || node.suitePath || '(no ref)';
+  if (node.type === 'suite') return node.suiteRef || '(no ref)';
   return node.type || '';
 }
 

@@ -404,7 +404,7 @@ async function openNodeEditor(node, nodePath) {
 
     hint(body, 'Group node – add children in the flow tree. When External, children are stored in a separate file.');
   } else if (node.type === 'suite') {
-    nodeInput(body, 'node-suite-ref', 'Suite Ref (path relative to the suites root, without extension)', node.suiteRef || node.suitePath || '', 'e.g. sanity/page-composition/sanity-pc-menu');
+    nodeInput(body, 'node-suite-ref', 'Suite Ref (path relative to the suites root, without extension)', node.suiteRef || '', 'e.g. sanity/page-composition/sanity-pc-menu');
     hint(body, "Executes the referenced suite's nodes inline.");
   } else {
     hint(body, 'Edit this node as JSON. Nested child node arrays can also be edited from the flow tree.');
@@ -493,7 +493,6 @@ async function saveNodeEditor() {
     }
   } else if (node.type === 'suite') {
     node.suiteRef = $('node-suite-ref').value.trim() || '';
-    delete node.suitePath;
   } else {
     const parsed = JSON.parse($('node-json-source').value);
     Object.keys(node).forEach((key) => delete node[key]);
