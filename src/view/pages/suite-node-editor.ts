@@ -6,6 +6,7 @@ function defaultNode(type) {
   if (type === 'for') return { type: 'for', name: 'For', init: 'let i = 0', loopCondition: 'i < 3', update: 'i++', nodes: [] };
   if (type === 'while') return { type: 'while', name: 'While', while: 'true', nodes: [] };
   if (type === 'switch') return { type: 'switch', name: 'Switch', expression: '', cases: [], default: [] };
+  if (type === 'suite') return { type: 'suite', name: 'Suite', suiteRef: '' };
   return { type: 'block', name: 'Block', nodes: [], storage: 'inline' };
 }
 
