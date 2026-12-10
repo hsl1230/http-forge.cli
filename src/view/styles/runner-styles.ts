@@ -2,7 +2,13 @@ export const RUNNER_STYLES = `
 :root{color-scheme:light dark;--line:#8884;--bg:#8881;--accent:#2563eb;--ok:#15803d;--bad:#b91c1c;--warn:#a16207}
 *{box-sizing:border-box}body{font-family:system-ui,-apple-system,Segoe UI,sans-serif;margin:0;line-height:1.5}
 header{display:flex;gap:1rem;align-items:center;justify-content:space-between;padding:.7rem 1.2rem;border-bottom:1px solid var(--line);position:sticky;top:0;background:Canvas;z-index:2}
-header .brand{font-weight:700}header .muted,.muted{color:#777;font-size:.9rem}
+[hidden]{display:none !important}
+header .brand{font-weight:700;display:inline-flex;align-items:center;gap:.35rem}header .muted,.muted{color:#777;font-size:.9rem}
+.welcome-pane{display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;padding:2rem;text-align:center;gap:.8rem}
+.welcome-pane h1{margin:0;font-size:1.6rem}
+.welcome-pane p{max-width:720px;color:#777;margin:0}
+.welcome-pane ul{max-width:720px;text-align:left;margin:.5rem 0 0;padding-left:1.2rem}
+.welcome-pane li{margin:.25rem 0}
 header .env{display:flex;gap:.4rem;align-items:center;font-size:.9rem}
 .layout{display:grid;grid-template-columns:var(--sidebar-width,320px) 4px minmax(0,1fr);height:calc(100vh - 56px);min-height:0;overflow:hidden}
 aside{border-right:1px solid var(--line);padding:.8rem;overflow:auto;height:100%;max-height:none}

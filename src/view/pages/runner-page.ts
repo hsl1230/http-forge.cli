@@ -26,7 +26,7 @@ export function renderRunnerPage(collectionName: string, workspace: ViewerWorksp
 </head>
 <body>
   <header>
-    <div><span class="brand">HTTP Forge</span> <span id="collection-name" class="muted"></span></div>
+    <div><span class="brand"><svg width="22" height="22" viewBox="0 0 128 128" aria-hidden="true" style="vertical-align:middle;margin-right:.35rem"><circle cx="64" cy="64" r="60" fill="none" stroke="#007acc" stroke-width="3" opacity="0.8"/><circle cx="64" cy="64" r="52" fill="none" stroke="#007acc" stroke-width="2.5" opacity="0.5"/><ellipse cx="64" cy="64" rx="60" ry="26" fill="none" stroke="#007acc" stroke-width="2.5" opacity="0.6"/><ellipse cx="64" cy="64" rx="26" ry="60" fill="none" stroke="#007acc" stroke-width="2.5" opacity="0.6"/><g transform="translate(64,48)"><path d="M -35 0 L 15 0 L 15 -8 L 30 8 L 15 24 L 15 16 L -35 16 Z" fill="#00bcf2" opacity="0.95"/></g><g transform="translate(64,80)"><path d="M 35 0 L -15 0 L -15 -8 L -30 8 L -15 24 L -15 16 L 35 16 Z" fill="#0099cc" opacity="0.95"/></g></svg>HTTP Forge</span> <span id="collection-name" class="muted"></span></div>
     <label class="env">Environment <select id="environment"></select></label>
     <a href="/">Documentation</a>
   </header>
@@ -88,7 +88,17 @@ export function renderRunnerPage(collectionName: string, workspace: ViewerWorksp
       <section class="editor-area">
         <div class="editor-tabs" id="editor-tabs"></div>
         <div class="editor-content" id="editor-content">
-          <div id="request-pane" class="request-pane">
+          <div id="welcome-pane" class="welcome-pane">
+            <h1>HTTP Forge Runner</h1>
+            <p>Welcome to the HTTP Forge runner. Select a request or suite from the workspace tree to open it in the editor. Run collections, folders, suites, or individual requests, and review responses, assertions, scripts, and history here.</p>
+            <ul>
+              <li><strong>Collections</strong> — browse requests, folders, and environments from the left rail.</li>
+              <li><strong>Test Suites</strong> — open or run generated and hand-written suites.</li>
+              <li><strong>Requests</strong> — edit method, URL, params, headers, body, scripts, and settings, then Send.</li>
+              <li><strong>Console</strong> — inspect HTTP Forge run logs and per-request results.</li>
+            </ul>
+          </div>
+          <div id="request-pane" class="request-pane" hidden>
             <div class="request-line" id="request-line">
               <select id="method-editor" aria-label="HTTP method"></select>
               <input id="url-editor" class="url-input" aria-label="Request URL">

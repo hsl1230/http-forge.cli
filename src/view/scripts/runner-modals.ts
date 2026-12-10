@@ -48,14 +48,22 @@ function renderEditorTabs() {
 
 function renderEditorContent() {
   const active = state.tabs.find((tab) => tab.id === state.activeTab);
+  const welcomePane = $('welcome-pane');
   const requestPane = $('request-pane');
   const frame = $('editor-frame');
   if (!requestPane || !frame) return;
-  if (!active || active.type === 'request') {
+  if (welcomePane) welcomePane.hidden = Boolean(active);
+  if (!active) {
+    requestPane.hidden = true;
+    frame.hidden = true;
+    frame.removeAttribute('src');
+    return;
+  }
+  if (active.type === 'request') {
     requestPane.hidden = false;
     frame.hidden = true;
     frame.removeAttribute('src');
-    if (active && active.suiteId && active.slug) {
+    if (active.suiteId && active.slug) {
       if (
         !state.suiteRequest
         || state.suiteRequest.suiteId !== active.suiteId
@@ -63,7 +71,7 @@ function renderEditorContent() {
       ) {
         openSuiteRequest(active.suiteId, active.slug).catch(showError);
       }
-    } else if (active && active.requestId && active.requestId !== state.selectedId) {
+    } else if (active.requestId && active.requestId !== state.selectedId) {
       selectRequest(active.requestId).catch(showError);
     }
     return;
@@ -118,7 +126,7 @@ function initResizers() {
       const height = Math.max(80, Math.min(window.innerHeight - 200, drag.size - (event.clientY - drag.start)));
       layout.style.setProperty('--console-height', height + 'px');
     } else if (drag.type === 'response') {
-      const height = Math.max(80, Math.min(window.innerHeight - 120, drag.size + event.clientY - drag.start));
+      const height = Math.max(80, Math.min(window.innerHeight - 120, drag.size - (event.clientY - drag.start)));
       layout.style.setProperty('--response-height', height + 'px');
     }
   });
