@@ -448,6 +448,7 @@ function kvRow(container, key, value, lists) {
   remove.addEventListener('click', () => row.remove());
   row.append(keyInput, valueInput, remove);
   container.appendChild(row);
+  return row;
 }
 
 function kvEditor(container, rows, lists) {
@@ -458,7 +459,10 @@ function kvEditor(container, rows, lists) {
   const add = document.createElement('button');
   add.textContent = '+ Add';
   add.className = 'secondary';
-  add.addEventListener('click', () => kvRow(container, '', '', lists));
+  add.addEventListener('click', () => {
+    const row = kvRow(container, '', '', lists);
+    container.insertBefore(row, add);
+  });
   container.appendChild(add);
 }
 

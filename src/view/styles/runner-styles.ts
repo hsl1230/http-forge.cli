@@ -24,7 +24,7 @@ aside{border-right:1px solid var(--line);padding:.8rem;overflow:auto;height:100%
 .editor-content{flex:1;min-height:0;overflow:hidden;position:relative}
 .request-pane{height:100%;overflow:hidden;padding:1rem 1.2rem;display:flex;flex-direction:column;position:relative}
 .request-pane > .request-line,.request-pane > #request-meta,.request-pane > .tabs{flex:0 0 auto}
-#editor{flex:1 1 auto;min-height:0;overflow:auto}
+#editor{flex:1 1 0;min-height:0;overflow:auto}
 .resize-response{flex:0 0 4px;cursor:ns-resize;background:var(--line)}
 .resize-response:hover{background:var(--vscode-focusBorder,#007acc)}
 .response{flex:0 0 auto;height:var(--response-height,240px);min-height:80px;max-height:60vh;overflow:auto;display:flex;flex-direction:column;border-top:1px solid var(--line);margin-top:.5rem}
