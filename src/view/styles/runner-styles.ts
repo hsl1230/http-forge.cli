@@ -22,8 +22,8 @@ aside{border-right:1px solid var(--line);padding:.8rem;overflow:auto;height:100%
 .editor-tab.active{background:var(--vscode-editor-background,#1e1e1e);color:#fff;border-bottom:2px solid var(--vscode-focusBorder,#007acc)}
 .editor-tab .close{padding:0 .2rem;border:0;background:transparent;color:inherit}
 .editor-content{flex:1;min-height:0;overflow:hidden;position:relative}
-.request-pane{height:100%;overflow:hidden;padding:1rem 1.2rem;display:flex;flex-direction:column}
-.request-pane > .request-line,.request-pane > #request-meta,.request-pane > #save-status,.request-pane > .tabs{flex:0 0 auto}
+.request-pane{height:100%;overflow:hidden;padding:1rem 1.2rem;display:flex;flex-direction:column;position:relative}
+.request-pane > .request-line,.request-pane > #request-meta,.request-pane > .tabs{flex:0 0 auto}
 #editor{flex:1 1 auto;min-height:0;overflow:auto}
 .resize-response{flex:0 0 4px;cursor:ns-resize;background:var(--line)}
 .resize-response:hover{background:var(--vscode-focusBorder,#007acc)}
@@ -71,7 +71,10 @@ aside input{width:100%;padding:.45rem .6rem;font:inherit;margin-bottom:.6rem}
 .request-line{display:flex;gap:.45rem;align-items:center;flex-wrap:wrap;padding:.55rem;border:1px solid var(--line);border-radius:.45rem;background:var(--bg);margin-bottom:.5rem}
 .request-line select{width:110px}
 .url-input{flex:1;min-width:280px;font-family:ui-monospace,SFMono-Regular,monospace}
-#save-status{min-height:1.2em;margin:.2rem 0 .6rem}
+.save-status{position:absolute;top:.6rem;right:1rem;z-index:20;display:flex;align-items:center;gap:.4rem;padding:.35rem .6rem;border:1px solid var(--line);border-radius:.4rem;background:Canvas;box-shadow:0 6px 18px #0003;max-width:calc(100% - 2rem)}
+.save-status[hidden]{display:none !important}
+.save-status-text{font-size:.85rem}
+#save-status-close{padding:.1rem .35rem;font-size:.9rem;line-height:1}
 .setting-row{display:grid;grid-template-columns:minmax(180px,240px) minmax(140px,1fr);gap:.6rem;align-items:center;margin:.45rem 0}
 .setting-row .hint{grid-column:2;color:#777;font-size:.8rem}
 .script-label{font-weight:600;margin:.8rem 0 .3rem}

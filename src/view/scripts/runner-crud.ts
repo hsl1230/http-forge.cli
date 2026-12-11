@@ -70,6 +70,19 @@ async function runSelectedSuites(suiteIds) {
   }
 }
 
+
+let saveStatusTimer = null;
+
+function showSaveStatus(message, duration) {
+  const status = $('save-status');
+  const text = $('save-status-text');
+  if (!status || !text) return;
+  text.textContent = message;
+  status.hidden = false;
+  if (saveStatusTimer) clearTimeout(saveStatusTimer);
+  saveStatusTimer = duration ? setTimeout(() => { status.hidden = true; }, duration) : null;
+}
+
 async function renameEnvironment(oldName) {
   const newName = window.prompt('New environment name', oldName);
   if (!newName || !newName.trim() || newName.trim() === oldName) return;
@@ -174,8 +187,7 @@ async function saveSelected() {
       '/requests/' + encodeURIComponent(state.suiteRequest.slug),
     );
     renderRequest();
-    $('save-status').textContent = 'Saved to suite';
-    setTimeout(() => { $('save-status').textContent = 'Ctrl/Cmd+Enter to run'; }, 1500);
+    showSaveStatus('Saved to suite', 1500);
     return;
   }
   await api(
@@ -192,8 +204,7 @@ async function saveSelected() {
     '&id=' + encodeURIComponent(state.selectedId),
   );
   renderRequest();
-  $('save-status').textContent = 'Saved';
-  setTimeout(() => { $('save-status').textContent = 'Ctrl/Cmd+Enter to run'; }, 1500);
+  showSaveStatus('Saved', 1500);
 }
 
 function selectedCollectionId() {

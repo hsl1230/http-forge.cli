@@ -71,6 +71,13 @@ async function init() {
   $('refresh-collections').addEventListener('click', () => loadTree().catch(showError));
   $('refresh-suites').addEventListener('click', () => loadTree().catch(showError));
   $('refresh-environments').addEventListener('click', () => loadTree().catch(showError));
+  const saveStatusClose = $('save-status-close');
+  if (saveStatusClose) {
+    saveStatusClose.addEventListener('click', () => {
+      const status = $('save-status');
+      if (status) status.hidden = true;
+    });
+  }
   $('run-suite').addEventListener('click', runSelectedSuite);
   $('run-collection').addEventListener('click', runSelectedCollection);
   document.querySelectorAll('#request-tabs button').forEach((button) => {

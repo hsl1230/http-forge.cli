@@ -108,7 +108,10 @@ export function renderRunnerPage(collectionName: string, workspace: ViewerWorksp
               <button id="history" class="secondary">History</button>
             </div>
             <div id="request-meta" class="muted"></div>
-            <div id="save-status" class="muted"></div>
+            <div id="save-status" class="save-status" hidden>
+              <span id="save-status-text"></span>
+              <button type="button" id="save-status-close" class="secondary" title="Close save status">×</button>
+            </div>
             <div class="tabs" id="request-tabs">
               <button data-tab="params">Params</button>
               <button data-tab="auth">Authorization</button>
