@@ -70,18 +70,17 @@ const DIRECTORIES = ['base/common/worker'];
 const LANGUAGE_NOTES = ['plaintext (no service)', 'json (service only)'];
 
 function main() {
-  const optional = process.argv.includes('--optional');
+  // Default behaviour: Monaco is optional. If the devDependency is missing we
+  // just warn and keep going; the CLI will fall back to the CDN at runtime.
+  // The --optional flag is retained for backward compatibility with the old
+  // 'build:no-assets' script but now does the same thing.
+  const optional = true; // always treat as optional per Option B
 
   if (!fs.existsSync(SOURCE_ROOT)) {
     const message =
       'monaco-editor is not installed; skipping asset copy.\n' +
       'The viewer will load Monaco from the CDN instead of the local build.';
-    if (optional) {
-      console.warn('[copy-monaco] ' + message);
-      return;
-    }
-    console.error('[copy-monaco] ' + message);
-    process.exitCode = 1;
+    console.warn('[copy-monaco] ' + message);
     return;
   }
 
