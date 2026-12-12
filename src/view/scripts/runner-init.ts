@@ -1,7 +1,6 @@
 export const RUNNER_INIT_SCRIPT = `
 async function init() {
   state.workspace = window.__FORGE_VIEWER__;
-  $('collection-name').textContent = state.workspace.collectionName;
 
   const methodEditor = $('method-editor');
   for (const method of METHODS) {

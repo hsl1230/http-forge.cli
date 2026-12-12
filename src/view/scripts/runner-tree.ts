@@ -217,7 +217,6 @@ async function loadTree(preferredCollectionId) {
   renderSuiteTree();
   renderEnvironmentTree();
   const current = state.tree.collections.find((collection) => collection.id === state.collectionId);
-  $('collection-name').textContent = current ? current.name : '';
 }
 
 async function selectTreeNode(node, collectionId) {
@@ -233,7 +232,6 @@ async function selectTreeNode(node, collectionId) {
   state.selectedSuiteIds = [];
   state.collectionId = collectionId;
   const current = state.tree.collections.find((collection) => collection.id === collectionId);
-  $('collection-name').textContent = current ? current.name : '';
 
   if (node.type === 'collection') {
     openEditorTab({ key: 'collection:' + collectionId, title: 'Collection: ' + node.name, type: 'iframe', url: '/collection.html?id=' + encodeURIComponent(collectionId) + '&embedded=1' });

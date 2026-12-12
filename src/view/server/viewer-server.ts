@@ -54,6 +54,7 @@ import { renderCollectionEditorPage } from '../pages/collection-editor-page';
 import { renderEnvironmentEditorPage } from '../pages/environment-editor-page';
 import { renderFolderEditorPage } from '../pages/folder-editor-page';
 import { renderRunnerPage, withViewerChrome } from '../pages/runner-page';
+import { renderViewerIndexPage } from '../pages/index-page';
 import { renderSuiteEditorPage } from '../pages/suite-editor-page';
 import { renderSuiteScriptPage } from '../pages/suite-script-page';
 import type { RunnerRequest, ViewArgs, ViewerWorkspace } from '../common/types';
@@ -255,8 +256,21 @@ export async function startViewer(parsed: ViewArgs): Promise<void> {
     throw error;
   }
 
-  const bundle = generateCollectionDocs(collection);
-  const files = new Map(bundle.files.map((file) => [file.path, file.content]));
+  const allCollections = container.collection.getAllCollections();
+  const files = new Map<string, string>();
+  for (const candidate of allCollections) {
+    const prefix = `collections/${candidate.id}/`;
+    for (const file of generateCollectionDocs(candidate).files) {
+      files.set(prefix + file.path, file.content);
+    }
+  }
+  const indexCollections = allCollections.map((candidate) => ({
+    id: candidate.id,
+    name: candidate.name,
+    description: candidate.description,
+    requestCount: flattenRequests(candidate).length,
+  }));
+  files.set('index.html', renderViewerIndexPage(indexCollections));
 
   // Monaco is copied into dist/view/monaco/vs at build time. Resolve it once at
   // startup: a missing directory means the build skipped the asset step, and the
