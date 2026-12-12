@@ -311,9 +311,11 @@ export function formatAgentOutput(result: any): string {
     nextSteps.push('All requests passed. No further action needed.');
   }
 
+  const warnedCount = result?.summary?.warned ?? result?.warnedCount ?? 0;
   const output = {
     status: failed.length > 0 ? 'failed' : 'completed',
-    summary: `${result?.passedCount ?? 0}/${result?.totalCount ?? 0} passed, ${failed.length} failed`,
+    summary: `${result?.passedCount ?? result?.summary?.passed ?? 0}/${result?.totalCount ?? result?.summary?.total ?? 0} passed, ${warnedCount} warned, ${failed.length} failed`,
+    warnedCount,
     failedRequests: failed,
     nextSteps,
   };

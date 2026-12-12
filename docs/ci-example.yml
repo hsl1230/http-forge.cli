@@ -109,3 +109,22 @@ jobs:
         with:
           name: api-test-results-npm
           path: test-results/junit.xml
+
+      # Optional: keep the published API docs in sync with the collection.
+      # --check exits non-zero when checked-in docs are missing or stale.
+      - name: Check static API docs are current
+        run: |
+          http-forge docs \
+            --workspace ./.http-forge/assets \
+            --collection "My API" \
+            --out ./docs/api \
+            --check
+
+      # Publish the docs folder (regenerate without --check first when stale).
+      - name: Upload API docs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: api-docs
+          path: docs/api
+          retention-days: 30

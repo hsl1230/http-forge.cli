@@ -12,9 +12,12 @@
 
 import {
   handleArchitect,
+  handleCapture,
   handleCopyAs,
   handleDiscover,
+  handleDocs,
   handleDrift,
+  handleInventory,
   handleEnv,
   handleEnvImport,
   handleGenerate,
@@ -34,6 +37,7 @@ import {
   handleReview,
   handleSchedule,
   handleSuggestEnv,
+  handleView,
   handleInit,
   handleGenerateFromHar,
   handleMockServer,
@@ -201,6 +205,38 @@ export async function main(): Promise<void> {
           break;
         }
         await handleDiscover(subArgs);
+        break;
+
+      case 'inventory':
+        if (isHelpFlag(subArgs[0])) {
+          await handleInventory(['--help']);
+          break;
+        }
+        await handleInventory(subArgs);
+        break;
+
+      case 'capture':
+        if (isHelpFlag(subArgs[0])) {
+          await handleCapture(['--help']);
+          break;
+        }
+        await handleCapture(subArgs);
+        break;
+
+      case 'docs':
+        if (isHelpFlag(subArgs[0])) {
+          await handleDocs(['--help']);
+          break;
+        }
+        await handleDocs(subArgs);
+        break;
+
+      case 'view':
+        if (isHelpFlag(subArgs[0])) {
+          await handleView(['--help']);
+          break;
+        }
+        await handleView(subArgs);
         break;
 
       case 'generate-suite':
@@ -473,6 +509,53 @@ COMMANDS:
       --framework <name>  Restrict to one framework (express, nestjs, fastify,
                           lambda, spring, fastapi; default: all)
       --output <fmt>      Output format: json or table (default: json)
+
+  inventory <build|add|list> Build or inspect a source-agnostic API inventory
+    Build/add options:
+      --path <path>       Source-code project root (default: workspace)
+      --collection <ref>  Include an existing collection (id, slug, or name)
+      --openapi <file|url> Include an OpenAPI spec
+      --har <file>        Include a HAR 1.2 capture
+      --curl <command>    Include an inline cURL request
+      --graphql <file>    Include GraphQL operations from a document
+      --graphql-endpoint <url> GraphQL endpoint URL (default: /graphql)
+      --name <name>       Collection name for OpenAPI/HAR/cURL/GraphQL sources
+      --out <file>        Write the inventory JSON snapshot
+    List options:
+      --inventory <file>  Inventory JSON file (default: .http-forge/inventory.json)
+    Common options:
+      --workspace <path>  Workspace folder (default: $HTTP_FORGE_WORKSPACE or cwd)
+      --output <fmt>      Output format: json or table (default: json)
+
+  capture                 Record browser traffic into a HAR file (needs Playwright)
+    Options:
+      --url <url>          Page URL to open (required)
+      --out <file>         Output HAR file (default: capture.har)
+      --headed             Show the browser window
+      --interactive        Keep the browser open until Enter is pressed
+      --wait <ms>          Wait after page load (default: 1000)
+      --timeout <ms>       Navigation timeout (default: 30000)
+      --playwright-path <dir> Explicit node_modules directory containing Playwright
+      --executable-path <file> Explicit Chromium executable (advanced)
+      --workspace <path>   Workspace folder (default: $HTTP_FORGE_WORKSPACE or cwd)
+
+  docs                    Generate static HTML documentation for a collection
+    Options:
+      --collection <ref>  Collection id, slug, or name (required)
+      --out <dir>         Output directory (default: .http-forge/docs/<collection>)
+      --title <title>     Page title (default: collection name)
+      --generated-at <iso> Optional generation timestamp
+      --check             Verify docs are current without writing (CI)
+      --workspace <path>  Workspace folder (default: $HTTP_FORGE_WORKSPACE or cwd)
+
+  view                    Serve a collection as a local web viewer + runner
+    Options:
+      --collection <ref>  Collection id, slug, or name (required)
+      --host <host>       Bind host (default: 127.0.0.1)
+      --port, -p <port>   Bind port (default: 4173; 0 picks a free port)
+      --env <name>        Environment used by the runner
+      --open              Open the viewer in the default browser
+      --workspace <path>  Workspace folder (default: $HTTP_FORGE_WORKSPACE or cwd)
 
   generate-suite          Generate a runnable test suite from discovered endpoints
     Options:

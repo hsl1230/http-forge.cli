@@ -70,6 +70,15 @@ http-forge architect "I need a shopping cart" --apply
 # Discover endpoints from backend source code
 http-forge discover --path ./backend --output json
 
+# Build a source-agnostic inventory (code + OpenAPI + HAR + cURL + collections)
+http-forge inventory build --path ./backend --openapi ./openapi.yaml --out .http-forge/inventory.json
+
+# Capture browser traffic into a HAR file (requires Playwright)
+http-forge capture --url http://localhost:3000 --out capture.har
+
+# Generate static HTML docs for a collection
+http-forge docs --collection "My API" --out .http-forge/docs/my-api
+
 # Generate a test suite from discovered endpoints
 http-forge generate-collection --from-discovery --path ./backend --collection "My API"
 
@@ -154,6 +163,10 @@ npm run build
 | `http-forge env ...` | Get/set/unset environment variables |
 | `http-forge import ...` | Import collections and Postman environment files |
 | `http-forge generate-collection` | Alias for `import collection` (supports `--from-discovery`) |
+| `http-forge inventory <build\|add\|list>` | Build, merge, or inspect a source-agnostic API inventory |
+| `http-forge capture ...` | Record browser traffic into a HAR file (requires Playwright) |
+| `http-forge docs ...` | Generate static HTML documentation for a collection |
+| `http-forge view ...` | Serve a local read-only web viewer + request runner |
 | `http-forge generate ...` | Generate typed TypeScript API clients from collections |
 | `http-forge architect ...` | Design a complete REST API from a natural-language intent |
 | `http-forge qa ...` | One-shot API quality gate: discover, generate, run, report |

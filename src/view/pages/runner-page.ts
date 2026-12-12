@@ -1,0 +1,210 @@
+import { EXTENSION_THEME_STYLES } from '../styles/extension-theme';
+import { escapeHtml, safeJsonForScript } from '../common/html-utils';
+import { RUNNER_CORE_SCRIPT } from '../scripts/runner-core';
+import { RUNNER_AUTH_SCRIPT } from '../scripts/runner-auth';
+import { RUNNER_CRUD_SCRIPT } from '../scripts/runner-crud';
+import { RUNNER_EDITORS_SCRIPT } from '../scripts/runner-editors';
+import { RUNNER_LIVE_SCRIPT } from '../scripts/runner-live';
+import { RUNNER_MODALS_SCRIPT } from '../scripts/runner-modals';
+import { RUNNER_RUNS_SCRIPT } from '../scripts/runner-runs';
+import { RUNNER_INIT_SCRIPT } from '../scripts/runner-init';
+import { COMPLETION_SCRIPT } from '../common/completion';
+import { RUNNER_CONTEXT_MENUS_SCRIPT } from '../scripts/runner-context-menus';
+import { RUNNER_IMPORT_EXPORT_SCRIPT } from '../scripts/runner-import-export';
+import { RUNNER_TREE_SCRIPT } from '../scripts/runner-tree';
+import { RUNNER_STYLES } from '../styles/runner-styles';
+import type { ViewerWorkspace } from '../common/types';
+
+export function renderRunnerPage(collectionName: string, workspace: ViewerWorkspace): string {
+  return `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Runner — ${escapeHtml(collectionName)}</title>
+  <style>${RUNNER_STYLES}${EXTENSION_THEME_STYLES}</style>
+</head>
+<body>
+  <header>
+    <div><span class="brand"><svg width="22" height="22" viewBox="0 0 128 128" aria-hidden="true" style="vertical-align:middle;margin-right:.35rem"><circle cx="64" cy="64" r="60" fill="none" stroke="#007acc" stroke-width="3" opacity="0.8"/><circle cx="64" cy="64" r="52" fill="none" stroke="#007acc" stroke-width="2.5" opacity="0.5"/><ellipse cx="64" cy="64" rx="60" ry="26" fill="none" stroke="#007acc" stroke-width="2.5" opacity="0.6"/><ellipse cx="64" cy="64" rx="26" ry="60" fill="none" stroke="#007acc" stroke-width="2.5" opacity="0.6"/><g transform="translate(64,48)"><path d="M -35 0 L 15 0 L 15 -8 L 30 8 L 15 24 L 15 16 L -35 16 Z" fill="#00bcf2" opacity="0.95"/></g><g transform="translate(64,80)"><path d="M 35 0 L -15 0 L -15 -8 L -30 8 L -15 24 L -15 16 L 35 16 Z" fill="#0099cc" opacity="0.95"/></g></svg>HTTP Forge</span></div>
+    <label class="env">Environment <select id="environment"></select></label>
+    <a href="/">Documentation</a>
+  </header>
+  <main class="layout" id="layout">
+    <aside id="sidebar">
+      <input id="search" placeholder="Filter workspace…" aria-label="Filter workspace">
+      <div class="tree-section">
+        <div class="tree-header">
+          <span>Collections</span>
+          <div class="tree-actions">
+            <button id="import-collection" title="Import collection">⇩</button>
+            <button id="new-collection" title="New collection">＋</button>
+            <button id="run-collection" title="Run selected collection">▶</button>
+            <button id="refresh-collections" title="Refresh collections">⟳</button>
+          </div>
+        </div>
+        <ul id="collection-tree" class="tree"></ul>
+        <div class="tree-actions-bar">
+          <button id="new-folder">+ Folder</button>
+          <button id="new-request">+ Request</button>
+          <button id="rename-item">Rename</button>
+          <button id="delete-item">Delete</button>
+        </div>
+      </div>
+      <div class="tree-section">
+        <div class="tree-header">
+          <span>Test Suites</span>
+          <div class="tree-actions">
+            <button id="new-suite" title="New suite">＋</button>
+            <button id="run-suite" title="Run selected suite(s)">▶</button>
+            <button id="refresh-suites" title="Refresh suites">⟳</button>
+          </div>
+        </div>
+        <ul id="suite-tree" class="tree"></ul>
+        <div class="tree-actions-bar">
+          <button id="rename-suite">Rename</button>
+          <button id="delete-suite">Delete</button>
+        </div>
+      </div>
+      <div class="tree-section">
+        <div class="tree-header">
+          <span>Environments</span>
+          <div class="tree-actions">
+            <button id="new-environment" title="New environment">＋</button>
+            <button id="refresh-environments" title="Refresh environments">⟳</button>
+          </div>
+        </div>
+        <ul id="environment-tree" class="tree"></ul>
+        <div class="tree-actions-bar">
+          <button id="delete-environment">Delete</button>
+        </div>
+      </div>
+      <ul id="request-list" hidden></ul>
+    </aside>
+
+    <div class="resize-handle resize-v" id="resize-v" title="Resize sidebar"></div>
+
+    <section class="right-stack">
+      <section class="editor-area">
+        <div class="editor-tabs" id="editor-tabs"></div>
+        <div class="editor-content" id="editor-content">
+          <div id="welcome-pane" class="welcome-pane">
+            <h1>HTTP Forge Runner</h1>
+            <p>Welcome to the HTTP Forge runner. Select a request or suite from the workspace tree to open it in the editor. Run collections, folders, suites, or individual requests, and review responses, assertions, scripts, and history here.</p>
+            <ul>
+              <li><strong>Collections</strong> — browse requests, folders, and environments from the left rail.</li>
+              <li><strong>Test Suites</strong> — open or run generated and hand-written suites.</li>
+              <li><strong>Requests</strong> — edit method, URL, params, headers, body, scripts, and settings, then Send.</li>
+              <li><strong>Console</strong> — inspect HTTP Forge run logs and per-request results.</li>
+            </ul>
+          </div>
+          <div id="request-pane" class="request-pane" hidden>
+            <div class="request-line" id="request-line">
+              <select id="method-editor" aria-label="HTTP method"></select>
+              <input id="url-editor" class="url-input" aria-label="Request URL">
+              <button id="run" class="primary">Send</button>
+              <button id="save" class="secondary">Save</button>
+              <button id="reset" class="secondary">Reset</button>
+              <button id="history" class="secondary">History</button>
+            </div>
+            <div id="request-meta" class="muted"></div>
+            <div id="save-status" class="save-status" hidden>
+              <span id="save-status-text"></span>
+              <button type="button" id="save-status-close" class="secondary" title="Close save status">×</button>
+            </div>
+            <div class="tabs" id="request-tabs">
+              <button data-tab="params">Params</button>
+              <button data-tab="auth">Authorization</button>
+              <button data-tab="headers">Headers</button>
+              <button data-tab="body">Body</button>
+              <button data-tab="scripts">Scripts</button>
+              <button data-tab="settings">Settings</button>
+            </div>
+            <div id="editor"></div>
+            <div class="resize-handle resize-h" id="resize-response" title="Resize response"></div>
+            <div class="response" id="response-section">
+              <div id="response-summary" class="summary muted">No response yet.</div>
+              <div class="tabs" id="response-tabs">
+                <button data-tab="body">Body</button>
+                <button data-tab="headers">Headers</button>
+                <button data-tab="cookies">Cookies</button>
+                <button data-tab="sent-request">Sent Request</button>
+                <button data-tab="tests">Tests</button>
+                <button data-tab="raw">Raw</button>
+              </div>
+              <div id="response-content"></div>
+            </div>
+          </div>
+          <iframe id="editor-frame" title="Editor" hidden></iframe>
+        </div>
+      </section>
+
+      <div class="resize-handle resize-h" id="resize-h" title="Resize console"></div>
+
+      <section class="console-area" id="console-area">
+        <div class="console-header">
+          <span title="HTTP Forge output channel">HTTP Forge Console</span>
+          <button id="clear-console" class="secondary">Clear</button>
+        </div>
+        <pre id="console-output" class="console-output"></pre>
+      </section>
+    </section>
+  </main>
+  <div id="context-menu" class="context-menu" hidden></div>
+  <div id="completion-popup" class="completion-popup" hidden></div>
+  <div id="history-modal" class="modal-backdrop" hidden>
+    <div class="modal-card">
+      <h3>Request History</h3>
+      <div id="history-list" class="history-list"></div>
+      <div class="panel-actions">
+        <button id="history-close" class="secondary">Close</button>
+      </div>
+    </div>
+  </div>
+  <div id="import-collection-modal" class="modal-backdrop" hidden>
+    <div class="modal-card">
+      <h3>Import collection</h3>
+      <label for="import-collection-file">File (Postman, OpenAPI, HTTP Forge JSON, or HAR)</label>
+      <input id="import-collection-file" type="file" accept=".json,.har,.yaml,.yml,.txt">
+      <label for="import-collection-type">Format</label>
+      <select id="import-collection-type">
+        <option value="auto">Auto-detect</option>
+        <option value="postman">Postman / HTTP Forge JSON</option>
+        <option value="openapi">OpenAPI (JSON or YAML)</option>
+        <option value="har">HAR archive</option>
+        <option value="curl">cURL command</option>
+      </select>
+      <label for="import-collection-name">Name (optional)</label>
+      <input id="import-collection-name" type="text" placeholder="Use the name from the file">
+      <div class="panel-actions">
+        <button id="import-collection-submit" class="primary" disabled>Import</button>
+        <button id="import-collection-cancel" class="secondary">Cancel</button>
+      </div>
+      <div id="import-collection-status" class="muted"></div>
+    </div>
+  </div>
+  <script>window.__FORGE_VIEWER__ = ${safeJsonForScript(workspace)};</script>
+  <script>${RUNNER_CORE_SCRIPT}${RUNNER_AUTH_SCRIPT}${RUNNER_CRUD_SCRIPT}${RUNNER_EDITORS_SCRIPT}${RUNNER_LIVE_SCRIPT}${RUNNER_MODALS_SCRIPT}${RUNNER_RUNS_SCRIPT}${RUNNER_TREE_SCRIPT}${COMPLETION_SCRIPT}${RUNNER_IMPORT_EXPORT_SCRIPT}${RUNNER_CONTEXT_MENUS_SCRIPT}${RUNNER_INIT_SCRIPT}
+init().catch((error) => { console.error(error); document.body.innerHTML = '<pre style="padding:1rem;color:#b91c1c">' + esc(String(error && error.stack ? error.stack : error)) + '</pre>'; });</script>
+</body>
+</html>`;
+}
+
+export function withViewerChrome(html: string): string {
+  const style = `<style>
+.hf-viewer-nav{display:flex;gap:1rem;align-items:center;justify-content:space-between;padding:.55rem 1.2rem;background:#111827;color:#f9fafb;font:14px system-ui,sans-serif;position:sticky;top:0;z-index:10}
+.hf-viewer-nav a{color:#93c5fd;text-decoration:none;font-weight:600}
+.hf-viewer-nav a:hover{text-decoration:underline}
+.hf-viewer-nav .hf-viewer-links{display:flex;gap:1rem;align-items:center}
+</style>`;
+  const nav = `<div class="hf-viewer-nav">
+  <span><strong>HTTP Forge Viewer</strong></span>
+  <span class="hf-viewer-links">
+    <a href="/runner.html">Open Request Workbench →</a>
+    <a href="/">Documentation</a>
+  </span>
+</div>`;
+  let output = html.replace('</head>', `${style}</head>`);
+  output = output.replace(/<body([^>]*)>/i, `<body$1>${nav}`);
+  return output;
+}

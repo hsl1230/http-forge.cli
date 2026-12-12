@@ -1,6 +1,6 @@
 {
   "name": "@http-forge/cli",
-  "version": "1.1.4",
+  "version": "1.2.0",
   "description": "Standalone HTTP Forge launcher and Postman alternative for UI mode, API testing, CI/CD, and MCP server automation",
   "main": "dist/index.js",
   "bin": {
@@ -13,7 +13,8 @@
     "LICENSE"
   ],
   "scripts": {
-    "build": "tsc",
+    "build": "tsc && node scripts/copy-monaco.js && chmod +x dist/cli.js",
+    "build:no-assets": "tsc && node scripts/copy-monaco.js --optional && chmod +x dist/cli.js",
     "dev": "tsc --watch",
     "clean": "rm -rf dist"
   },
@@ -57,10 +58,18 @@
   },
   "dependencies": {
     "@http-forge/codegen": "^0.1.11",
-    "@http-forge/core": "^1.1.4",
+    "@http-forge/core": "^1.2.0",
     "java-parser": "^0.3.2",
     "socket.io-client": "^4.8.1",
     "ws": "^8.22.0"
+  },
+  "peerDependencies": {
+    "playwright": ">=1.40.0"
+  },
+  "peerDependenciesMeta": {
+    "playwright": {
+      "optional": true
+    }
   },
   "overrides": {
     "lodash": "4.18.1",
@@ -77,6 +86,9 @@
     },
     "@azure/identity": {
       "@azure/msal-node": "7.1.0"
+    },
+    "socket.io-client": {
+      "ws": "8.23.0"
     }
   },
   "optionalDependencies": {
@@ -88,6 +100,7 @@
   },
   "devDependencies": {
     "@types/node": "^20.10.0",
+    "monaco-editor": "0.44.0",
     "typescript": "^5.3.0"
   }
 }

@@ -12,6 +12,10 @@ Command-line interface for executing HTTP Forge collections, test suites, and MC
   - [generate](#generate)
   - [suggest-env](#suggest-env)
   - [discover](#discover)
+  - [inventory](#inventory)
+  - [capture](#capture)
+  - [docs](#docs)
+  - [view](#view)
   - [architect](#architect)
   - [generate-suite](#generate-suite)
   - [generate-workflow](#generate-workflow)
@@ -475,6 +479,198 @@ http-forge discover --path ./backend --output table
 - `--generate-collection <ref>` — After scanning, create requests in the given collection (no suite)
 - `--base-url <url>` — Base URL to prefix discovered paths (with `--generate-collection`)
 - `--dry-run` — Preview without creating requests (with `--generate-collection`)
+
+---
+
+### `inventory`
+
+Build or inspect a **source-agnostic API inventory**. One deterministic endpoint
+shape is merged from source code, imported collections, OpenAPI specs, HAR
+captures, inline cURL commands, and manual annotations. Duplicate endpoints are
+collapsed by method + normalized path; provenance is preserved for every source.
+
+```bash
+# Source code only
+http-forge inventory build --path ./backend
+
+# Combine source code, an OpenAPI spec, and a HAR capture
+http-forge inventory build --path ./backend --openapi ./openapi.yaml --har ./capture.har
+
+# Include an existing collection and write a snapshot
+http-forge inventory build --collection "Legacy API" --out .http-forge/inventory.json
+
+# Merge an OpenAPI source into an existing snapshot
+http-forge inventory add --openapi ./openapi.yaml
+
+# Inspect a saved snapshot
+http-forge inventory list --inventory .http-forge/inventory.json --output table
+```
+
+**Actions:**
+- `build` — Build and print an inventory
+- `add` — Merge new sources into an existing inventory snapshot (default `.http-forge/inventory.json`)
+- `list` — Read a saved inventory JSON file
+
+**Build/add options:**
+- `--path <path>` — Source-code project root (default: workspace)
+- `--collection <ref>` — Include an existing collection (id, slug, or name)
+- `--openapi <file|url>` — Include an OpenAPI 3.x spec
+- `--har <file>` — Include a HAR 1.2 capture
+- `--curl <command>` — Include an inline cURL request
+- `--graphql <file>` — Include GraphQL operations from a document
+- `--graphql-endpoint <url>` — GraphQL endpoint URL (default: `/graphql`)
+- `--name <name>` — Collection name for OpenAPI/HAR/cURL/GraphQL sources
+- `--out <file>` — Write the inventory JSON snapshot
+
+**Inventory-file options:**
+- `--inventory <file>` — Existing inventory to merge (`add`) or read (`list`) (default: `.http-forge/inventory.json`)
+- `--workspace <path>` — Workspace folder (default: `$HTTP_FORGE_WORKSPACE` or cwd)
+- `--output json|table` — Output format (default: `json`)
+
+---
+
+### `capture`
+
+Record browser traffic into a **HAR 1.2** file using Playwright. Playwright is an
+optional peer dependency; install it with `npm install --save-dev playwright`.
+The command only captures traffic — use `inventory build --har` or
+`import collection --har` to consume it.
+
+```bash
+http-forge capture --url https://app.example.com --out capture.har
+http-forge capture --url https://app.example.com --interactive --out login.har
+```
+
+**Options:**
+- `--url, -u <url>` — Page URL to open (required)
+- `--out, -o <file>` — Output HAR file (default: `capture.har`)
+- `--workspace <path>` — Workspace folder used to resolve Playwright
+- `--playwright-path <dir>` — Explicit `node_modules` directory containing Playwright
+- `--executable-path <file>` — Explicit Chromium executable (advanced)
+- `--headed` / `--headless` — Show or hide the browser (headless by default)
+- `--interactive` — Keep the browser open until Enter is pressed (implies headed)
+- `--wait <ms>` — Wait after page load before closing (default: `1000`)
+- `--timeout <ms>` — Navigation timeout (default: `30000`)
+
+---
+
+### `docs`
+
+Generate a **static HTML documentation bundle** for a collection. The bundle is
+self-contained (no server, database, or VS Code required) and can be published
+to any static host or shared as an artifact.
+
+```bash
+http-forge docs --collection "Payments API"
+http-forge docs --collection payments --out ./public/docs
+```
+
+**Options:**
+- `--collection <ref>` — Collection id, slug, or name (required)
+- `--out <dir>` — Output directory (default: `.http-forge/docs/<collection>`)
+- `--title <title>` — Page title (default: collection name)
+- `--generated-at <iso>` — Optional generation timestamp shown in the footer
+- `--check` — Verify generated docs are current without writing (exit 1 on drift; use in CI)
+- `--workspace <path>` — Workspace folder (default: `$HTTP_FORGE_WORKSPACE` or cwd)
+
+---
+
+### `view`
+
+Serve the workspace as a **local web viewer and request workbench**. Every
+collection is listed in the tree; the first one (or the one passed with
+`--collection`) is selected initially. The documentation pages come from the
+same static bundle as `docs`; `/runner.html` adds:
+
+- three resizable panes: workspace trees on the left, tabbed request/editor host on the top right, and console logs on the bottom right;
+- a concise HTTP Forge console pane (full result payloads stay in the suite page, not the console);
+- live run polling for suite/collection/folder runs, with logs and per-request results appearing incrementally;
+- editor tabs that embed the separate collection/folder/suite/environment pages inside the top-right pane;
+- extension-style collapsible trees for Collections, Test Suites, and Environments;
+- collection import from the Collections toolbar `⇩` button or the collection context menu (Postman / HTTP Forge JSON, OpenAPI JSON/YAML, HAR, or cURL text; format auto-detected with an optional name override) and export from the collection context menu (Postman JSON, OpenAPI JSON/YAML, or a single REST Client `.http` download);
+- right-click context menus per tree node (collection, folder, request, suite, suite folder, environment), including new request/folder on collections, Run collection / Run folder (opens a suite editor for the temporary suite), Run selected suites (ctrl/cmd-click multi-select) and Run all suites in folder (nested folders included) as temporary composite plans, Duplicate collection/folder/environment, Rename environment, and suite-folder create/rename/delete;
+- multi-collection switching and environment selection (loaded from the workspace); Set active updates the tree badge and the runner dropdown from the context menu, the runner dropdown, or the environment editor;
+- collection/folder/request create, rename, and delete actions;
+- dedicated editor pages with separate scripts:
+  - `collection.html`: Overview, Variables, Authorization, Scripts
+  - `folder.html`: Overview, Authorization, Scripts
+  - `suite.html`: extension-style suite layout with Suites actions, Run/Stop, live progress, a foldable flow-node tree, typed node type/editor modals (including external-suite `suite` nodes), node context menus matching the extension (edit, move up/down, open original, reset to collection, enable/disable, remove, plus `+ Child`/`+ Then`/`+ Else`/`+ Case`/`+ Default` branch actions), a searchable request picker when adding request nodes, result-row menus (edit, open original), HTML/JUnit export, and structured Results (summary cards + per-request rows grouped by collection/folder; runs above 300 rows use a windowed list that creates only rows near the viewport while preserving group headers and collapse; clicking a row opens the extension-style response detail modal: status/name/meta header, Response Body with format selector and Copy, Response Headers, Request URL/method/duration/headers/body, and Tests; live rows without a stored result show their console output there), Statistics (HTTP response-time percentiles + error summary), and History (loadable/deletable runs) tabs. Detail content is read from the persisted run result (`/api/runs/result`), so live and history rows behave the same. Suite folders support create/rename/delete, and runs honour folder-level `_setup`/`_teardown` hook suites.
+  - `environment.html`: Variables, Globals
+- a filterable workspace tree;
+- VS Code dark-theme styling aligned with the extension (header, sidebar, tabs, inputs, buttons, tables, badges, modals, context menus);
+- request saving back to the collection;
+- editable method, URL, query parameters, headers, body, variables, pre-request
+  and post-response scripts, and request settings; the Body tab mirrors the
+  extension with `none` / `form-data` / `x-www-form-urlencoded` / `raw` /
+  `binary` / `GraphQL` types, a raw format selector, structured field editors,
+  and GraphQL Query/Variables editors;
+- completion for header names/values, query names, environment variable names
+  (including environment editor value fields), JSON body keys, and common `pm`
+  script APIs (`Ctrl/Cmd+Space`);
+- Monaco script editors (loaded lazily from the CDN, textarea fallback) with
+  IntelliSense from `.http-forge/assets/http-forge-globals.d.ts`, in the same
+  vertical Pre-request / Post-response tab layout as VS Code;
+- explicit request execution through the core runtime; script `console.log`
+  output streams to the HTTP Forge Console pane;
+- test-suite and collection runs with JSON run output;
+- structured response views for status/timing/assertions, response headers,
+  body, console output, raw JSON, and a Sent Request tab showing the executed
+  request (method, URL, headers, body). Timings shown in the console, result
+  modal, statistics, and reports are HTTP round-trip time, excluding script
+  execution;
+- a History modal per request backed by `.http-forge/.cache/histories`, with
+  View and Replay, written in the same format as the VS Code extension.
+
+Edits are in-memory overrides for the current run only. Nothing is written back
+to the collection, and the server binds to loopback by default.
+
+```bash
+http-forge view
+http-forge view --port 8080 --env staging --open
+http-forge view --collection "Payments API"
+```
+
+**Options:**
+- `--collection <ref>` — Initially selected collection (id, slug, or name; defaults to the first collection in the workspace)
+- `--workspace <path>` — Workspace folder (default: `$HTTP_FORGE_WORKSPACE` or cwd)
+- `--host <host>` — Bind host (default: `127.0.0.1`)
+- `--port, -p <port>` — Bind port (default: `4173`; `0` picks a free port)
+- `--env <name>` — Environment used by the runner
+- `--open` — Open the viewer in the default browser
+
+The viewer exposes `/`, `/runner.html`, `/health`, `/api/workspace`,
+`/api/requests`, `/api/request?id=<requestId>`, and `POST /api/run`. Collection
+transfer is exposed as `POST /api/collections/import` (JSON body with
+`content`, optional `filename`, `type` (`auto`/`postman`/`openapi`/`har`/`curl`),
+and `name`) and `GET /api/collections/:id/export?format=json|openapi|rest-client`
+(`openapi` also accepts `as=yaml`). The suite
+editor also exposes `GET /api/suites/:id/external` (external block/script refs),
+`POST /api/suites/:id/external` (create a ref), and
+`GET`/`PUT /api/suites/:id/external/file?kind=block|script&ref=...` (read/write
+file content); `/suite-script.html` edits an external script file. Binding to a
+non-loopback host prints a security warning because the runner can execute
+requests for anyone who can reach it.
+
+#### Corporate TLS inspection / private CAs (Windows)
+
+Node does not read the OS certificate store, so requests through a TLS-inspecting
+proxy can fail with `unable to get local issuer certificate`. Provide the extra
+root CA in either way — it is **appended** to Node's bundled roots, so public
+hosts keep working:
+
+```bash
+# Environment variable: path to a PEM file (all platforms)
+export HTTP_FORGE_CA_CERT=/path/to/corp-root.pem        # Windows: set HTTP_FORGE_CA_CERT=C:\certs\corp-root.pem
+http-forge view
+
+# Or in http-forge.config.json (applies to every host)
+# { "request": { "tls": { "caPath": "C:/certs/corp-root.pem" } } }
+
+# Node's own mechanism also works: NODE_EXTRA_CA_CERTS=/path/to/pem
+```
+
+`strictSSL` (default `true`) still verifies the chain; only the trust anchors
+change. Do not disable `strictSSL` as a workaround.
 
 ---
 
