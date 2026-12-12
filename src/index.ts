@@ -393,13 +393,23 @@ COMMANDS:
       --host <addr>       Host to bind to (default: 127.0.0.1)
       --workspace <path>  Workspace folder (default: $HTTP_FORGE_WORKSPACE or cwd)
 
-  launch [options] [path] Launch HTTP Forge in VS Code
+  launch [options] [path] Launch HTTP Forge (web workbench by default)
+    By default, starts the local web workbench (same as "http-forge view")
+    and opens it in the browser.
     Options:
-      --test              Launch with isolated "HTTP Forge" profile (default)
-      --dev               Launch with "Default" profile (all extensions)
-      --both              Launch both profiles side by side
-      --examples          Clone http-forge.examples and open it (test mode)
+      --vscode            Use the VS Code launcher instead of the web workbench
+      --test              [VS Code] Isolated "HTTP Forge" profile
+      --dev               [VS Code] "Default" profile (all extensions)
+      --both              [VS Code] Launch both profiles side by side
+      --examples          Clone http-forge.examples and open it (viewer by
+                          default; VS Code test profile with --vscode)
                           Aliases: --with-examples, --clone-examples
+      --collection <ref>  Initially selected collection (viewer)
+      --workspace <path>  Workspace folder (viewer)
+      --env <name>        Initial runner environment (viewer)
+      --host <host>       Viewer bind host (default 127.0.0.1)
+      --port, -p <port>   Viewer bind port (default 4173)
+      --no-open           Do not open the browser (viewer)
       --help              Show launcher help
 
   copy-as                 Print a request as a code snippet

@@ -126,29 +126,53 @@ http-forge generate --input ./collections --output ./api-clients --request forge
 
 ### `launch` command
 
-Launch HTTP Forge in VS Code using a test profile, default profile, or both.
+Launch HTTP Forge. By default `launch` starts the **local web workbench** (the
+same server as `http-forge view`) and opens `/runner.html` in the browser. Use
+`--vscode` for the VS Code profile launcher.
 
 ```bash
-# Default: isolated "HTTP Forge" profile
+# Default: local web workbench (browser opened)
 http-forge launch
 
-# Launch with your normal VS Code profile (all extensions)
-http-forge launch --dev
+# Web workbench with an initial collection/environment and a fixed port
+http-forge launch --collection "Payments API" --env staging --port 8080
 
-# Launch both profiles side by side
-http-forge launch --both
+# Start the workbench without opening a browser (e.g. SSH / headless)
+http-forge launch --no-open
 
-# Launch and open a specific workspace/folder
-http-forge launch --dev /path/to/workspace
+# VS Code launcher: isolated "HTTP Forge" profile
+http-forge launch --vscode
+
+# VS Code launcher: normal profile / both profiles
+http-forge launch --vscode --dev
+http-forge launch --vscode --both
+
+# Examples workspace: served by the workbench, or opened in VS Code
+http-forge launch --examples
+http-forge launch --examples --vscode
 ```
 
-**Options:**
+**Options (viewer, default mode):**
+- `--collection <ref>` — Initially selected collection (id, slug, or name)
+- `--workspace <path>` — Workspace folder (default `$HTTP_FORGE_WORKSPACE` or cwd; a trailing positional path is also accepted)
+- `--env <name>` — Initial runner environment
+- `--host <host>` — Bind host (default `127.0.0.1`)
+- `--port, -p <port>` — Bind port (default `4173`; `0` picks a free port)
+- `--no-open` — Do not open the browser
+
+**Options (VS Code launcher, `--vscode`):**
 - `--test` — Launch with isolated `HTTP Forge` profile (default)
 - `--dev` — Launch with `Default` profile (all your extensions)
 - `--both` — Launch two instances: test + dev
+
+**Options (both):**
+- `--examples` — Clone `http-forge.examples` and open it. Without `--vscode` it is served by the workbench; with `--vscode` it opens the test profile. Aliases: `--with-examples`, `--clone-examples`
 - `--help` — Show launcher help
 
+`--test`, `--dev`, `--both`, and `--examples` imply `--vscode`.
+
 **Notes:**
+- The viewer mode requires at least one collection in the workspace; otherwise it prints next steps (`http-forge launch --examples` or `http-forge init`).
 - Shell/OS is detected automatically and the matching launcher is used:
   - Linux/macOS: `http-forge.sh` via `/bin/bash`
   - Windows Git Bash (detected via `MSYSTEM`/`MSYS`/`SHELL` contains `bash`/`BASH_VERSION`/`OSTYPE` `msys`/`TERM_PROGRAM` `mintty`): `http-forge.sh` via `bash` (Windows `C:\` path converted to `/c/` for MSYS)
@@ -621,8 +645,9 @@ same static bundle as `docs`; `/runner.html` adds:
 - a History modal per request backed by `.http-forge/.cache/histories`, with
   View and Replay, written in the same format as the VS Code extension.
 
-Edits are in-memory overrides for the current run only. Nothing is written back
-to the collection, and the server binds to loopback by default.
+Request edits are in-memory overrides for the next run; use **Save** to persist
+them back to the collection, or to the suite request snapshot when the request
+was opened from a suite. The server binds to loopback by default.
 
 ```bash
 http-forge view

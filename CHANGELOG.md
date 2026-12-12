@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## 1.2.0 - 2026-12-11
 
+### Changed
+
+- `http-forge launch` now starts the local web workbench by default (same server as `http-forge view`) and opens `/runner.html` in the browser. The VS Code profile launcher moved behind `--vscode`; `--test`, `--dev`, `--both`, and `--examples` imply it for backward compatibility. Viewer options (`--collection`, `--workspace`, `--env`, `--host`, `--port`, `--no-open`) are accepted, and `--examples` without `--vscode` clones the examples workspace and serves it in the workbench. Running the viewer in an empty workspace now prints next steps (`http-forge launch --examples` or `http-forge init`).
+
 ### Added
 
 - `http-forge view` local web viewer + QA workbench: multi-collection switching, collection/folder/request create-rename-delete, request save, environment selection, editable method/URL/query/header/body/variable/script/settings overrides, context-aware completion, explicit request execution, suite and collection runs, and structured response views (status, headers, body, assertions, console, raw JSON). Loopback by default with a host-header guard and `--env`, `--port`, `--host`, and `--open`.
