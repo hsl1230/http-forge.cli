@@ -3,7 +3,7 @@ function markDirty(dirty) { $('dirty-state').textContent = dirty ? 'Unsaved chan
 
 function nodeName(node) { return node.name || node.type || 'node'; }
 
-function nodeSummary(node) {
+function _nodeSummary(node) {
   if (!node) return '';
   if (node.type === 'request') {
     const r = node.request || {};
@@ -43,6 +43,11 @@ function nodeSummary(node) {
     return label + changed + (node.hook === true ? ' (hook)' : '');
   }
   return node.type || '';
+}
+
+function nodeSummary(node) {
+  const s = _nodeSummary(node);
+  return s.length > 60 ? s.slice(0, 57) + '...' : s;
 }
 
 function getByPath(root, path) {

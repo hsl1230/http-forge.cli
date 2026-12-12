@@ -25,9 +25,6 @@ async function init() {
     await openSuiteRequest(initialSuiteId, initialSlug);
   } else if (initialRequestId) {
     await openRequestTarget({ collectionId: state.collectionId, requestId: initialRequestId });
-  } else if (state.requests[0]) {
-    const first = state.requests[0];
-    openEditorTab({ key: 'request:' + state.collectionId + ':' + first.id, title: first.method + ' ' + first.name, type: 'request', requestId: first.id });
   }
 
   $('clear-console').addEventListener('click', () => { $('console-output').innerHTML = ''; });

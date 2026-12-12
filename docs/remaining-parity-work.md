@@ -1,6 +1,6 @@
 # Remaining VS Code ↔ CLI Runner Parity Work
 
-Status: Phase A and Phase B are complete (see CHANGELOG 1.1.6). This file tracks
+Status: Phase A and Phase B are complete (see CHANGELOG 1.2.0). This file tracks
 what is still open.
 
 ## Completed since the original list

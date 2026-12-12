@@ -5,14 +5,11 @@ All notable changes to @http-forge/cli will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## 1.1.6 - 2026-12-07
+## 1.2.0 - 2026-12-11
 
 ### Added
 
-- `http-forge inventory build|add|list` for source-agnostic API inventory from source code, imported collections, OpenAPI specs, HAR captures, inline cURL commands, and GraphQL documents, with deterministic merge/dedupe, snapshot merging, and optional JSON snapshots.
-- `http-forge docs` for generating static HTML documentation bundles from collections, with `--check` for CI drift detection.
 - `http-forge view` local web viewer + QA workbench: multi-collection switching, collection/folder/request create-rename-delete, request save, environment selection, editable method/URL/query/header/body/variable/script/settings overrides, context-aware completion, explicit request execution, suite and collection runs, and structured response views (status, headers, body, assertions, console, raw JSON). Loopback by default with a host-header guard and `--env`, `--port`, `--host`, and `--open`.
-- `http-forge capture` records browser traffic into a HAR 1.2 file via Playwright (optional peer dependency), with headed/interactive capture, configurable wait/timeout, and next-step hints for inventory/import.
 - `http-forge view` context menus for collection/folder/request/suite/environment tree nodes, plus dedicated editor pages with their own scripts: `collection.html` (Overview/Variables/Authorization/Scripts), `folder.html` (Overview/Authorization/Scripts), `suite.html` (extension-style suite layout with flow-node panel, config/results/statistics/history tabs, and node type/editor modals), and `environment.html` (Variables/Globals). Collection and folder creation is available from collection context menus; folder runs use `/api/run/folder`.
 - Suite node editor uses `Suite Ref` (path relative to the suites root, without extension) instead of `Suite Path`, matching the folder-hooks external-suite schema.
 - `http-forge view` suite nodes expand to a read-only preview of the referenced suite (fetched fresh from `GET /api/suites/:id/references?ref=...`), with `⋯ → Open Referenced Suite` to edit the real suite. Preview nodes are never persisted. The Suite Ref field autocompletes from the workspace suites, validates live (`Suite not found` / hook-target warnings) and includes an **Open Referenced Suite** button; unresolved refs are flagged with a warning on the node card. The tree shows the resolved suite name (ref as tooltip), planner hook wrappers are marked `(hook)`, preview cards mark disabled nodes, and Open targets the exact suite resolved from the ref. Nested suite refs inside a preview expand on demand, with cycle and depth guards, so a chain of suites can be inspected without leaving the tree. A referenced suite modified after the parent suite's last run is marked `· changed` (with a tooltip), and the marker clears once a new run completes.
@@ -22,9 +19,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `http-forge view` Test Suites tree now supports VS Code-style batch runs: ctrl/cmd-click selects multiple suites and **Run selected suites** builds a temporary composite plan, while **Run all suites in folder** includes nested suite folders. Both actions use core `buildCompositeSuite`/`runSuites` semantics (folder `_setup`/`_teardown` hooks bracket the plan once per folder, stable `composite-*` ids), open the plan in the suite editor, and expose its run history under that composite id.
 - `http-forge view` request editor Body tab now matches the extension: body type selector (`none`, `form-data`, `x-www-form-urlencoded`, `raw`, `binary`, `GraphQL`), raw format selector (JSON/Text/XML/HTML/JavaScript), form-data and URL-encoded field editors, a raw/Monaco editor, binary file picker, and GraphQL Query/Variables editors. Structured bodies round-trip through request details and are persisted in their canonical `RequestBody` shape; form-data is sent as multipart, and raw/URL-encoded/GraphQL bodies set the matching content type.
 - `http-forge view` runner layout improvements: the request editor response section is vertically resizable, the suite editor flow-nodes pane is horizontally resizable, and the runner page no longer shows a whole-page vertical scrollbar.
-
-### Changed
-
 - `http-forge view` now follows the extension Request Tester layout: one request line with Send/Save/Reset, Params (query parameters + path variables), Authorization, Headers, Body, Scripts, and Settings request tabs, plus Body/Headers/Cookies/Tests/Console/Raw response tabs.
 - `http-forge view` left rail now uses extension-style collapsible trees for Collections, Test Suites, and Environments, with per-section management actions (create, rename, delete, run).
 - Refactored the `view` command into focused modules: CLI adapter, argument parsing, HTTP server/routes, workspace tree projection, request mappers, HTTP helpers, page rendering, browser assets, and shared types.
@@ -38,9 +32,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Suite, collection, and folder runs now stream into the workbench through background live runs: the console receives observer and script logs as each request completes, and the suite page updates its summary, Results, and Statistics panels incrementally instead of waiting for the final JSON.
 - `http-forge view` gained full parity with the VS Code manual workflow: Run collection / Run folder open a suite editor (temporary suite) instead of running silently; environment Set active updates the tree badge and runner dropdown everywhere; duplicate collection/folder/environment and rename environment; suite-folder create/rename/delete; scripts rely on Monaco (CDN, lazy) with `http-forge-globals.d.ts` IntelliSense and a textarea fallback; the Scripts tab uses VS Code-style vertical Pre-request/Post-response tabs; the request tester gained a Sent Request response tab (Console tab removed — logs go to the HTTP Forge Console pane) and a request History modal backed by `.http-forge/.cache/histories`; the result modal and statistics show HTTP-only time; and flow nodes expose ↑ Move Up / ↓ Move Down plus branch actions (+ Child, + Then, + Else, + Case, + Default) and external-suite (`suite`) nodes.
 - `http-forge view` source is organized under `src/view/{common,pages,scripts,server,styles}` with per-resource server route handlers (`server/routes/*`) and split client modules (`scripts/runner-*.ts`, `pages/suite-*.ts`), preserving the same URLs and public behavior.
-
-### Fixed
-
 - `http-forge view` request runs now reuse the viewer's service container instead of bootstrapping a fresh one per request. Cloud secret providers (e.g. GCP Secret Manager) pay their one-time authentication/channel warmup on the first run and subsequent runs are fast, matching the VS Code extension. Runs are serialized on the shared container so run-scoped state cannot interleave.
 - `http-forge view` normalizes a request method before selecting it in the editor dropdown, and uses the custom completion popup for URL, query-parameter, header, and variable inputs instead of unreliable native datalist hints.
 - `http-forge view` suite flow-node and result-row context menus now match the VS Code suite editor: request nodes expose Edit, Open Original, Reset to Collection, Enable/Disable, and Remove; result rows expose Edit and Open Original. Edit/Open Original open the suite request copy or the original collection request in the workbench request tester, Reset re-syncs the suite snapshot from the collection, and both menus clamp to the viewport so bottom-row actions stay clickable.
@@ -50,6 +41,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `http-forge view` request runs report `responseTime` (HTTP only) separately from total `duration`, so statistics and the result modal show network time rather than script time.
 - Fixed `http-forge view` script editors failing to parse after a refactor (duplicate helper block) and the `+ Add Node` flow-node picker losing its click handler; flow nodes can be reordered with Move Up / Move Down.
 - `http-forge view` `npm run build` now restores the executable bit on `dist/cli.js` so the globally linked `http-forge` binary keeps working after rebuilds.
+
+### Changed
+
+- Version bump to 1.2.0.
+
+## 1.1.6 - 2026-12-07
+
+### Added
+
+- `http-forge inventory build|add|list` for source-agnostic API inventory from source code, imported collections, OpenAPI specs, HAR captures, inline cURL commands, and GraphQL documents, with deterministic merge/dedupe, snapshot merging, and optional JSON snapshots.
+- `http-forge docs` for generating static HTML documentation bundles from collections, with `--check` for CI drift detection.
+- `http-forge view` local web viewer + request workbench: environment selection, editable method/URL/query/header/body/variable/script/settings overrides, context-aware completion, explicit request execution, and structured response views (status, headers, body, assertions, console, raw JSON). Loopback by default with a host-header guard and `--env`, `--port`, `--host`, and `--open`.
+- `http-forge capture` records browser traffic into a HAR 1.2 file via Playwright (optional peer dependency), with headed/interactive capture, configurable wait/timeout, and next-step hints for inventory/import.
 
 ## 1.1.5 - 2026-12-04
 
