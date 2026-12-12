@@ -1,7 +1,7 @@
 export const RUNNER_STYLES = `
 :root{color-scheme:light dark;--line:#8884;--bg:#8881;--accent:#2563eb;--ok:#15803d;--bad:#b91c1c;--warn:#a16207}
-*{box-sizing:border-box}body{font-family:system-ui,-apple-system,Segoe UI,sans-serif;margin:0;line-height:1.5}
-header{display:flex;gap:1rem;align-items:center;justify-content:space-between;padding:.7rem 1.2rem;border-bottom:1px solid var(--line);position:sticky;top:0;background:Canvas;z-index:2}
+*{box-sizing:border-box}body{font-family:system-ui,-apple-system,Segoe UI,sans-serif;margin:0}
+header{display:flex;gap:1rem;align-items:center;justify-content:space-between;padding:.1rem 1.0rem;border-bottom:1px solid var(--line);position:sticky;top:0;background:Canvas;z-index:2}
 [hidden]{display:none !important}
 header .brand{font-weight:700;display:inline-flex;align-items:center;gap:.35rem}header .muted,.muted{color:#777;font-size:.9rem}
 .welcome-pane{display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;padding:2rem;text-align:center;gap:.8rem}
