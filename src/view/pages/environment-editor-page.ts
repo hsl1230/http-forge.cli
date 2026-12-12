@@ -8,7 +8,7 @@ let environmentData = null;
 
 function renderEnvironment(data, globals) {
   environmentData = data;
-  window.__envVariableKeys = Object.keys(data.variables || {}).concat(Object.keys(globals.variables || {}));
+  window.__forgeVariableKeys = Object.keys(data.variables || {}).concat(Object.keys(globals.variables || {}));
   const editor = $('environment-editor');
   editor.innerHTML = '';
   panelHeading(editor, data.name, 'Environment variables and shared globals');

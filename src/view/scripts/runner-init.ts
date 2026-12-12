@@ -12,7 +12,7 @@ async function init() {
   attachCompletion($('url-editor'), inputCompletionProvider('url'));
 
   const variablePayload = await api('/api/variables').catch(() => ({ variables: [] }));
-  variableKeys = variablePayload.variables || [];
+  window.__forgeVariableKeys = variablePayload.variables || [];
 
   await loadTree();
   await loadRequests({ selectFirst: false });

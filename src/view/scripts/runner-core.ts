@@ -35,31 +35,6 @@ const state = {
 const $ = (id) => document.getElementById(id);
 const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (ch) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
 const METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'];
-let variableKeys = [];
-const PM_API = [
-  { label: 'pm.test', insertText: "pm.test('name', () => {\\n  \\n});", detail: 'assertion block' },
-  { label: 'pm.expect', insertText: 'pm.expect(', detail: 'assertion expression' },
-  { label: 'pm.response', insertText: 'pm.response', detail: 'response object' },
-  { label: 'pm.response.to.have.status', insertText: 'pm.response.to.have.status(200)', detail: 'status assertion' },
-  { label: 'pm.response.json()', insertText: 'pm.response.json()', detail: 'parsed response body' },
-  { label: 'pm.response.text()', insertText: 'pm.response.text()', detail: 'raw response body' },
-  { label: 'pm.response.headers.get', insertText: "pm.response.headers.get('Content-Type')", detail: 'response header' },
-  { label: 'pm.environment.get', insertText: "pm.environment.get('name')", detail: 'environment value' },
-  { label: 'pm.environment.set', insertText: "pm.environment.set('name', value)", detail: 'set environment value' },
-  { label: 'pm.variables.get', insertText: "pm.variables.get('name')", detail: 'local variable' },
-  { label: 'pm.variables.set', insertText: "pm.variables.set('name', value)", detail: 'set local variable' },
-  { label: 'pm.collectionVariables.get', insertText: "pm.collectionVariables.get('name')", detail: 'collection variable' },
-  { label: 'pm.globals.get', insertText: "pm.globals.get('name')", detail: 'global variable' },
-  { label: 'pm.request', insertText: 'pm.request', detail: 'request object' },
-  { label: 'pm.sendRequest', insertText: "pm.sendRequest({ url: '', method: 'GET' }, (error, response) => {\\n  \\n});", detail: 'send an auxiliary request' },
-  { label: 'pm.execution.setNextRequest', insertText: "pm.execution.setNextRequest('request name')", detail: 'flow control' },
-  { label: 'console.log', insertText: 'console.log()', detail: 'log' },
-  { label: 'JSON.parse', insertText: 'JSON.parse()', detail: 'parse JSON' },
-  { label: 'JSON.stringify', insertText: 'JSON.stringify()', detail: 'stringify JSON' },
-  { label: 'Object.keys', insertText: 'Object.keys()', detail: 'object keys' },
-  { label: 'Array.isArray', insertText: 'Array.isArray()', detail: 'array check' },
-  { label: 'require', insertText: "require('')", detail: 'load a module' },
-];
 
 async function api(url, options) {
   const response = await fetch(url, options);
@@ -200,22 +175,6 @@ function collectKvEntries(container) {
     if (!key) return;
     out.push({ key, value: row.querySelector('.kv-value').value, enabled: true });
   });
-  return out;
-}
-
-function parseJsonSafe(text) {
-  try { return JSON.parse(text); } catch (error) { return undefined; }
-}
-
-function collectJsonKeys(value, out) {
-  out = out || new Set();
-  if (Array.isArray(value)) value.forEach((entry) => collectJsonKeys(entry, out));
-  else if (value && typeof value === 'object') {
-    for (const key of Object.keys(value)) {
-      out.add(key);
-      collectJsonKeys(value[key], out);
-    }
-  }
   return out;
 }
 

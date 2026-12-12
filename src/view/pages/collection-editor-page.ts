@@ -23,7 +23,8 @@ function renderCollection(data) {
     { id: 'variables', label: 'Variables', render: (pane) => {
         hint(pane, 'Collection-scoped variables available to every request and script.');
         const box = document.createElement('div'); box.id = 'collection-vars-editor'; box.className = 'kv'; pane.appendChild(box);
-        kvEditor(box, Object.entries(data.variables || {}).map(([key, value]) => ({ key, value: String(value) })));
+        const lists = { keyProvider: inputCompletionProvider('variable'), valueProvider: inputCompletionProvider('variable') };
+        kvEditor(box, Object.entries(data.variables || {}).map(([key, value]) => ({ key, value: String(value) })), lists);
     } },
     { id: 'authorization', label: 'Authorization', render: (pane) => authEditor(pane, data.auth, 'collection') },
     { id: 'scripts', label: 'Scripts', render: (pane) => scriptEditors(pane, 'collection', data.scripts) },
