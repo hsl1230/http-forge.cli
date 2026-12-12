@@ -8,6 +8,7 @@
 
 import { EXTENSION_THEME_STYLES } from '../styles/extension-theme';
 import { escapeHtml } from './html-utils';
+import { MONACO_SCRIPT } from './monaco';
 import { RUNNER_STYLES } from '../styles/runner-styles';
 
 export const EDITOR_STYLES = `
@@ -148,95 +149,7 @@ function showStatus(message, isError) {
   status.classList.toggle('error', Boolean(isError));
 }
 
-// Monaco loader (CDN) — best-effort; falls back to textarea if unavailable.
-function ensureMonacoLoader() {
-  if (window.__monacoLoading) return;
-  window.__monacoLoading = true;
-  const script = document.createElement('script');
-  script.src = 'https://cdn.jsdelivr.net/npm/monaco-editor@0.44.0/min/vs/loader.js';
-  script.onload = () => {
-    if (window.require) {
-      window.require.config({ paths: { vs: 'https://cdn.jsdelivr.net/npm/monaco-editor@0.44.0/min/vs' } });
-      window.require(['vs/editor/editor.main'], () => {
-        window.__monacoReady = true;
-        try {
-          fetch('/api/http-forge-globals.d.ts').then((r) => r.text()).then((content) => {
-            if (content && window.monaco && window.monaco.languages && window.monaco.languages.typescript) {
-              window.monaco.languages.typescript.javascriptDefaults.addExtraLib(content, 'http-forge-globals.d.ts');
-            }
-          }).catch(() => {});
-        } catch (e) { /* ignore */ }
-        try {
-          window.monaco.languages.registerCompletionItemProvider('javascript', {
-            provideCompletionItems: (model, position) => {
-              const word = model.getWordUntilPosition(position);
-              const range = { startLineNumber: position.lineNumber, endLineNumber: position.lineNumber, startColumn: word.startColumn, endColumn: word.endColumn };
-              const suggestions = [
-                { label: 'pm', kind: window.monaco.languages.CompletionItemKind.Variable, insertText: 'pm', range, detail: 'HTTP Forge request/response API' },
-                { label: 'console', kind: window.monaco.languages.CompletionItemKind.Variable, insertText: 'console', range, detail: 'Console logging' },
-                { label: 'pm.test', kind: window.monaco.languages.CompletionItemKind.Method, insertText: 'pm.test("\${1:name}", function () {\\n  $0\\n});', insertTextRules: window.monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet, range },
-                { label: 'pm.expect', kind: window.monaco.languages.CompletionItemKind.Method, insertText: 'pm.expect($1)', insertTextRules: window.monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet, range },
-                { label: 'pm.response', kind: window.monaco.languages.CompletionItemKind.Property, insertText: 'pm.response', range },
-                { label: 'pm.environment', kind: window.monaco.languages.CompletionItemKind.Property, insertText: 'pm.environment', range },
-              ];
-              return { suggestions };
-            }
-          });
-        } catch (e) { /* ignore */ }
-        document.dispatchEvent(new Event('monaco-ready'));
-      });
-    }
-  };
-  document.head.appendChild(script);
-}
-
-function mountMonacoEditor(container, id, initial, language, attachCompletionFn) {
-  const wrapper = document.createElement('div');
-  wrapper.className = 'monaco-editor-wrapper';
-  wrapper.style.height = '220px';
-  wrapper.style.border = '1px solid var(--line)';
-  wrapper.style.borderRadius = '.25rem';
-  const textarea = document.createElement('textarea');
-  textarea.id = id;
-  textarea.value = initial || '';
-  container.append(wrapper, textarea);
-  textarea.style.display = '';
-  wrapper.style.display = 'none';
-
-  const init = () => {
-    if (!window.monaco || !window.monaco.editor) return false;
-    if (container.__monacoEditor) return true;
-    const editor = window.monaco.editor.create(wrapper, {
-      value: initial || '',
-      language: language || 'javascript',
-      theme: 'vs-dark',
-      automaticLayout: true,
-      minimap: { enabled: false },
-      fontSize: 13,
-      scrollBeyondLastLine: false,
-      wordWrap: 'on',
-    });
-    editor.onDidChangeModelContent(() => { textarea.value = editor.getValue(); });
-    container.__monacoEditor = editor;
-    textarea.style.display = 'none';
-    wrapper.style.display = '';
-    return true;
-  };
-  if (window.__monacoReady) {
-    init();
-  } else {
-    ensureMonacoLoader();
-    document.addEventListener('monaco-ready', () => init(), { once: true });
-  }
-  setTimeout(() => {
-    if (!container.__monacoEditor) {
-      textarea.style.display = '';
-      wrapper.style.display = 'none';
-      if (typeof attachCompletionFn === 'function') attachCompletionFn(textarea);
-    }
-  }, 8000);
-  return textarea;
-}
+${MONACO_SCRIPT}
 
 /**
  * Set the content of an editor mounted by mountMonacoEditor(), keeping the
