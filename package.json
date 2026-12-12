@@ -13,7 +13,8 @@
     "LICENSE"
   ],
   "scripts": {
-    "build": "tsc && chmod +x dist/cli.js",
+    "build": "tsc && node scripts/copy-monaco.js && chmod +x dist/cli.js",
+    "build:no-assets": "tsc && node scripts/copy-monaco.js --optional && chmod +x dist/cli.js",
     "dev": "tsc --watch",
     "clean": "rm -rf dist"
   },
@@ -99,6 +100,7 @@
   },
   "devDependencies": {
     "@types/node": "^20.10.0",
+    "monaco-editor": "0.44.0",
     "typescript": "^5.3.0"
   }
 }

@@ -36,6 +36,7 @@ import {
 import { randomUUID } from 'node:crypto';
 import * as fs from 'node:fs';
 import * as http from 'node:http';
+import path from 'node:path';
 import { URL } from 'node:url';
 import { openBrowser } from '../common/browser';
 import { readBody, readJsonObject, sendJson } from '../common/http-helpers';
@@ -57,6 +58,22 @@ import { renderSuiteEditorPage } from '../pages/suite-editor-page';
 import { renderSuiteScriptPage } from '../pages/suite-script-page';
 import type { RunnerRequest, ViewArgs, ViewerWorkspace } from '../common/types';
 import { buildSuiteTree, mapCollectionItems } from '../common/workspace-tree';
+
+/**
+ * Locate the Monaco build copied by `scripts/copy-monaco.js`.
+ *
+ * The asset step writes `dist/view/monaco/vs`, a sibling of this module's
+ * `dist/view/server/` output. Returning null lets the asset route answer 404,
+ * which the client treats as "use the CDN" rather than as a fatal error.
+ */
+function resolveMonacoRoot(): string | null {
+  const candidate = path.join(__dirname, '..', 'monaco', 'vs');
+  try {
+    return fs.statSync(candidate).isDirectory() ? candidate : null;
+  } catch {
+    return null;
+  }
+}
 
 /** Depth-first folder lookup with its display path. */
 function findFolderEntry(
@@ -240,6 +257,11 @@ export async function startViewer(parsed: ViewArgs): Promise<void> {
 
   const bundle = generateCollectionDocs(collection);
   const files = new Map(bundle.files.map((file) => [file.path, file.content]));
+
+  // Monaco is copied into dist/view/monaco/vs at build time. Resolve it once at
+  // startup: a missing directory means the build skipped the asset step, and the
+  // viewer then falls back to the CDN loader instead of serving 404s.
+  const monacoRoot = resolveMonacoRoot();
 
   const requestSummaries = (target: Collection): RunnerRequest[] =>
     flattenRequests(target).map(({ request, folderPath }) => ({
@@ -1047,6 +1069,12 @@ export async function startViewer(parsed: ViewArgs): Promise<void> {
           { container, selectedEnvironment, sendJson, readJsonObject, setSelectedEnvironment: (name) => { selectedEnvironment = name; } },
           req, res, pathname, segments,
         );
+        if (handled) return;
+      }
+
+      if (pathname.startsWith('/monaco/')) {
+        const { handleAssetRoutes } = await import('./routes/asset-routes');
+        const handled = await handleAssetRoutes({ monacoRoot }, req, res, pathname);
         if (handled) return;
       }
 

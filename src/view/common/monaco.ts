@@ -24,14 +24,28 @@
  * page.
  */
 
-/** AMD base URL for the Monaco build. Single source of truth for the CDN path. */
-const MONACO_BASE_URL = 'https://cdn.jsdelivr.net/npm/monaco-editor@0.44.0/min/vs';
+/**
+ * AMD base URL for the Monaco build.
+ *
+ * The CLI ships a pruned copy of Monaco under `dist/view/monaco/vs` (see
+ * `scripts/copy-monaco.js`), served by the viewer at `/monaco/vs`. Using the
+ * local build makes the workbench work offline and removes the page-load
+ * dependency on a third-party CDN.
+ *
+ * `MONACO_CDN_BASE_URL` is the fallback used when the assets are absent (a build
+ * that skipped the copy step). Detection happens in the browser: the loader
+ * probes the local entry point and only falls back on failure, so the common
+ * case never touches the network.
+ */
+const MONACO_LOCAL_BASE_URL = '/monaco/vs';
+const MONACO_CDN_BASE_URL = 'https://cdn.jsdelivr.net/npm/monaco-editor@0.44.0/min/vs';
 
 /** How long to show the plain textarea before giving up on a slow Monaco load. */
 const MONACO_FALLBACK_TIMEOUT_MS = 8000;
 
 export const MONACO_SCRIPT = `
-const MONACO_BASE_URL = '${MONACO_BASE_URL}';
+const MONACO_LOCAL_BASE_URL = '${MONACO_LOCAL_BASE_URL}';
+const MONACO_CDN_BASE_URL = '${MONACO_CDN_BASE_URL}';
 const MONACO_FALLBACK_TIMEOUT_MS = ${MONACO_FALLBACK_TIMEOUT_MS};
 
 function ensureMonacoLoader() {
@@ -61,44 +75,52 @@ function ensureMonacoLoader() {
 
   setTimeout(timeOut, MONACO_FALLBACK_TIMEOUT_MS);
 
-  const script = document.createElement('script');
-  script.src = MONACO_BASE_URL + '/loader.js';
-  script.onerror = () => giveUp('loader.js could not be fetched');
-  script.onload = () => {
-    if (!window.require || !window.require.config) { giveUp('AMD loader missing'); return; }
-    window.require.config({ paths: { vs: MONACO_BASE_URL } });
-    window.require(['vs/editor/editor.main'], () => {
-      if (window.__monacoFailed) return;
-      window.__monacoReady = true;
-      try {
-        fetch('/api/http-forge-globals.d.ts').then((r) => r.text()).then((content) => {
-          if (content && window.monaco && window.monaco.languages && window.monaco.languages.typescript) {
-            window.monaco.languages.typescript.javascriptDefaults.addExtraLib(content, 'http-forge-globals.d.ts');
-          }
-        }).catch(() => {});
-      } catch (e) { /* ignore */ }
-      try {
-        window.monaco.languages.registerCompletionItemProvider('javascript', {
-          provideCompletionItems: (model, position) => {
-            const word = model.getWordUntilPosition(position);
-            const range = { startLineNumber: position.lineNumber, endLineNumber: position.lineNumber, startColumn: word.startColumn, endColumn: word.endColumn };
-            const suggestions = [
-              { label: 'pm', kind: window.monaco.languages.CompletionItemKind.Variable, insertText: 'pm', range, detail: 'HTTP Forge request/response API' },
-              { label: 'console', kind: window.monaco.languages.CompletionItemKind.Variable, insertText: 'console', range, detail: 'Console logging' },
-              { label: 'pm.test', kind: window.monaco.languages.CompletionItemKind.Method, insertText: 'pm.test("\${1:name}", function () {\\n  $0\\n});', insertTextRules: window.monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet, range },
-              { label: 'pm.expect', kind: window.monaco.languages.CompletionItemKind.Method, insertText: 'pm.expect($1)', insertTextRules: window.monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet, range },
-              { label: 'pm.response', kind: window.monaco.languages.CompletionItemKind.Property, insertText: 'pm.response', range },
-              { label: 'pm.environment', kind: window.monaco.languages.CompletionItemKind.Property, insertText: 'pm.environment', range },
-              { label: 'pm.collectionVariables', kind: window.monaco.languages.CompletionItemKind.Property, insertText: 'pm.collectionVariables', range },
-            ];
-            return { suggestions };
-          }
-        });
-      } catch (e) { /* ignore */ }
-      document.dispatchEvent(new Event('monaco-ready'));
-    }, (error) => fail('editor.main failed to load'));
+  const loadFrom = (baseUrl, onUnavailable) => {
+    const script = document.createElement('script');
+    script.src = baseUrl + '/loader.js';
+    script.onerror = onUnavailable;
+    script.onload = () => {
+      if (!window.require || !window.require.config) { onUnavailable(); return; }
+      window.require.config({ paths: { vs: baseUrl } });
+      window.require(['vs/editor/editor.main'], () => {
+        if (window.__monacoFailed) return;
+        window.__monacoReady = true;
+        try {
+          fetch('/api/http-forge-globals.d.ts').then((r) => r.text()).then((content) => {
+            if (content && window.monaco && window.monaco.languages && window.monaco.languages.typescript) {
+              window.monaco.languages.typescript.javascriptDefaults.addExtraLib(content, 'http-forge-globals.d.ts');
+            }
+          }).catch(() => {});
+        } catch (e) { /* ignore */ }
+        try {
+          window.monaco.languages.registerCompletionItemProvider('javascript', {
+            provideCompletionItems: (model, position) => {
+              const word = model.getWordUntilPosition(position);
+              const range = { startLineNumber: position.lineNumber, endLineNumber: position.lineNumber, startColumn: word.startColumn, endColumn: word.endColumn };
+              const suggestions = [
+                { label: 'pm', kind: window.monaco.languages.CompletionItemKind.Variable, insertText: 'pm', range, detail: 'HTTP Forge request/response API' },
+                { label: 'console', kind: window.monaco.languages.CompletionItemKind.Variable, insertText: 'console', range, detail: 'Console logging' },
+                { label: 'pm.test', kind: window.monaco.languages.CompletionItemKind.Method, insertText: 'pm.test("\${1:name}", function () {\\n  $0\\n});', insertTextRules: window.monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet, range },
+                { label: 'pm.expect', kind: window.monaco.languages.CompletionItemKind.Method, insertText: 'pm.expect($1)', insertTextRules: window.monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet, range },
+                { label: 'pm.response', kind: window.monaco.languages.CompletionItemKind.Property, insertText: 'pm.response', range },
+                { label: 'pm.environment', kind: window.monaco.languages.CompletionItemKind.Property, insertText: 'pm.environment', range },
+                { label: 'pm.collectionVariables', kind: window.monaco.languages.CompletionItemKind.Property, insertText: 'pm.collectionVariables', range },
+              ];
+              return { suggestions };
+            }
+          });
+        } catch (e) { /* ignore */ }
+        document.dispatchEvent(new Event('monaco-ready'));
+      }, () => onUnavailable('editor.main failed to load'));
+    };
+    document.head.appendChild(script);
   };
-  document.head.appendChild(script);
+
+  // Prefer the bundled build; fall back to the CDN only when it is missing.
+  loadFrom(MONACO_LOCAL_BASE_URL, (detail) => {
+    try { console.warn('[http-forge] Local Monaco assets unavailable (' + (detail || 'probe failed') + '); falling back to CDN.'); } catch (e) { /* ignore */ }
+    loadFrom(MONACO_CDN_BASE_URL, () => giveUp('no local assets and the CDN is unreachable'));
+  });
 }
 
 function mountMonacoEditor(container, id, initial, language, attachCompletionFn) {

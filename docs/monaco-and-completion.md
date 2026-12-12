@@ -1,18 +1,30 @@
 # Monaco Editor & Code Completion Parity
 
-Status: **implemented** (CDN option). Monaco is used for all script editors in the
-CLI runner and in the standalone editor pages, with code completion consistent
-with VS Code (non-AI only).
+Status: **implemented**. Monaco is used for all script editors in the CLI runner
+and in the standalone editor pages, with code completion consistent with VS Code
+(non-AI only). The build is vendored locally, so the workbench works offline.
 
 ## What is implemented
-- **Loading**: Monaco is loaded on demand from jsdelivr (`monaco-editor@0.44.0`)
-  through the shared `src/view/common/monaco.ts` module. It is fetched only when
-  a script editor is actually mounted (lazy), so page load and request execution
-  never wait on the CDN.
-- **Fallback**: after 8s without Monaco the hidden textarea is shown and the
-  shared completion popup is attached, so completion still works. If Monaco
-  arrives later it replaces the textarea in place and preserves anything typed
-  during the wait. A hard failure (CDN blocked) falls back immediately.
+- **Loading**: Monaco ships with the CLI. `scripts/copy-monaco.js` copies a
+  pruned build (27 files, 8.9 MB raw / ~2.2 MB gzipped) from the `monaco-editor`
+  devDependency into `dist/view/monaco/vs`, served by
+  `src/view/server/routes/asset-routes.ts` at `/monaco/vs/*` with gzip and
+  `Cache-Control: immutable`. `src/view/common/monaco.ts` loads that local copy;
+  no network access is needed at runtime. It is still mounted lazily — the
+  loader and `editor.main` are only fetched when a script editor appears.
+- **Fallback**: if the local assets are absent (a build that skipped the copy
+  step), the loader falls back to jsdelivr automatically, so a partial build
+  still works when online. After 8s without Monaco the hidden textarea is shown
+  and the shared completion popup is attached, so completion still works. If
+  Monaco arrives later it replaces the textarea in place and preserves anything
+  typed during the wait. A hard failure (no local assets and no network) falls
+  back to the textarea immediately.
+- **Assets kept / dropped**: TypeScript and JavaScript keep their full language
+  service (`tsMode` + `tsWorker`), which is what powers `pm.*` completion and
+  diagnostics; JSON and HTML keep theirs too. XML and GraphQL use Monaco's
+  Monarch tokenizers only. The other 74 basic languages and the CSS/HTML worker
+  fonts are pruned. `simpleWorker.nls.*` is copied in full (40 KB) because the
+  browser locale decides which of those files is requested at runtime.
 - **Theme/language**: `vs-dark`, JavaScript (TypeScript worker retained for
   diagnostics and `pm.*` API completion).
 - **Script editors using Monaco**: request pre/post-response scripts,
@@ -58,14 +70,18 @@ editor page. It owns the popup, the providers, insertion, and key handling;
 - Read-only script views and layout refresh when a tab/iframe becomes visible.
 
 ## Risks
-- CDN dependency for offline users (textarea fallback mitigates, but the
-  degraded path is the custom popup rather than Monaco's IntelliSense).
-- Vendoring Monaco would remove that dependency at ~8.7 MB of assets; see
-  `workbench-packaging-proposal.md` for the packaging options.
+- The vendored build adds 8.9 MB to `dist/` (2.6 MB to the published tarball,
+  since npm gzips). Revisit only if a second heavy asset appears.
+- `monaco-editor` is a **devDependency**: the published tarball already contains
+  the copied assets, so consumers never resolve it. A build without it produces
+  a CLI that falls back to the CDN (`npm run build:no-assets` is the explicit
+  form of that).
 
 ## References
 - Loader/mount: `src/view/common/monaco.ts` (`ensureMonacoLoader`,
   `mountMonacoEditor`, `setMountedEditorValue`).
+- Asset pipeline: `scripts/copy-monaco.js` (build step) and
+  `src/view/server/routes/asset-routes.ts` (HTTP route).
 - Completion engine: `src/view/common/completion.ts`.
 - Globals endpoint: `src/view/server/routes/meta-routes.ts` /
   `viewer-server.ts`.

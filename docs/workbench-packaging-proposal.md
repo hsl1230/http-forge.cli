@@ -224,15 +224,21 @@ Reasoning:
 
 ### Suggested sequencing
 
-1. Fix §5 items 1–4 (small, independent of the packaging decision).
+1. Fix §5 items 1–4 (small, independent of the packaging decision). — **Done.**
 2. Implement Monaco artifact handling: `monaco-editor` as a **devDependency**,
    a `scripts/copy-monaco.js` build step that prunes to the Option A set and
    writes to `dist/view/monaco/`, and an asset route with `.js` / `.css` /
    `.ttf` / `.json` MIME types plus gzip and `Cache-Control: immutable`.
    Keep it additive under `server/routes/` (new module, registered by
-   `viewer-server.ts`) rather than adding branches to the dispatcher.
+   `viewer-server.ts`) rather than adding branches to the dispatcher. — **Done.**
+   Delivered as `scripts/copy-monaco.js` (27 files, 8.9 MB raw) and
+   `src/view/server/routes/asset-routes.ts` serving `/monaco/vs/*`. The loader
+   prefers the local build and keeps jsdelivr as a fallback, so a build without
+   the assets still works online. Published tarball: 2.6 MB (349 files).
 3. Repoint the two loader call sites (`runner-core.ts`, `editor-common.ts`) at
-   the local base and add `script.onerror` for corrupt-asset recovery.
+   the local base and add `script.onerror` for corrupt-asset recovery. — **Done**
+   as part of item 2, in the single shared `src/view/common/monaco.ts` (the two
+   call sites were unified by the earlier defect fix).
 4. Only then evaluate making the Monaco asset set an install-time option.
 
 ### Rejected
@@ -256,11 +262,13 @@ Reasoning:
 
 ## 8. References
 
-- Loader/mount and the defects: `src/view/scripts/runner-core.ts`
-  (`ensureMonacoLoader`, `mountMonacoEditor`), `src/view/common/editor-common.ts`
-  (the divergent second copy).
+- Loader/mount and the defects: `src/view/common/monaco.ts`
+  (`ensureMonacoLoader`, `mountMonacoEditor`). The former divergent second copy
+  in `editor-common.ts` was removed by the §5 fix.
 - Documented-but-incomplete behavior:
   [monaco-and-completion.md](monaco-and-completion.md).
+- Asset pipeline (implemented): `scripts/copy-monaco.js` and
+  `src/view/server/routes/asset-routes.ts`.
 - Static file serving to extend: `src/view/server/viewer-server.ts` (in-memory
   `files` map, `Content-Type` + `Content-Length` only).
 - Packaging surface: `package.json` (`files`, `scripts.build`), `.gitignore`.
