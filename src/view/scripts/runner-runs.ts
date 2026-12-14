@@ -25,15 +25,10 @@ async function runSelected() {
       body: JSON.stringify(payload),
     });
     state.responseTab = 'body';
-    if (Array.isArray(state.response.consoleOutput)) {
-      for (const line of state.response.consoleOutput) {
-        setRunOutput(line, 'info');
-      }
+    const channelEntries = Array.isArray(state.response.consoleLog) ? state.response.consoleLog : [];
+    for (const entry of channelEntries) {
+      setRunOutput(entry.line, entry.level);
     }
-    setRunOutput(
-      payload.method + ' ' + payload.url + ' → ' + state.response.status + ' (' + (state.response.responseTime ?? state.response.duration) + 'ms)',
-      state.response.ok ? 'info' : 'warn',
-    );
   } catch (error) {
     state.response = { error: String(error && error.message ? error.message : error) };
     setRunOutput(state.response.error, 'error');

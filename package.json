@@ -1,6 +1,6 @@
 {
   "name": "@http-forge/cli",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "Standalone HTTP Forge launcher and Postman alternative for UI mode, API testing, CI/CD, and MCP server automation",
   "main": "dist/index.js",
   "bin": {

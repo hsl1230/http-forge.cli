@@ -29,7 +29,7 @@ async function init() {
   $('clear-console').addEventListener('click', () => { $('console-output').innerHTML = ''; });
   window.addEventListener('message', (event) => {
     const data = event.data || {};
-    if (data.type === 'http-forge-log') setRunOutput(data.line);
+    if (data.type === 'http-forge-log') setRunOutput(data.line, data.level);
     if (data.type === 'http-forge-open-request') openRequestTarget(data).catch(showError);
     if (data.type === 'http-forge-environment-activated' && data.name) selectEnvironment(data.name).catch(showError);
   });

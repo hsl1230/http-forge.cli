@@ -9,27 +9,7 @@ function setRunOutput(value, level) {
   output.scrollTop = output.scrollHeight;
 }
 
-function logRunSummary(label, result) {
-  const summary = result && result.summary ? result.summary : {};
-  const total = summary.total !== undefined ? ' (' + summary.total + ' total)' : '';
-  setRunOutput(
-    label + ': ' + (summary.passed || 0) + ' passed, ' + (summary.failed || 0) + ' failed, ' +
-    (summary.warned || 0) + ' warned' + total,
-    (summary.failed || 0) > 0 ? 'warn' : 'info',
-  );
-}
-
-function logLiveSummary(record) {
-  const summary = record.summary || record.progress || {};
-  const total = summary.total !== undefined ? ' (' + summary.total + ' total)' : '';
-  setRunOutput(
-    'Live run ' + record.status + ': ' + (summary.passed || 0) + ' passed, ' +
-    (summary.failed || 0) + ' failed, ' + (summary.warned || 0) + ' warned' + total,
-    record.status === 'error' ? 'error' : ((summary.failed || 0) > 0 ? 'warn' : 'info'),
-  );
-}
-
-async function startLiveRun(url, payload, label) {
+async function startLiveRun(url, payload) {
   const started = await api(url, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -37,7 +17,6 @@ async function startLiveRun(url, payload, label) {
   });
   state.liveRunId = started.runId;
   state.liveLogIndex = 0;
-  setRunOutput('Started ' + label);
   pollLiveRun();
 }
 
@@ -50,13 +29,13 @@ function pollLiveRun() {
     try {
       const record = await api('/api/live/' + encodeURIComponent(runId));
       for (let i = state.liveLogIndex; i < record.logs.length; i++) {
-        setRunOutput(record.logs[i], record.status === 'error' && i === record.logs.length - 1 ? 'error' : 'info');
+        const entry = record.logs[i];
+        setRunOutput(entry.line, entry.level);
       }
       state.liveLogIndex = record.logs.length;
       if (record.status === 'running') {
         pollLiveRun();
       } else {
-        logLiveSummary(record);
         state.liveRunId = null;
       }
     } catch (error) {
@@ -81,7 +60,6 @@ async function runSelectedSuite() {
     await startLiveRun(
       '/api/live/run/suite',
       { suiteId, environment: $('environment').value || undefined },
-      'suite run',
     );
   } catch (error) {
     setRunOutput(String(error && error.message ? error.message : error), 'error');

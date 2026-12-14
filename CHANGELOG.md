@@ -5,6 +5,25 @@ All notable changes to @http-forge/cli will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 1.2.1 - 2026-12-12
+
+### Added
+
+- Local vendoring of the Monaco Editor for offline support and improved performance.
+- Viewer index page for displaying collections with details.
+- Launch command now starts the local web workbench by default, with enhanced VS Code integration.
+
+### Changed
+
+- Refactored Monaco editor integration into a shared module for improved maintainability and consistency.
+- Refactored the completion engine and integrated Monaco Editor for enhanced code completion.
+- Updated Monaco asset copy behavior to always treat assets as optional.
+- Updated header styles for improved layout and spacing.
+
+### Fixed
+
+- Runner Page console now mirrors the VS Code `HTTP Forge` output channel entry for entry: script output keeps its `log`/`info`/`warn`/`error` severity and its `<request name> [<phase>]` source prefix, suite runs emit the channel's `Starting run: …`, `Run error: …`, `Run stopped by user` and `Run complete: …` lines at the same severities and in the same order, and CLI-only status lines (`Run started: …`, per-request `METHOD url → status`, `Started …`) were dropped.
+
 ## 1.2.0 - 2026-12-11
 
 ### Changed

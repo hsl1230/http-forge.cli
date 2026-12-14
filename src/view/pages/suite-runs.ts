@@ -300,7 +300,8 @@ function pollLiveRun(runId) {
       if (record.suiteRunId) currentRunId = record.suiteRunId;
       for (let i = liveLogIndex; i < record.logs.length; i++) {
         if (window.parent !== window) {
-          window.parent.postMessage({ type: 'http-forge-log', line: record.logs[i] }, '*');
+          const entry = record.logs[i];
+          window.parent.postMessage({ type: 'http-forge-log', line: entry.line, level: entry.level }, '*');
         }
       }
       liveLogIndex = record.logs.length;
