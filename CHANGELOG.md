@@ -5,6 +5,16 @@ All notable changes to @http-forge/cli will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## Unreleased
+
+### Added
+
+- Runner page console now shows host diagnostics (ModuleLoader module loads/cache hits) at `debug` through `/api/console/logs`, matching the VS Code `HTTP Forge` output channel instead of writing them to the terminal.
+
+### Fixed
+
+- Suite progress bar matches VS Code: it is seeded from the run estimate, the denominator never falls behind the executed count, and the bar reconciles to the requests that actually ran (100%) when the run finishes or is aborted.
+
 ## 1.2.1 - 2026-12-12
 
 ### Added

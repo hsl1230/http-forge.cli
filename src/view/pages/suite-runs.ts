@@ -280,7 +280,8 @@ function renderProgress(record) {
   section.hidden = false;
   const progress = record.progress || {};
   const current = progress.current || 0;
-  const total = progress.total || 0;
+  // Match VS Code: the denominator never falls behind the executed count.
+  const total = Math.max(progress.total || 0, current);
   $('progress-text').textContent = current + ' / ' + total;
   $('progress-bar').style.width = (total ? Math.min(100, Math.round((current / total) * 100)) : 0) + '%';
   $('progress-passed').textContent = progress.passed || 0;

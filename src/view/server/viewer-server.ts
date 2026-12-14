@@ -7,7 +7,7 @@
 
 import {
   buildResultFileName,
-  createNodeContainer,
+  createNodeContainerWithOptions,
   PersistentCookieJar,
   flattenRequests,
   generateCollectionDocs,
@@ -49,6 +49,7 @@ import {
   type LiveLogLevel,
   type LiveRunSummaryLike,
 } from './live-console';
+import { createViewerConsoleService, ViewerConsoleLog } from './viewer-console';
 import {
   HTTP_METHODS,
   normalizeBodyForSave,
@@ -130,6 +131,14 @@ function pushLiveLog(record: LiveRunRecord, level: LiveLogLevel, line: string): 
  * line appear for completed, aborted, and failed runs alike.
  */
 function finishLiveRun(record: LiveRunRecord): void {
+  // Match the extension's `finally` block: reconcile the bar to the requests
+  // that actually executed so a run that finished below its estimate still
+  // reports 100% (and an aborted run reports its real progress).
+  const progress = record.progress ?? {};
+  const completed = record.results.length;
+  const current = completed > 0 ? completed : Number(progress.current ?? 0);
+  record.progress = { ...progress, current, total: Math.max(current, 1) };
+
   // `record.summary` is populated by the observer's `onRunFinish`; fall back to
   // the last progress tick when a run failed before that fired, mirroring the
   // extension, whose `StatisticsService` summary always exists.
@@ -184,6 +193,15 @@ function createLiveObserver(record: LiveRunRecord): ISuiteRunObserver {
   return {
     onRunStart: (info) => {
       record.suiteRunId = info.runId;
+      // Seed the progress bar from the estimate, like the extension's webview.
+      record.progress = {
+        current: 0,
+        total: info.totalRequests,
+        passed: 0,
+        failed: 0,
+        warned: 0,
+        skipped: 0,
+      };
       pushLiveLog(
         record,
         'info',
@@ -218,7 +236,9 @@ function createLiveObserver(record: LiveRunRecord): ISuiteRunObserver {
       });
     },
     onProgress: (progress) => {
-      record.progress = { ...progress };
+      // Never let the estimate lag the executed count (the extension clamps the
+      // same way), so the bar cannot overshoot and the text never reads 12 / 10.
+      record.progress = { ...progress, total: Math.max(progress.total, progress.current) };
     },
     onRunFinish: (info) => {
       record.summary = info.summary;
@@ -284,7 +304,11 @@ function openBrowserOnListen(url: string, shouldOpen: boolean): void {
 }
 
 export async function startViewer(parsed: ViewArgs): Promise<void> {
-  const container = createNodeContainer(parsed.workspace);
+  // Host console channel: core diagnostics (ModuleLoader, …) are buffered here
+  // and rendered by the runner page instead of being written to the terminal.
+  const consoleLog = new ViewerConsoleLog();
+  const consoleService = createViewerConsoleService(consoleLog);
+  const container = createNodeContainerWithOptions(parsed.workspace, { consoleService });
   const cookieJar = new PersistentCookieJar(container.cookie);
   let sessionVariables: Record<string, string> = {};
   // Serialize runs that share the long-lived container so run-scoped state
@@ -464,6 +488,7 @@ export async function startViewer(parsed: ViewArgs): Promise<void> {
           selectedEnvironment,
           variableKeys,
           collectionList,
+          consoleLog,
           sendJson,
           readJsonObject,
         },
@@ -591,6 +616,7 @@ export async function startViewer(parsed: ViewArgs): Promise<void> {
           ? await runSuites({
               workspaceFolder: parsed.workspace,
               suiteIds: compositeSuiteIds,
+              consoleService,
               name: suite.name,
               iterations: suite.config.iterations,
               stopOnError: suite.config.stopOnError,
@@ -602,6 +628,7 @@ export async function startViewer(parsed: ViewArgs): Promise<void> {
               workspaceFolder: parsed.workspace,
               suiteId,
               environment,
+              consoleService,
               include: ['perRequest'],
             });
         sendJson(res, 200, result);
@@ -622,6 +649,7 @@ export async function startViewer(parsed: ViewArgs): Promise<void> {
           workspaceFolder: parsed.workspace,
           collectionId,
           environment,
+          consoleService,
           include: ['perRequest'],
         });
         sendJson(res, 200, result);
@@ -648,6 +676,7 @@ export async function startViewer(parsed: ViewArgs): Promise<void> {
           collectionId,
           folderPath,
           environment,
+          consoleService,
           include: ['perRequest'],
         });
         sendJson(res, 200, result);
@@ -674,6 +703,7 @@ export async function startViewer(parsed: ViewArgs): Promise<void> {
           ? runSuites({
               workspaceFolder: parsed.workspace,
               suiteIds: compositeSuiteIds,
+              consoleService,
               name: suite.name,
               iterations: suite.config.iterations,
               stopOnError: suite.config.stopOnError,
@@ -688,6 +718,7 @@ export async function startViewer(parsed: ViewArgs): Promise<void> {
               workspaceFolder: parsed.workspace,
               suiteId,
               environment,
+              consoleService,
               include: ['perRequest'],
               abortSignal: abort.signal,
               observer: createLiveObserver(record),
@@ -726,6 +757,7 @@ export async function startViewer(parsed: ViewArgs): Promise<void> {
           workspaceFolder: parsed.workspace,
           collectionId,
           environment,
+          consoleService,
           include: ['perRequest'],
           abortSignal: abort.signal,
           observer: createLiveObserver(record),
@@ -769,6 +801,7 @@ export async function startViewer(parsed: ViewArgs): Promise<void> {
           collectionId,
           folderPath,
           environment,
+          consoleService,
           include: ['perRequest'],
           abortSignal: abort.signal,
           observer: createLiveObserver(record),

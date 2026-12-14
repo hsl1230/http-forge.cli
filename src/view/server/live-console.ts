@@ -9,7 +9,7 @@
  * script line lands at the same severity in both products.
  */
 
-export type LiveLogLevel = 'info' | 'warn' | 'error';
+export type LiveLogLevel = 'debug' | 'info' | 'warn' | 'error';
 
 export interface LiveLogEntry {
   /** Text as it appears in the channel, including the `[source]` prefix. */
@@ -40,7 +40,8 @@ export function formatConsoleEntry(
 export function parseScriptConsoleLine(line: string): { level: LiveLogLevel; message: string } {
   const match = line.match(RAW_CONSOLE_LINE);
   if (!match) return { level: 'info', message: line };
-  const level: LiveLogLevel = match[1] === 'warn' ? 'warn' : match[1] === 'error' ? 'error' : 'info';
+  const raw = match[1];
+  const level: LiveLogLevel = raw === 'warn' ? 'warn' : raw === 'error' ? 'error' : raw === 'debug' || raw === 'trace' ? 'debug' : 'info';
   return { level, message: match[2] };
 }
 

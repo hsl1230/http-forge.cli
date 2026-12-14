@@ -42,6 +42,7 @@ aside{border-right:1px solid var(--line);padding:.8rem;overflow:auto;height:100%
 .console-line.error{color:var(--vscode-errorForeground,#f14c4c)}
 .console-line.warn{color:#ff9800}
 .console-line.info{color:var(--vscode-foreground,#ccc)}
+.console-line.debug{color:var(--vscode-descriptionForeground,#8a8a8a)}
 aside input{width:100%;padding:.45rem .6rem;font:inherit;margin-bottom:.6rem}
 .manage{margin-bottom:.7rem;font-size:.85rem}.manage summary{cursor:pointer;color:#777;margin-bottom:.4rem}
 .manage-actions{display:flex;flex-wrap:wrap;gap:.3rem}.manage-actions button{font-size:.78rem;padding:.28rem .45rem}

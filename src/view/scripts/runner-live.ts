@@ -68,6 +68,25 @@ async function runSelectedSuite() {
   }
 }
 
+let consoleLogIndex = 0;
+let consoleLogTimer = null;
+
+async function pollViewerConsole() {
+  try {
+    const payload = await api('/api/console/logs?since=' + consoleLogIndex);
+    const entries = payload && Array.isArray(payload.entries) ? payload.entries : [];
+    for (const entry of entries) setRunOutput(entry.line, entry.level);
+    consoleLogIndex = payload && typeof payload.total === 'number'
+      ? payload.total
+      : consoleLogIndex + entries.length;
+  } catch (error) {
+    // Transient poll failures are ignored; the next tick retries.
+  }
+  consoleLogTimer = setTimeout(pollViewerConsole, 1000);
+}
+
+pollViewerConsole();
+
 async function runSelectedCollection() {
   if (!state.collectionId) return;
   $('run-collection').disabled = true;
