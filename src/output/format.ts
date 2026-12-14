@@ -291,10 +291,27 @@ export function finalizeCiReports(result: unknown, opts: ParsedArgs): void {
 
 /**
  * Format a run result for AI agent consumption.
- * Produces structured JSON with actionable nextSteps.
+ * Produces structured JSON with actionable nextSteps. Handles suite/collection/
+ * folder runs (`summary` shape) and single-request results (`allPassed` shape).
  */
 export function formatAgentOutput(result: any): string {
-  const failed = (result?.failedRequests || []).map((r: any) => ({
+  const summary = result?.summary;
+  const isSingleRequest = !summary && (result?.request !== undefined || typeof result?.allPassed === 'boolean');
+
+  const rawFailed: any[] = Array.isArray(result?.failedRequests)
+    ? result.failedRequests
+    : isSingleRequest && result?.allPassed === false
+      ? [{
+          name: result.request || 'Request',
+          method: result.executedRequest?.method || result.method || 'GET',
+          url: result.executedRequest?.url || result.url || '',
+          status: result.status || 0,
+          error: result.error || (result.status >= 400 ? `HTTP ${result.status}` : 'Assertions failed'),
+          suggestion: '',
+        }]
+      : [];
+
+  const failed = rawFailed.map((r: any) => ({
     name: r.name || r.requestName || 'Unknown',
     method: r.method || r.requestMethod || 'GET',
     url: r.url || r.requestUrl || '',
@@ -303,18 +320,30 @@ export function formatAgentOutput(result: any): string {
     suggestion: r.suggestion || '',
   }));
 
+  // Suggest a re-run command that matches what was executed.
+  const targetHint = result?.suite
+    ? `http-forge run suite "${result.suite}" --env <env> --agent`
+    : result?.collection
+      ? `http-forge run collection "${result.collection}" --env <env> --agent`
+      : result?.request
+        ? `http-forge run request "${result.request}" --collection "<collection>" --env <env> --agent`
+        : 'http-forge run suite "<suite>" --env <env> --agent';
+
   const nextSteps: string[] = [];
   if (failed.length > 0) {
     nextSteps.push(`Fix ${failed.length} failed request(s): ${failed.map((f: any) => f.name).join(', ')}`);
-    nextSteps.push('Re-run with: http-forge run suite "<suite>" --env <env> --agent');
+    nextSteps.push(`Re-run with: ${targetHint}`);
   } else {
     nextSteps.push('All requests passed. No further action needed.');
   }
 
-  const warnedCount = result?.summary?.warned ?? result?.warnedCount ?? 0;
+  const warnedCount = summary?.warned ?? result?.warnedCount ?? 0;
+  const passedCount = result?.passedCount ?? summary?.passed ?? (isSingleRequest ? (result?.allPassed ? 1 : 0) : 0);
+  const totalCount = result?.totalCount ?? summary?.total ?? (isSingleRequest ? 1 : 0);
+
   const output = {
     status: failed.length > 0 ? 'failed' : 'completed',
-    summary: `${result?.passedCount ?? result?.summary?.passed ?? 0}/${result?.totalCount ?? result?.summary?.total ?? 0} passed, ${warnedCount} warned, ${failed.length} failed`,
+    summary: `${passedCount}/${totalCount} passed, ${warnedCount} warned, ${failed.length} failed`,
     warnedCount,
     failedRequests: failed,
     nextSteps,

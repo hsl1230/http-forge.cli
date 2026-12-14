@@ -214,6 +214,7 @@ async function createHydratedRequest(
     ...(request.headers?.length ? { headers: request.headers } : {}),
     ...(request.query?.length ? { query: request.query } : {}),
     ...(request.body ? { body: request.body } : {}),
+    ...(request.scripts?.postResponse ? { scripts: request.scripts } : {}),
   });
 }
 

@@ -40,6 +40,7 @@ export async function handleGenerateCollection(args: string[]): Promise<void> {
   let postmanFile: string | undefined;
   let openapiFile: string | undefined;
   let harFile: string | undefined;
+  let generateAssertions = false;
   let collectionName: string | undefined;
   let envName: string | undefined;
   let createEnvs = false;
@@ -60,6 +61,8 @@ export async function handleGenerateCollection(args: string[]): Promise<void> {
       openapiFile = args[++i];
     } else if (arg === '--har' && i + 1 < args.length) {
       harFile = args[++i];
+    } else if (arg === '--assertions') {
+      generateAssertions = true;
     } else if (arg === '--name' && i + 1 < args.length) {
       collectionName = args[++i];
     } else if ((arg === '--env' || arg === '--environment') && i + 1 < args.length) {
@@ -204,7 +207,7 @@ export async function handleGenerateCollection(args: string[]): Promise<void> {
 
       let collection;
       try {
-        collection = parseHar(raw, { skipFailed: false }).collection;
+        collection = parseHar(raw, { skipFailed: false, generateAssertions }).collection;
       } catch (err) {
         console.error(`Error parsing HAR file: ${(err as Error).message}`);
         process.exit(1);
@@ -281,6 +284,8 @@ Sources (exactly one required):
   --har <file>            HAR 1.2 archive file (.har)
 
 Options:
+  --assertions            HAR: derive post-response assertions from each observed
+                          response (status, content type, body shape)
   --name <name>           Collection name
                             curl:    default is derived from URL path
                             postman: default is name from file
@@ -316,6 +321,9 @@ Examples:
 
   # From a HAR archive (browser/network capture)
   http-forge import collection --har ./capture.har --name "Session Traces"
+
+  # From a HAR archive with assertions derived from observed responses
+  http-forge import collection --har ./capture.har --name "Session Traces" --assertions
 
   # From discovered backend endpoints (requests only, no suite)
   http-forge generate-collection --from-discovery --path ./backend --collection "My API" --base-url https://api.example.com

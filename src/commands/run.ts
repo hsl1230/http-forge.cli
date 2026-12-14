@@ -53,7 +53,7 @@ export async function handleRunRequest(args: string[]): Promise<void> {
       include: opts.include,
       reporters: opts.reporters.map((r) => r.name),
     });
-    outputResult(result, opts.output);
+    emitRunResult(result, opts);
     finalizeCiReports(result, opts);
   } catch (err) {
     console.error('Error:', (err as Error).message);
@@ -92,7 +92,7 @@ export async function handleRunCollection(args: string[]): Promise<void> {
       include: opts.include,
       reporters: opts.reporters.map((r) => r.name),
     });
-    outputResult(result, opts.output);
+    emitRunResult(result, opts);
     finalizeCiReports(result, opts);
   } catch (err) {
     console.error('Error:', (err as Error).message);
@@ -137,7 +137,7 @@ export async function handleRunFolder(args: string[]): Promise<void> {
       include: opts.include,
       reporters: opts.reporters.map((r) => r.name),
     });
-    outputResult(result, opts.output);
+    emitRunResult(result, opts);
     finalizeCiReports(result, opts);
   } catch (err) {
     console.error('Error:', (err as Error).message);
@@ -246,11 +246,7 @@ export async function handleRunSuite(args: string[]): Promise<void> {
         include: opts.include,
         reporters: opts.reporters.map((r) => r.name),
       });
-      if (opts.agent) {
-        console.log(formatAgentOutput(result));
-      } else {
-        outputResult(result, opts.output);
-      }
+      emitRunResult(result, opts);
       finalizeCiReports(result, opts);
     } else {
       const result = await runSuites({
@@ -267,11 +263,7 @@ export async function handleRunSuite(args: string[]): Promise<void> {
         include: opts.include,
         reporters: opts.reporters.map((r) => r.name),
       });
-      if (opts.agent) {
-        console.log(formatAgentOutput(result));
-      } else {
-        outputResult(result, opts.output);
-      }
+      emitRunResult(result, opts);
       finalizeCiReports(result, opts);
     }
   } catch (err) {
@@ -286,6 +278,15 @@ export async function handleRunSuite(args: string[]): Promise<void> {
 // ────────────────────────────────────────────────────────
 // Path-based dispatch helpers
 // ────────────────────────────────────────────────────────
+
+/** Emit a run result in plain/table/JSON or `--agent` format. */
+function emitRunResult(result: unknown, opts: { agent?: boolean; output?: 'json' | 'table' }): void {
+  if (opts.agent) {
+    console.log(formatAgentOutput(result));
+  } else {
+    outputResult(result, opts.output ?? 'table');
+  }
+}
 
 /** Extract --workspace value from an args list, falling back to env/cwd. */
 function extractWorkspace(args: string[]): string {

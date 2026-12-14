@@ -545,6 +545,9 @@ COMMANDS:
       --interactive        Keep the browser open until Enter is pressed
       --wait <ms>          Wait after page load (default: 1000)
       --timeout <ms>       Navigation timeout (default: 30000)
+      --generate           Also import the capture as a collection with assertions
+      --run                Run the generated collection after import (implies --generate)
+      --name, -n <name>    Collection name for --generate (default: "Captured API")
       --playwright-path <dir> Explicit node_modules directory containing Playwright
       --executable-path <file> Explicit Chromium executable (advanced)
       --workspace <path>   Workspace folder (default: $HTTP_FORGE_WORKSPACE or cwd)
@@ -660,6 +663,30 @@ COMMANDS:
       --format <type>     github-actions | cron | both (default: github-actions)
       --print-cron        Print cron entry to stdout (alias for --format cron)
       --workspace <path>  Workspace folder (default: $HTTP_FORGE_WORKSPACE or cwd)
+
+  init                    Scaffold a new HTTP Forge workspace
+    Options:
+      --workspace <path>  Workspace folder (default: cwd)
+      --template <name>   Template: default | examples | openapi (default: default)
+      --examples          Include example collection + suite (same as --template examples)
+
+  mock                    Start a local mock server (collection, OpenAPI, or intent)
+    Options:
+      --collection <ref>  Collection name or ID to mock
+      --spec <file>       OpenAPI spec file (JSON/YAML) to mock (via AI)
+      --intent <text>     Describe the API to mock (via AI)
+      --ai                Use AI to generate realistic bodies for --collection
+      --port <number>     Port to listen on (default: 3001)
+      --workspace <path>  Workspace folder (default: cwd)
+      --json              Print resolved routes as JSON and exit
+
+  skills [list|run <name>]  List or print workspace skills from .http-forge/skills/
+
+  generate-from-har       Generate a collection from a HAR archive
+    Options:
+      --har <path>        Path to the HAR file (required)
+      --collection <name> Collection name (default: "Generated from HAR")
+      --workspace <path>  Workspace folder (default: cwd)
 
 EXAMPLES:
   http-forge mcp start --port 3100

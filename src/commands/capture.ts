@@ -13,7 +13,8 @@ import { createRequire } from 'node:module';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as readline from 'node:readline';
-import { parseHar } from '@http-forge/core';
+import { createNodeContainer, parseHar, runCollection } from '@http-forge/core';
+import { hydrateParsedCollection } from '../services/collection-import-service';
 
 interface HarCapturePage {
   goto(url: string, options?: { waitUntil?: string; timeout?: number }): Promise<unknown>;
@@ -45,6 +46,11 @@ interface CaptureArgs {
   timeoutMs: number;
   playwrightPath?: string;
   executablePath?: string;
+  /** Combined flow: import the captured traffic as a collection (with assertions). */
+  generate: boolean;
+  /** Combined flow: run the generated collection right after import. */
+  run: boolean;
+  collectionName?: string;
 }
 
 function parseArgs(args: string[]): CaptureArgs {
@@ -54,6 +60,8 @@ function parseArgs(args: string[]): CaptureArgs {
     interactive: false,
     waitMs: 1000,
     timeoutMs: 30000,
+    generate: false,
+    run: false,
   };
 
   for (let i = 0; i < args.length; i++) {
@@ -79,6 +87,13 @@ function parseArgs(args: string[]): CaptureArgs {
     } else if (arg === '--interactive') {
       parsed.interactive = true;
       parsed.headless = false;
+    } else if (arg === '--generate') {
+      parsed.generate = true;
+    } else if (arg === '--run') {
+      parsed.run = true;
+      parsed.generate = true;
+    } else if ((arg === '--name' || arg === '-n') && i + 1 < args.length) {
+      parsed.collectionName = args[++i];
     }
   }
 
@@ -193,11 +208,71 @@ export async function handleCapture(args: string[]): Promise<void> {
   console.log('');
   console.log(`Captured ${summary.entries} request(s) to ${outPath}`);
   if (summary.hosts.length) console.log(`Hosts: ${summary.hosts.join(', ')}`);
-  console.log('');
-  console.log('Next steps:');
-  console.log(`  http-forge inventory build --har "${outPath}"`);
-  console.log(`  http-forge import collection --har "${outPath}" --name "Captured API"`);
+
+  if (parsed.generate) {
+    await generateFromCapture(outPath, parsed);
+  } else {
+    console.log('');
+    console.log('Next steps:');
+    console.log(`  http-forge inventory build --har "${outPath}"`);
+    console.log(`  http-forge import collection --har "${outPath}" --name "Captured API" --assertions`);
+  }
   if (navigationError) process.exitCode = 1;
+}
+
+/**
+ * Combined capture → generate flow: turn the captured HAR into a collection
+ * with assertions derived from observed responses, and optionally run it.
+ */
+async function generateFromCapture(harPath: string, parsed: CaptureArgs): Promise<void> {
+  const raw = fs.readFileSync(harPath, 'utf-8');
+  const { collection: parsedCollection } = parseHar(raw, {
+    skipFailed: false,
+    generateAssertions: true,
+  });
+  const name = parsed.collectionName ?? 'Captured API';
+
+  const container = createNodeContainer(parsed.workspace);
+  try {
+    const collection = await container.collection.createCollection(name);
+    await hydrateParsedCollection(container, collection, parsedCollection.items);
+    const requests = flattenRequests(collection.items);
+    const withAssertions = requests.filter(
+      (request: any) => Boolean(request.scripts?.postResponse)
+    ).length;
+
+    console.log('');
+    console.log(`Created collection "${collection.name}" (${collection.id})`);
+    console.log(`  Requests: ${requests.length} (${withAssertions} with generated assertions)`);
+
+    if (!parsed.run) {
+      console.log(`  Run it with: http-forge run collection "${collection.name}"`);
+      return;
+    }
+
+    console.log('');
+    console.log(`Running collection "${collection.name}"…`);
+    const result: any = await runCollection({
+      workspaceFolder: parsed.workspace,
+      collectionRef: collection.id,
+    });
+    const passed = result?.passedCount ?? result?.summary?.passed ?? 0;
+    const total = result?.totalCount ?? result?.summary?.total ?? requests.length;
+    const failed = result?.failedRequests?.length ?? result?.summary?.failed ?? 0;
+    console.log(`Result: ${passed}/${total} passed, ${failed} failed`);
+    if (failed > 0) process.exitCode = 1;
+  } finally {
+    container.dispose?.();
+  }
+}
+
+function flattenRequests(items: any[]): any[] {
+  const out: any[] = [];
+  for (const item of items ?? []) {
+    if (item?.type === 'folder') out.push(...flattenRequests(item.items ?? []));
+    else if (item?.type === 'request' || item?.method) out.push(item);
+  }
+  return out;
 }
 
 function printUsage(): void {
@@ -219,16 +294,22 @@ Options:
   --interactive            Keep the browser open until Enter is pressed (implies --headed)
   --wait <ms>              Wait after page load before closing (default: 1000)
   --timeout <ms>           Navigation timeout (default: 30000)
+  --generate               Also import the captured traffic as a collection with
+                           assertions derived from the observed responses
+  --run                    Run the generated collection after import (implies --generate)
+  --name, -n <name>        Collection name for --generate (default: "Captured API")
   -h, --help               Show this help
 
 Examples:
   http-forge capture --url https://app.example.com --out capture.har
   http-forge capture --url https://app.example.com --interactive --out login.har
   http-forge capture --url http://localhost:3000 --playwright-path ./node_modules --out local.har
+  http-forge capture --url https://app.example.com --generate --name "Checkout API"
+  http-forge capture --url https://app.example.com --run
 
 After capturing:
   http-forge inventory build --har capture.har
-  http-forge import collection --har capture.har --name "Captured API"
+  http-forge import collection --har capture.har --name "Captured API" --assertions
 
 `);
 }

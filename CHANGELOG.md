@@ -5,12 +5,22 @@ All notable changes to @http-forge/cli will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## Unreleased
+## 1.2.2 - 2026-12-14
 
 ### Added
 
+- `http-forge init --template default|examples|openapi` now scaffolds the requested template: `examples` (or `--examples`) seeds an idempotent "Example API" collection with two requests plus an "Example Suite" referencing the list request, and `openapi` writes `.http-forge/openapi/starter.json`.
+- `--agent` output now works for every run mode — `run request`, `run collection`, and `run folder` in addition to `run suite`. `formatAgentOutput` normalizes single-request results and emits target-aware re-run hints (`suite` / `collection` / `request`).
+- `http-forge capture --generate` turns a capture into a collection immediately, deriving post-response assertions from each observed response; `--run` also executes the generated collection, and `--name` sets the collection name.
+- `http-forge import collection --har <file> --assertions` and `http-forge generate-from-har --assertions` derive post-response assertions from the HAR's observed responses (status, content type, JSON body shape via the shared core assertion generator). HAR collection hydration now persists generated post-response scripts.
+- `http-forge mock` now uses the shared core mock server module and supports `--spec <file>` (OpenAPI, via AI), `--intent <text>` (natural-language description, via AI), `--json` (print the resolved route table and exit), plus `--collection` with optional `--ai` response bodies. Route matching supports `{{base_url}}` template stripping, `:param` / `{param}` path segments, CORS preflight, and 404 JSON.
+- `http-forge skills list` / `run <name>` now read workspace skills through the shared core helpers and accept `--workspace <path>`.
 - Runner page console now shows host diagnostics (ModuleLoader module loads/cache hits) at `debug` through `/api/console/logs`, matching the VS Code `HTTP Forge` output channel instead of writing them to the terminal.
 - Console entries render the VS Code channel format (`YYYY-MM-DD HH:mm:ss.SSS [level] message`), and a new Level selector (Debug / Info / Warning / Error / Off) filters the console like the VS Code output-channel picker. The selection is persisted per browser and re-applies to buffered history; Clear empties the buffer.
+
+### Changed
+
+- Command help (`http-forge --help` and per-command usage) documents `init`, `mock`, `skills`, `generate-from-har`, `capture --generate/--run`, and the `--agent` flag for all run modes.
 
 ### Fixed
 

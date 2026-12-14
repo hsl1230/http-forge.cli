@@ -296,5 +296,5 @@ side effects.
    adapters can be omitted (OAuth2 and live file refresh degrade gracefully).
 3. Does the host expose log levels? If not, `IConsoleService` is trivial; the
    debug-level ModuleLoader diagnostics simply route to the host logger.
-4. Bundle core or depend on the published `@http-forge/core@^1.2.1`? Bundle for
+4. Bundle core or depend on the published `@http-forge/core@^1.2.2`? Bundle for
    a self-contained plugin; depend for tighter version alignment.

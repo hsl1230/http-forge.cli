@@ -9,11 +9,15 @@ Command-line interface for executing HTTP Forge collections, test suites, and MC
   - [import](#import)
   - [launch](#launch-command)
   - [run](#run-command)
+  - [init](#init-command)
+  - [mock](#mock-command)
+  - [skills](#skills-command)
   - [generate](#generate)
   - [suggest-env](#suggest-env)
   - [discover](#discover)
   - [inventory](#inventory)
   - [capture](#capture)
+  - [generate-from-har](#generate-from-har)
   - [docs](#docs)
   - [view](#view)
   - [architect](#architect)
@@ -78,6 +82,7 @@ Import collections and Postman environment files.
 # Import a collection
 http-forge import collection --postman ./MyApi.postman_collection.json
 http-forge import collection --openapi ./openapi.yaml --name "Payments API" --create-envs --env staging
+http-forge import collection --har ./capture.har --name "Session Traces" --assertions
 
 # Import a Postman environment file
 http-forge import env --postman ./MyEnv.postman_environment.json
@@ -85,7 +90,7 @@ http-forge import env --postman ./MyEnv.postman_environment.json --env staging -
 ```
 
 **Targets:**
-- `collection` — Import from curl command, Postman collection export, or OpenAPI spec
+- `collection` — Import from curl command, Postman collection export, OpenAPI spec, or HAR archive
 - `env` — Import Postman environment JSON file
 
 ---
@@ -213,6 +218,20 @@ If a folder name itself contains `/`, separate folder levels with ` / ` in the u
 
 `--env` is a short form of `--environment`. Both default to `$HTTP_FORGE_ENV` when not set.
 
+`--agent` works in every run mode (`request`, `collection`, `folder`, `suite`, and `run suite --suites/--all-suites/--suite-folder`). It implies `--output json` and prints a compact JSON object for LLM consumption:
+
+```json
+{
+  "status": "failed",
+  "summary": "0/2 passed, 0 warned, 2 failed",
+  "warnedCount": 0,
+  "failedRequests": [{ "name": "Get user", "method": "GET", "url": "…", "status": 404, "error": "HTTP 404", "suggestion": "" }],
+  "nextSteps": ["Fix 2 failed request(s): Get user", "Re-run with: http-forge run collection \"Users API\" --env <env> --agent"]
+}
+```
+
+Single-request results are normalized to the same shape (`0/1 passed` or `1/1 passed`), and the `nextSteps` re-run hint matches the executed target.
+
 #### Suite storage and external content
 
 Suites live in `{suite-id}/suite.json` (legacy flat `{suite-id}.suite.json` files
@@ -233,34 +252,65 @@ in a multi-suite run resolves content relative to its own directory.
 
 ### `mock` command
 
-Start a local mock server from a collection:
+Serve a local mock API from a collection, an OpenAPI spec, or a natural-language description:
 
 ```bash
 http-forge mock --collection "Payments API" --port 3001
+http-forge mock --collection "Payments API" --ai --port 4000
+http-forge mock --spec ./openapi.yaml
+http-forge mock --intent "A todo list API with list, create and delete"
+http-forge mock --collection "Payments API" --json
 ```
 
-Serves mock JSON responses for each request in the collection. Useful for frontend development and testing before the backend is ready.
+**Options:**
+- `--collection <ref>` — Collection name or ID; one route per request (JSON request bodies become example responses; `{{base_url}}` template prefixes and query strings are stripped)
+- `--spec <file>` — OpenAPI spec (JSON/YAML) to generate routes + responses from (via AI)
+- `--intent <text>` — Describe the API to mock; routes and responses are generated via AI
+- `--ai` — With `--collection`, ask the AI for realistic response bodies (falls back to deterministic placeholders)
+- `--port <number>` — Port to listen on (default: `3001`)
+- `--workspace <path>` — Workspace folder (default: cwd)
+- `--json` — Print the resolved route table as JSON and exit
+
+`--collection`, `--spec`, and `--intent` are mutually exclusive. `--spec`/`--intent` (and `--collection --ai`) require `OPENAI_API_KEY` or `ANTHROPIC_API_KEY`. Routes match by method + path, `:param` / `{param}` segments match any non-empty value, `OPTIONS` returns `204` with CORS headers, and unknown paths return 404 JSON.
 
 ### `init` command
 
 Scaffold a new HTTP Forge workspace:
 
 ```bash
-http-forge init [--template default|examples|openapi] [--examples]
+http-forge init
+http-forge init --template examples
+http-forge init --template openapi
+http-forge init --examples
 ```
 
-Creates `.http-forge/` directory structure with AGENTS.md, environments, collections, suites, and knowledge folders.
+**Options:**
+- `--workspace <path>` — Workspace folder (default: cwd)
+- `--template <name>` — `default`, `examples`, or `openapi` (default: `default`)
+- `--examples` — Shorthand for `--template examples`
+
+Every template creates `.http-forge/` with `AGENTS.md`, `assets/collections`, `assets/environments` (`dev.json`, `_global.json`), `assets/suites`, `.http-forge/knowledge/README.md`, and `.http-forge/skills/README.md`. `examples` additionally seeds an idempotent **Example API** collection (List users / Create user requests) and an **Example Suite** referencing the list request. `openapi` writes a minimal OpenAPI 3.0 starter spec to `.http-forge/openapi/starter.json`.
 
 ### `skills` command
 
-List and run AI agent skills:
+List and print AI agent skills stored in `.http-forge/skills/**/*.md` (README files are ignored):
 
 ```bash
 http-forge skills list
-http-forge skills run <name>
+http-forge skills run generate-tests
+http-forge skills run auth/login
+http-forge skills list --workspace ./my-project
 ```
 
-Skills are reusable AI workflow templates stored in `.http-forge/skills/`.
+**Subcommands:**
+- `list` (default) — Print each skill's name, description, and relative path
+- `run <name>` — Print a skill's content by display name or relative path (case-insensitive name fallback)
+
+**Options:**
+- `--workspace <path>` — Workspace folder (default: `$HTTP_FORGE_WORKSPACE` or cwd)
+- `-h, --help` — Show help
+
+Skills are parsed from optional `name:` / `description:` frontmatter (falling back to the file name). The same helpers back the MCP `list_skills` / `get_skill` tools and the VS Code `HTTP Forge: Skills (AI Agent)` command.
 
 #### Path-based dispatch
 
@@ -320,6 +370,7 @@ http-forge run request "get-users" \
 - `--include <field>` — Extra response fields: `headers`, `cookies`, `tests`, `consoleOutput`
 - `--reporter <spec>` — Generate a report (see [Reporters](#reporters))
 - `--exit-code` — Exit 1 when any assertion fails
+- `--agent` — LLM-friendly JSON output (`status`, `summary`, `failedRequests`, `nextSteps`); implies `--output json`
 - `--output <fmt>` — `json` (default) or `table`
 
 ### 2. `run collection`
@@ -345,6 +396,7 @@ http-forge run collection my-api \
 - `--include <field>` — Extra fields: `perRequest`, `failedOnly`, `consoleOutput`
 - `--reporter <spec>` — Generate a report (see [Reporters](#reporters))
 - `--exit-code` — Exit 1 when any assertion fails
+- `--agent` — LLM-friendly JSON output (`status`, `summary`, `failedRequests`, `nextSteps`); implies `--output json`
 - `--output <fmt>` — `json` or `table`
 
 ### 3. `run folder`
@@ -374,6 +426,7 @@ http-forge run folder "Auth/Login" \
 - `--include <field>` — Extra fields: `perRequest`, `failedOnly`, `consoleOutput`
 - `--reporter <spec>` — Generate a report (see [Reporters](#reporters))
 - `--exit-code` — Exit 1 when any assertion fails
+- `--agent` — LLM-friendly JSON output (`status`, `summary`, `failedRequests`, `nextSteps`); implies `--output json`
 - `--output <fmt>` — `json` or `table`
 
 ```bash
@@ -398,6 +451,7 @@ http-forge run suite smoke-tests \
 - `--include <field>` — Extra fields: `perRequest`, `failedOnly`, `consoleOutput`
 - `--reporter <spec>` — Generate a report (see [Reporters](#reporters))
 - `--exit-code` — Exit 1 when any assertion fails
+- `--agent` — LLM-friendly JSON output (`status`, `summary`, `failedRequests`, `nextSteps`); implies `--output json`
 - `--output <fmt>` — `json` or `table`
 
 > **Suite flow notes:** `if`/`switch`/`for`/`while` condition expressions and script nodes all accept `pm`/`ctx`/`hf` interchangeably (`hf.variables.get('x')` ≡ `pm.variables.get('x')` ≡ `ctx.variables.get('x')`). The performance helper `http-forge run` respects the same alias parity – e.g. a `for` loop with `hf.variables.get("__i") < 100` behaves identically to `pm`/`ctx`.
@@ -406,7 +460,7 @@ http-forge run suite smoke-tests \
 
 ### `collection` import target
 
-Create an HTTP Forge collection from a **curl command**, a **Postman Collection** export, or an **OpenAPI spec**. Optionally enhance the resulting collection with AI.
+Create an HTTP Forge collection from a **curl command**, a **Postman Collection** export, an **OpenAPI spec**, or a **HAR archive**. Optionally enhance the resulting collection with AI or derive assertions from captured responses.
 
 ```bash
 # From a curl command
@@ -422,6 +476,9 @@ http-forge import collection --postman ./MyApi.postman_collection.json
 http-forge import collection --openapi ./openapi.yaml \
   --name "Payments API" --create-envs --env staging
 
+# From a HAR archive — derive post-response assertions from observed responses
+http-forge import collection --har ./capture.har --name "Session Traces" --assertions
+
 # Any source + AI enhancement (requires OPENAI_API_KEY or ANTHROPIC_API_KEY)
 http-forge import collection --postman ./MyApi.postman_collection.json --ai
 http-forge import collection --openapi ./openapi.yaml --create-envs --ai
@@ -431,8 +488,10 @@ http-forge import collection --openapi ./openapi.yaml --create-envs --ai
 - `--curl <cmd>` — curl command string (quote the whole thing)
 - `--postman <file>` — Postman Collection v2.x JSON file
 - `--openapi <file>` — OpenAPI 3.0 spec (`.json`, `.yaml`, `.yml`)
+- `--har <file>` — HAR 1.2 archive file
 
 **Options:**
+- `--assertions` — HAR: derive a post-response script per request from the observed status, content type, and JSON body shape
 - `--name <name>` — Collection name (default: derived from source)
 - `--env <name>` — `curl`: write detected vars to this env · `openapi`: create env from server URLs
 - `--create-envs` — `openapi`: create environments from all server URLs
@@ -557,12 +616,14 @@ http-forge inventory list --inventory .http-forge/inventory.json --output table
 
 Record browser traffic into a **HAR 1.2** file using Playwright. Playwright is an
 optional peer dependency; install it with `npm install --save-dev playwright`.
-The command only captures traffic — use `inventory build --har` or
-`import collection --har` to consume it.
+Pass `--generate` to also turn the capture into a collection (with assertions derived
+from the observed responses), or `--run` to generate and immediately execute it.
 
 ```bash
 http-forge capture --url https://app.example.com --out capture.har
 http-forge capture --url https://app.example.com --interactive --out login.har
+http-forge capture --url https://app.example.com --generate --name "Checkout API"
+http-forge capture --url https://app.example.com --run
 ```
 
 **Options:**
@@ -575,6 +636,28 @@ http-forge capture --url https://app.example.com --interactive --out login.har
 - `--interactive` — Keep the browser open until Enter is pressed (implies headed)
 - `--wait <ms>` — Wait after page load before closing (default: `1000`)
 - `--timeout <ms>` — Navigation timeout (default: `30000`)
+- `--generate` — Import the capture as a collection and derive post-response assertions from observed responses
+- `--run` — Run the generated collection after import (implies `--generate`)
+- `--name, -n <name>` — Collection name for `--generate` (default: `Captured API`)
+
+---
+
+### `generate-from-har`
+
+Generate a collection from a HAR archive without browser capture (legacy/scripted path):
+
+```bash
+http-forge generate-from-har --har ./capture.har --collection "Session Traces"
+http-forge generate-from-har --har ./capture.har --collection "Session Traces" --assertions
+```
+
+**Options:**
+- `--har <path>` — HAR file to import (required)
+- `--collection <name>` — Collection name (default: `Generated from HAR`)
+- `--assertions` — Derive post-response assertions from observed responses
+- `--workspace <path>` — Workspace folder (default: cwd)
+
+Duplicate `method + URL` entries are deduplicated; queries and headers are preserved.
 
 ---
 

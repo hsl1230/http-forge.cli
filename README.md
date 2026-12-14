@@ -76,6 +76,22 @@ http-forge inventory build --path ./backend --openapi ./openapi.yaml --out .http
 # Capture browser traffic into a HAR file (requires Playwright)
 http-forge capture --url http://localhost:3000 --out capture.har
 
+# Capture and turn the traffic into a collection with generated assertions (and optionally run it)
+http-forge capture --url http://localhost:3000 --generate --name "Checkout API"
+http-forge capture --url http://localhost:3000 --run
+
+# Serve a local mock API from a collection, OpenAPI spec, or a description
+http-forge mock --collection "Payments API" --port 3001 --ai
+http-forge mock --spec ./openapi.yaml
+http-forge mock --intent "A todo list API with list, create and delete"
+
+# Scaffold a workspace with templates (default, examples, openapi)
+http-forge init --template examples
+
+# List or print workspace skills (.http-forge/skills/)
+http-forge skills list
+http-forge skills run generate-tests
+
 # Generate static HTML docs for a collection
 http-forge docs --collection "My API" --out .http-forge/docs/my-api
 
@@ -89,6 +105,8 @@ http-forge qa --path ./backend --collection "My API" --base-url http://localhost
 http-forge refresh-agents-md --apply
 http-forge generate-ai-config --tool all --apply
 ```
+
+Add `--agent` to any `run` mode (`request`, `collection`, `folder`, `suite`) for LLM-friendly JSON output with `summary`, `failedRequests`, and `nextSteps`.
 
 ### The HTTP Forge loop (AI-driven)
 
@@ -164,7 +182,11 @@ npm run build
 | `http-forge import ...` | Import collections and Postman environment files |
 | `http-forge generate-collection` | Alias for `import collection` (supports `--from-discovery`) |
 | `http-forge inventory <build\|add\|list>` | Build, merge, or inspect a source-agnostic API inventory |
-| `http-forge capture ...` | Record browser traffic into a HAR file (requires Playwright) |
+| `http-forge init ...` | Scaffold a workspace (`--template default\|examples\|openapi`, `--examples`) |
+| `http-forge mock ...` | Serve a local mock API from a collection, OpenAPI spec, or description |
+| `http-forge skills ...` | List or print AI skills from `.http-forge/skills/` |
+| `http-forge capture ...` | Record browser traffic into a HAR file; `--generate`/`--run` also create and run a collection with assertions (requires Playwright) |
+| `http-forge generate-from-har ...` | Generate a collection from a HAR archive (`--assertions` to derive assertions) |
 | `http-forge docs ...` | Generate static HTML documentation for a collection |
 | `http-forge view ...` | Serve the local web workbench: docs, request runner, and suite editor |
 | `http-forge generate ...` | Generate typed TypeScript API clients from collections |
