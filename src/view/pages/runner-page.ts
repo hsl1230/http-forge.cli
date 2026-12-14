@@ -144,7 +144,17 @@ export function renderRunnerPage(collectionName: string, workspace: ViewerWorksp
       <section class="console-area" id="console-area">
         <div class="console-header">
           <span title="HTTP Forge output channel">HTTP Forge Console</span>
-          <button id="clear-console" class="secondary">Clear</button>
+          <span class="console-actions">
+            <label class="console-level-label" for="console-level">Level</label>
+            <select id="console-level" class="console-level" title="Log level">
+              <option value="debug">Debug</option>
+              <option value="info">Info</option>
+              <option value="warn">Warning</option>
+              <option value="error">Error</option>
+              <option value="off">Off</option>
+            </select>
+            <button id="clear-console" class="secondary">Clear</button>
+          </span>
         </div>
         <pre id="console-output" class="console-output"></pre>
       </section>

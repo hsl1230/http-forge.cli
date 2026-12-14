@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - Runner page console now shows host diagnostics (ModuleLoader module loads/cache hits) at `debug` through `/api/console/logs`, matching the VS Code `HTTP Forge` output channel instead of writing them to the terminal.
+- Console entries render the VS Code channel format (`YYYY-MM-DD HH:mm:ss.SSS [level] message`), and a new Level selector (Debug / Info / Warning / Error / Off) filters the console like the VS Code output-channel picker. The selection is persisted per browser and re-applies to buffered history; Clear empties the buffer.
 
 ### Fixed
 

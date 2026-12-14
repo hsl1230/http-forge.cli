@@ -16,6 +16,8 @@ export interface LiveLogEntry {
   line: string;
   /** Severity the channel renders. */
   level: LiveLogLevel;
+  /** ISO timestamp the channel renders before the level. */
+  timestamp: string;
 }
 
 export interface LiveRunSummaryLike {
@@ -33,7 +35,7 @@ export function formatConsoleEntry(
   message: string,
   source?: string,
 ): LiveLogEntry {
-  return { level, line: source ? `[${source}] ${message}` : message };
+  return { level, line: source ? `[${source}] ${message}` : message, timestamp: new Date().toISOString() };
 }
 
 /** Unwrap a `[<level>] <message>` script line, defaulting to `info`. */

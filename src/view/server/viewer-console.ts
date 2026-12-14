@@ -12,6 +12,7 @@ import { parseScriptConsoleLine, type LiveLogLevel } from './live-console';
 export interface ViewerConsoleEntry {
   level: LiveLogLevel;
   line: string;
+  timestamp: string;
 }
 
 const MAX_ENTRIES = 2000;
@@ -30,7 +31,7 @@ export class ViewerConsoleLog {
 
   push(level: LiveLogLevel, line: string): void {
     if (!line) return;
-    this.entries.push({ level, line });
+    this.entries.push({ level, line, timestamp: new Date().toISOString() });
     if (this.entries.length > MAX_ENTRIES) {
       this.entries.splice(0, this.entries.length - MAX_ENTRIES);
     }

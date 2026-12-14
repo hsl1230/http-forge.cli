@@ -27,7 +27,7 @@ async function runSelected() {
     state.responseTab = 'body';
     const channelEntries = Array.isArray(state.response.consoleLog) ? state.response.consoleLog : [];
     for (const entry of channelEntries) {
-      setRunOutput(entry.line, entry.level);
+      setRunOutput(entry.line, entry.level, entry.timestamp);
     }
   } catch (error) {
     state.response = { error: String(error && error.message ? error.message : error) };

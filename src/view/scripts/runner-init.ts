@@ -26,10 +26,10 @@ async function init() {
     await openRequestTarget({ collectionId: state.collectionId, requestId: initialRequestId });
   }
 
-  $('clear-console').addEventListener('click', () => { $('console-output').innerHTML = ''; });
+  $('clear-console').addEventListener('click', () => clearConsole());
   window.addEventListener('message', (event) => {
     const data = event.data || {};
-    if (data.type === 'http-forge-log') setRunOutput(data.line, data.level);
+    if (data.type === 'http-forge-log') setRunOutput(data.line, data.level, data.timestamp);
     if (data.type === 'http-forge-open-request') openRequestTarget(data).catch(showError);
     if (data.type === 'http-forge-environment-activated' && data.name) selectEnvironment(data.name).catch(showError);
   });

@@ -118,7 +118,7 @@ interface LiveRunRecord {
 }
 
 function pushLiveLog(record: LiveRunRecord, level: LiveLogLevel, line: string): void {
-  record.logs.push({ level, line });
+  record.logs.push({ level, line, timestamp: new Date().toISOString() });
 }
 
 /**

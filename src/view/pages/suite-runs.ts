@@ -302,7 +302,7 @@ function pollLiveRun(runId) {
       for (let i = liveLogIndex; i < record.logs.length; i++) {
         if (window.parent !== window) {
           const entry = record.logs[i];
-          window.parent.postMessage({ type: 'http-forge-log', line: entry.line, level: entry.level }, '*');
+          window.parent.postMessage({ type: 'http-forge-log', line: entry.line, level: entry.level, timestamp: entry.timestamp }, '*');
         }
       }
       liveLogIndex = record.logs.length;

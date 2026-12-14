@@ -37,6 +37,9 @@ aside{border-right:1px solid var(--line);padding:.8rem;overflow:auto;height:100%
 #editor-frame{width:100%;height:100%;border:0;display:block;background:var(--vscode-editor-background,#1e1e1e)}
 .console-area{display:flex;flex-direction:column;min-height:0;border-top:1px solid var(--line);background:var(--vscode-editor-background,#1e1e1e)}
 .console-header{display:flex;justify-content:space-between;align-items:center;padding:.3rem .7rem;border-bottom:1px solid var(--line);font-weight:600;font-size:.85rem}
+.console-actions{display:flex;align-items:center;gap:.4rem;font-weight:400}
+.console-level-label{font-size:.75rem;opacity:.8}
+.console-level{font-size:.75rem;padding:.1rem .3rem;border-radius:3px;border:1px solid var(--line);background:var(--vscode-dropdown-background,#2d2d2d);color:var(--vscode-dropdown-foreground,#ccc)}
 .console-output{flex:1;margin:0;overflow:auto;padding:.5rem .7rem;font-size:.8rem;background:transparent;border:0;border-radius:0;max-height:none;white-space:pre-wrap}
 .console-line{padding:.1rem 0;border-bottom:1px solid #ffffff08}
 .console-line.error{color:var(--vscode-errorForeground,#f14c4c)}
