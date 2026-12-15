@@ -20,6 +20,7 @@ aside{border-right:1px solid var(--line);padding:.8rem;overflow:auto;height:100%
 .editor-tabs{display:flex;background:var(--vscode-tab-inactiveBackground,#2d2d2d);border-bottom:1px solid var(--line);min-height:32px;overflow-x:auto}
 .editor-tab{display:flex;align-items:center;gap:.35rem;padding:.3rem .6rem;border:0;border-right:1px solid var(--line);border-radius:0;background:transparent;color:#808080;white-space:nowrap}
 .editor-tab.active{background:var(--vscode-editor-background,#1e1e1e);color:#fff;border-bottom:2px solid var(--vscode-focusBorder,#007acc)}
+.editor-tab.dirty > span::after{content:' ●';color:#e0a800;font-size:.75em}
 .editor-tab .close{padding:0 .2rem;border:0;background:transparent;color:inherit}
 .editor-content{flex:1;min-height:0;overflow:hidden;position:relative}
 .request-pane{height:100%;overflow:hidden;padding:1rem 1.2rem;display:flex;flex-direction:column;position:relative}
@@ -33,8 +34,14 @@ aside{border-right:1px solid var(--line);padding:.8rem;overflow:auto;height:100%
 #response-content{flex:1 1 auto;min-height:0;overflow:auto}
 .request-pane #response-content pre,.request-pane #editor pre{max-height:none;overflow:visible}
 .request-pane textarea{field-sizing:content;max-height:none}
-.resizing{user-select:none}.resizing iframe,.resizing #editor-frame{pointer-events:none}
-#editor-frame{width:100%;height:100%;border:0;display:block;background:var(--vscode-editor-background,#1e1e1e)}
+.resizing{user-select:none}.resizing iframe,.resizing .editor-frame{pointer-events:none}
+.editor-frames{width:100%;height:100%}
+.editor-frame{width:100%;height:100%;border:0;display:block;background:var(--vscode-editor-background,#1e1e1e)}
+.editor-frame[hidden]{display:none!important}
+.request-pane .loading-overlay{position:absolute;inset:0;z-index:20;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;background:rgba(0,0,0,.5);pointer-events:auto}
+.request-pane .loading-overlay.hidden{display:none!important;pointer-events:none}
+.request-pane .loading-overlay .spinner{width:40px;height:40px;border:3px solid var(--vscode-editor-background,#1e1e1e);border-top-color:var(--vscode-button-background,#0e639c);border-radius:50%;animation:hf-spin 1s linear infinite}
+@keyframes hf-spin{to{transform:rotate(360deg)}}
 .console-area{display:flex;flex-direction:column;min-height:0;border-top:1px solid var(--line);background:var(--vscode-editor-background,#1e1e1e)}
 .console-header{display:flex;justify-content:space-between;align-items:center;padding:.3rem .7rem;border-bottom:1px solid var(--line);font-weight:600;font-size:.85rem}
 .console-actions{display:flex;align-items:center;gap:.4rem;font-weight:400}

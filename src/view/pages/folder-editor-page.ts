@@ -10,6 +10,11 @@ let folderData = null;
 function renderFolder(data) {
   folderData = data;
   const editor = $('folder-editor');
+  if (!editor.__dirtyWired) {
+    editor.__dirtyWired = true;
+    editor.addEventListener('input', () => setEditorDirty(true));
+    editor.addEventListener('change', () => setEditorDirty(true));
+  }
   editor.innerHTML = '';
   panelHeading(editor, data.name, 'Folder · ' + data.collectionName + ' · ' + data.itemCount + ' item(s)');
 
@@ -33,6 +38,7 @@ function renderFolder(data) {
   const remove = document.createElement('button'); remove.className = 'secondary'; remove.textContent = 'Delete folder';
   remove.addEventListener('click', () => deleteFolder().catch((error) => showStatus(String(error), true)));
   actions.append(save, run, remove); editor.appendChild(actions);
+  setEditorDirty(false);
 }
 
 async function saveFolder() {

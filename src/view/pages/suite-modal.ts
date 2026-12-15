@@ -8,18 +8,19 @@ function renderSummaryCards(summary) {
   const cards = $('summary-cards');
   cards.hidden = false;
   cards.innerHTML = '';
-  const add = (label, value) => {
-    const card = document.createElement('div'); card.className = 'summary-card';
+  const add = (label, value, kind) => {
+    const card = document.createElement('div');
+    card.className = 'summary-card' + (kind ? ' ' + kind : '');
     const v = document.createElement('div'); v.className = 'value'; v.textContent = String(value);
     const l = document.createElement('div'); l.className = 'label'; l.textContent = label;
     card.append(v, l); cards.appendChild(card);
   };
-  add('Passed', summary.passed || 0);
-  add('Failed', summary.failed || 0);
-  add('Warned', summary.warned || 0);
-  add('Skipped', summary.skipped || 0);
-  add('Total', summary.total ?? summary.totalRequests ?? 0);
+  add('Passed', summary.passed || 0, 'success');
+  add('Failed', summary.failed || 0, 'error');
+  add('Warned', summary.warned || 0, 'warned');
+  add('Skipped', summary.skipped || 0, 'warning');
   const total = summary.total ?? summary.totalRequests ?? 0;
+  add('Total', total);
   add('Pass rate', total ? Math.round((((summary.passed || 0) + (summary.warned || 0)) / total) * 100) + '%' : '0%');
 }
 

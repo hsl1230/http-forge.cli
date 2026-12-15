@@ -9,6 +9,11 @@ let collectionData = null;
 function renderCollection(data) {
   collectionData = data;
   const editor = $('collection-editor');
+  if (!editor.__dirtyWired) {
+    editor.__dirtyWired = true;
+    editor.addEventListener('input', () => setEditorDirty(true));
+    editor.addEventListener('change', () => setEditorDirty(true));
+  }
   editor.innerHTML = '';
   panelHeading(editor, data.name, 'Collection · ' + data.requestCount + ' request(s)');
 
@@ -36,6 +41,7 @@ function renderCollection(data) {
   const run = document.createElement('button'); run.className = 'secondary'; run.textContent = 'Run collection';
   run.addEventListener('click', () => runCollection().catch((error) => showStatus(String(error), true)));
   actions.append(save, run); editor.appendChild(actions);
+  setEditorDirty(false);
 }
 
 async function saveCollection() {

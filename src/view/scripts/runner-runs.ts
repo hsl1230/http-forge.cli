@@ -1,4 +1,9 @@
 export const RUNNER_RUNS_SCRIPT = `
+function setRequestLoading(loading) {
+  const overlay = $('request-loading-overlay');
+  if (overlay) overlay.classList.toggle('hidden', !loading);
+}
+
 async function runSelected() {
   if (!state.selectedId) return;
   const payload = {
@@ -18,6 +23,7 @@ async function runSelected() {
   const runButton = $('run');
   runButton.disabled = true;
   runButton.textContent = 'Running…';
+  setRequestLoading(true);
   try {
     state.response = await api('/api/run', {
       method: 'POST',
@@ -33,8 +39,9 @@ async function runSelected() {
     state.response = { error: String(error && error.message ? error.message : error) };
     setRunOutput(state.response.error, 'error');
   } finally {
+    setRequestLoading(false);
     runButton.disabled = false;
-    runButton.textContent = 'Run request';
+    runButton.textContent = 'Send';
     renderResponse();
   }
 }

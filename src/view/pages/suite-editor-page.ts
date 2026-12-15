@@ -55,10 +55,10 @@ const SUITE_BODY = `
       <div class="progress-header"><span>Progress</span><span id="progress-text">0 / 0</span></div>
       <div class="progress-bar-container"><div id="progress-bar" class="progress-bar"></div></div>
       <div class="progress-stats">
-        <span>✓ <span id="progress-passed">0</span></span>
-        <span>⚠ <span id="progress-warned">0</span></span>
-        <span>✗ <span id="progress-failed">0</span></span>
-        <span>○ <span id="progress-skipped">0</span></span>
+        <span class="stat stat-passed">✓ <span id="progress-passed">0</span></span>
+        <span class="stat stat-warned">⚠ <span id="progress-warned">0</span></span>
+        <span class="stat stat-failed">✗ <span id="progress-failed">0</span></span>
+        <span class="stat stat-skipped">○ <span id="progress-skipped">0</span></span>
       </div>
     </section>
     <div id="summary-cards" class="summary-cards" hidden></div>
@@ -324,6 +324,12 @@ function showResultContextMenu(event, entry) {
     button.addEventListener('click', () => suiteAction(button.dataset.suiteAction).catch((error) => showStatus(String(error), true)));
   });
   document.querySelectorAll('#result-tabs button').forEach((button) => button.addEventListener('click', () => switchResultTab(button.dataset.tab)));
+  for (const id of ['suite-name', 'suite-description', 'iterations', 'delay', 'stop-on-error']) {
+    const input = $(id);
+    if (!input) continue;
+    input.addEventListener('input', () => markDirty(true));
+    input.addEventListener('change', () => markDirty(true));
+  }
 })().catch((error) => showStatus(String(error), true));
 `;
 

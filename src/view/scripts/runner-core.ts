@@ -80,7 +80,10 @@ function kvRow(container, key, value, lists) {
   remove.textContent = '×';
   remove.className = 'secondary';
   remove.title = 'Remove';
-  remove.addEventListener('click', () => row.remove());
+  remove.addEventListener('click', () => {
+    row.remove();
+    if (typeof markActiveRequestDirty === 'function') markActiveRequestDirty();
+  });
   row.append(keyInput, valueInput, remove);
   container.appendChild(row);
   return row;
@@ -96,6 +99,7 @@ function kvEditor(container, rows, lists) {
   add.addEventListener('click', () => {
     const row = kvRow(container, '', '', lists);
     container.insertBefore(row, add);
+    if (typeof markActiveRequestDirty === 'function') markActiveRequestDirty();
   });
   container.appendChild(add);
 }

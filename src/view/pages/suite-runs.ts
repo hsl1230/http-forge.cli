@@ -8,6 +8,33 @@ let resultVirtualItems = [];
 let resultVirtualStart = -1;
 let resultVirtualEnd = -1;
 let resultFollowEnabled = true;
+let suiteStopRequested = false;
+
+function setSuiteRunControls(running) {
+  const runButton = $('run-suite');
+  const suitesButton = $('suite-actions-btn');
+  const stopButton = $('stop-suite');
+  if (runButton) runButton.disabled = Boolean(running);
+  if (suitesButton) suitesButton.disabled = Boolean(running);
+  if (stopButton) stopButton.disabled = !running;
+}
+
+/** Match the extension's segmented progress bar: passed / warned / failed / remaining. */
+function renderSuiteProgressBar(stats) {
+  const bar = $('progress-bar');
+  if (!bar) return;
+  const total = Math.max(0, Number(stats && stats.total) || 0);
+  const passed = Math.max(0, Math.min(total, Number(stats && stats.passed) || 0));
+  const warned = Math.max(0, Math.min(total - passed, Number(stats && stats.warned) || 0));
+  const failed = Math.max(0, Math.min(total - passed - warned, Number(stats && stats.failed) || 0));
+  const passEnd = total > 0 ? (passed / total) * 100 : 0;
+  const warnEnd = total > 0 ? ((passed + warned) / total) * 100 : 0;
+  const failEnd = total > 0 ? ((passed + warned + failed) / total) * 100 : 0;
+  bar.style.width = total > 0 ? '100%' : '0%';
+  bar.style.setProperty('--pass-end', passEnd + '%');
+  bar.style.setProperty('--warn-end', warnEnd + '%');
+  bar.style.setProperty('--fail-end', failEnd + '%');
+}
 
 function resultGroupKey(entry) {
   return entry.groupPath || entry.collectionName || entry.collectionId || 'Requests';
@@ -283,12 +310,19 @@ function renderProgress(record) {
   // Match VS Code: the denominator never falls behind the executed count.
   const total = Math.max(progress.total || 0, current);
   $('progress-text').textContent = current + ' / ' + total;
-  $('progress-bar').style.width = (total ? Math.min(100, Math.round((current / total) * 100)) : 0) + '%';
+  renderSuiteProgressBar({
+    total,
+    passed: progress.passed,
+    warned: progress.warned,
+    failed: progress.failed,
+    skipped: progress.skipped,
+  });
   $('progress-passed').textContent = progress.passed || 0;
   $('progress-warned').textContent = progress.warned || 0;
   $('progress-failed').textContent = progress.failed || 0;
   $('progress-skipped').textContent = progress.skipped || 0;
-  $('stop-suite').disabled = record.status !== 'running';
+  const running = record.status === 'running' && !suiteStopRequested;
+  setSuiteRunControls(running);
   $('run-state').textContent = record.status;
 }
 
@@ -320,13 +354,15 @@ function pollLiveRun(runId) {
       if (record.status === 'running') {
         pollLiveRun(runId);
       } else {
-        $('stop-suite').disabled = true;
+        suiteStopRequested = false;
+        setSuiteRunControls(false);
         showStatus('Suite run ' + record.status + '.');
         await loadHistory();
         void refreshSuiteRefContext();
       }
     } catch (error) {
-      $('stop-suite').disabled = true;
+      suiteStopRequested = false;
+      setSuiteRunControls(false);
       showStatus(String(error), true);
     }
   }, 500);
@@ -334,26 +370,48 @@ function pollLiveRun(runId) {
 
 async function runSuite() {
   showStatus('Running suite…');
+  suiteStopRequested = false;
   liveLogIndex = 0;
   currentRunId = null;
   resultFollowEnabled = true;
   resultCollapsedGroups.clear();
   $('progress-section').hidden = false;
-  $('progress-bar').style.width = '0%';
-  $('stop-suite').disabled = false;
-  const started = await api('/api/live/run/suite', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ suiteId, environment: $('environment').value || undefined }),
-  });
+  renderSuiteProgressBar({ total: 0 });
+  $('progress-passed').textContent = '0';
+  $('progress-warned').textContent = '0';
+  $('progress-failed').textContent = '0';
+  $('progress-skipped').textContent = '0';
+  $('progress-text').textContent = '0 / 0';
+  setSuiteRunControls(true);
+  let started;
+  try {
+    started = await api('/api/live/run/suite', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ suiteId, environment: $('environment').value || undefined }),
+    });
+  } catch (error) {
+    suiteStopRequested = false;
+    setSuiteRunControls(false);
+    throw error;
+  }
   currentLiveRunId = started.runId;
+  if (suiteStopRequested) void stopSuite();
   switchResultTab('results');
   pollLiveRun(started.runId);
 }
 
 async function stopSuite() {
+  suiteStopRequested = true;
+  setSuiteRunControls(false);
   if (!currentLiveRunId) return;
-  await api('/api/live/' + encodeURIComponent(currentLiveRunId) + '/stop', { method: 'POST' });
-  showStatus('Stop requested.');
+  try {
+    await api('/api/live/' + encodeURIComponent(currentLiveRunId) + '/stop', { method: 'POST' });
+    showStatus('Stop requested.');
+  } catch (error) {
+    suiteStopRequested = false;
+    setSuiteRunControls(true);
+    throw error;
+  }
 }
 
 function exportRun(format) {
@@ -453,7 +511,22 @@ async function loadHistoryRun(runId) {
   resultFollowEnabled = true;
   resultCollapsedGroups.clear();
   const data = await api('/api/runs/detail?suiteId=' + encodeURIComponent(suiteId) + '&runId=' + encodeURIComponent(runId));
-  renderSummaryCards(data.manifest.stats || {});
+  const stats = data.manifest.stats || {};
+  renderSummaryCards(stats);
+  const historyTotal = stats.totalRequests ?? ((stats.passed || 0) + (stats.warned || 0) + (stats.failed || 0) + (stats.skipped || 0));
+  $('progress-section').hidden = false;
+  renderSuiteProgressBar({
+    total: historyTotal,
+    passed: stats.passed,
+    warned: stats.warned,
+    failed: stats.failed,
+    skipped: stats.skipped,
+  });
+  $('progress-text').textContent = historyTotal + ' / ' + historyTotal;
+  $('progress-passed').textContent = stats.passed || 0;
+  $('progress-warned').textContent = stats.warned || 0;
+  $('progress-failed').textContent = stats.failed || 0;
+  $('progress-skipped').textContent = stats.skipped || 0;
   const results = (data.summaries || []).map((summary) => ({
     name: summary.n,
     requestId: summary.r,

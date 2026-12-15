@@ -134,8 +134,12 @@ export function renderRunnerPage(collectionName: string, workspace: ViewerWorksp
               </div>
               <div id="response-content"></div>
             </div>
+            <div id="request-loading-overlay" class="loading-overlay hidden" role="status" aria-live="polite">
+              <div class="spinner" aria-hidden="true"></div>
+              <span>Sending request...</span>
+            </div>
           </div>
-          <iframe id="editor-frame" title="Editor" hidden></iframe>
+          <div id="editor-frames" class="editor-frames" hidden></div>
         </div>
       </section>
 

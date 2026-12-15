@@ -32,7 +32,19 @@ async function init() {
     if (data.type === 'http-forge-log') setRunOutput(data.line, data.level, data.timestamp);
     if (data.type === 'http-forge-open-request') openRequestTarget(data).catch(showError);
     if (data.type === 'http-forge-environment-activated' && data.name) selectEnvironment(data.name).catch(showError);
+    if (data.type === 'http-forge-dirty') {
+      const tab = state.tabs.find((entry) => entry.frame && entry.frame.contentWindow === event.source);
+      if (tab) {
+        tab.dirty = Boolean(data.dirty);
+        syncTabDirtyIndicators();
+      }
+    }
   });
+  const requestPane = $('request-pane');
+  if (requestPane) {
+    requestPane.addEventListener('input', () => markActiveRequestDirty());
+    requestPane.addEventListener('change', () => markActiveRequestDirty());
+  }
   $('search').addEventListener('input', () => {
     renderCollectionTree();
     renderSuiteTree();
@@ -41,8 +53,10 @@ async function init() {
   $('run').addEventListener('click', runSelected);
   $('save').addEventListener('click', saveSelected);
   $('reset').addEventListener('click', () => {
-    if (state.suiteRequest) openSuiteRequest(state.suiteRequest.suiteId, state.suiteRequest.slug).catch(showError);
-    else if (state.selectedId) selectRequest(state.selectedId).catch(showError);
+    const reset = state.suiteRequest
+      ? openSuiteRequest(state.suiteRequest.suiteId, state.suiteRequest.slug)
+      : (state.selectedId ? selectRequest(state.selectedId) : Promise.resolve());
+    reset.then(() => clearActiveRequestDirty()).catch(showError);
   });
   $('history').addEventListener('click', () => showRequestHistory().catch(showError));
   $('history-close').addEventListener('click', () => { $('history-modal').hidden = true; });

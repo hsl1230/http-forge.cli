@@ -1,9 +1,105 @@
 export const RUNNER_MODALS_SCRIPT = `
+function markActiveRequestDirty() {
+  const active = state.tabs.find((tab) => tab.id === state.activeTab);
+  if (!active || active.type !== 'request' || !state.detail) return;
+  if (active.dirty) return;
+  active.dirty = true;
+  syncTabDirtyIndicators();
+}
+
+function clearActiveRequestDirty() {
+  const active = state.tabs.find((tab) => tab.id === state.activeTab);
+  if (!active || !active.dirty) return;
+  active.dirty = false;
+  syncTabDirtyIndicators();
+}
+
+function syncTabDirtyIndicators() {
+  for (const tab of state.tabs) {
+    const button = document.querySelector('.editor-tab[data-tab-id="' + tab.id + '"]');
+    if (!button) continue;
+    button.classList.toggle('dirty', Boolean(tab.dirty));
+  }
+}
+
+function captureRequestDetailEdits() {
+  if (!state.detail) return null;
+  const detail = JSON.parse(JSON.stringify(state.detail));
+  const methodEditor = $('method-editor');
+  if (methodEditor) detail.method = methodEditor.value;
+  const urlEditor = $('url-editor');
+  if (urlEditor) detail.url = urlEditor.value;
+  if ($('query-editor')) detail.query = collectKvEntries($('query-editor'));
+  if ($('headers-editor')) detail.headers = collectKvEntries($('headers-editor'));
+  if ($('variables-editor')) detail.params = collectKv($('variables-editor'));
+  const auth = collectAuth('request', detail.auth);
+  if (auth) detail.auth = auth;
+  const body = collectRequestBody();
+  if (body) detail.body = body;
+  const scripts = collectMountedScripts();
+  if (scripts) detail.scripts = { ...(detail.scripts || {}), ...scripts };
+  const settings = collectSettings();
+  if (settings && Object.keys(settings).length) detail.settings = { ...(detail.settings || {}), ...settings };
+  return detail;
+}
+
+function saveActiveTabSnapshot() {
+  const active = state.tabs.find((tab) => tab.id === state.activeTab);
+  if (!active || active.type !== 'request') return;
+  if (!state.detail) return;
+  active.snapshot = {
+    collectionId: state.collectionId,
+    selectedId: state.selectedId,
+    suiteRequest: state.suiteRequest ? { ...state.suiteRequest } : null,
+    detail: captureRequestDetailEdits(),
+    response: state.response,
+    tab: state.tab,
+    responseTab: state.responseTab,
+    requests: state.requests,
+  };
+}
+
+function restoreRequestTabSnapshot(tab) {
+  const snapshot = tab.snapshot;
+  if (!snapshot) return false;
+  state.collectionId = snapshot.collectionId || state.collectionId;
+  state.requests = snapshot.requests || state.requests;
+  state.selectedId = snapshot.selectedId;
+  state.suiteRequest = snapshot.suiteRequest ? { ...snapshot.suiteRequest } : null;
+  state.detail = snapshot.detail;
+  state.response = snapshot.response;
+  state.tab = snapshot.tab || 'params';
+  state.responseTab = snapshot.responseTab || 'body';
+  renderList();
+  renderRequest();
+  renderResponse();
+  return true;
+}
+
+function loadRequestTabFromServer(active) {
+  const load = async () => {
+    if (active.suiteId && active.slug) {
+      await openSuiteRequest(active.suiteId, active.slug);
+      return;
+    }
+    if (!active.requestId) return;
+    if (active.collectionId && active.collectionId !== state.collectionId) {
+      await loadCollectionForRequest(active.collectionId);
+    }
+    await selectRequest(active.requestId);
+  };
+  return load().catch(showError);
+}
+
 function openEditorTab(tab) {
   const existing = state.tabs.find((entry) => entry.key === tab.key);
   if (existing) {
-    state.activeTab = existing.id;
+    if (state.activeTab !== existing.id) {
+      saveActiveTabSnapshot();
+      state.activeTab = existing.id;
+    }
   } else {
+    saveActiveTabSnapshot();
     const entry = { ...tab, id: state.tabSeq++ };
     state.tabs.push(entry);
     state.activeTab = entry.id;
@@ -12,7 +108,11 @@ function openEditorTab(tab) {
 }
 
 function closeEditorTab(id) {
-  state.tabs = state.tabs.filter((tab) => tab.id !== id);
+  const tab = state.tabs.find((entry) => entry.id === id);
+  if (!tab) return;
+  if (tab.dirty && !window.confirm('"' + (tab.title || 'Editor') + '" has unsaved changes. Close anyway?')) return;
+  if (tab.frame && tab.frame.parentNode) tab.frame.parentNode.removeChild(tab.frame);
+  state.tabs = state.tabs.filter((entry) => entry.id !== id);
   if (state.activeTab === id) {
     state.activeTab = state.tabs.length ? state.tabs[state.tabs.length - 1].id : null;
   }
@@ -25,7 +125,9 @@ function renderEditorTabs() {
   bar.innerHTML = '';
   for (const tab of state.tabs) {
     const button = document.createElement('button');
-    button.className = 'editor-tab' + (tab.id === state.activeTab ? ' active' : '');
+    button.dataset.tabId = String(tab.id);
+    button.className = 'editor-tab' + (tab.id === state.activeTab ? ' active' : '') + (tab.dirty ? ' dirty' : '');
+    button.title = tab.title + (tab.dirty ? ' (unsaved changes)' : '');
     const label = document.createElement('span');
     label.textContent = tab.title;
     const close = document.createElement('button');
@@ -38,6 +140,8 @@ function renderEditorTabs() {
     });
     button.append(label, close);
     button.addEventListener('click', () => {
+      if (state.activeTab === tab.id) return;
+      saveActiveTabSnapshot();
       state.activeTab = tab.id;
       renderEditorTabs();
     });
@@ -46,40 +150,71 @@ function renderEditorTabs() {
   renderEditorContent();
 }
 
+function hideEditorFrames() {
+  const container = $('editor-frames');
+  if (container) container.hidden = true;
+  document.querySelectorAll('#editor-frames .editor-frame').forEach((frame) => { frame.hidden = true; });
+}
+
+function showEditorFrame(tab) {
+  const container = $('editor-frames');
+  if (!container) return;
+  container.hidden = false;
+  for (const candidate of state.tabs) {
+    if (candidate.frame) candidate.frame.hidden = candidate.id !== tab.id;
+  }
+  if (!tab.frame) {
+    const frame = document.createElement('iframe');
+    frame.className = 'editor-frame';
+    frame.title = tab.title || 'Editor';
+    frame.src = tab.url;
+    container.appendChild(frame);
+    tab.frame = frame;
+  }
+}
+
 function renderEditorContent() {
   const active = state.tabs.find((tab) => tab.id === state.activeTab);
   const welcomePane = $('welcome-pane');
   const requestPane = $('request-pane');
-  const frame = $('editor-frame');
-  if (!requestPane || !frame) return;
+  const framesContainer = $('editor-frames');
+  if (!requestPane || !framesContainer) return;
   if (welcomePane) welcomePane.hidden = Boolean(active);
   if (!active) {
     requestPane.hidden = true;
-    frame.hidden = true;
-    frame.removeAttribute('src');
+    hideEditorFrames();
     return;
   }
   if (active.type === 'request') {
     requestPane.hidden = false;
-    frame.hidden = true;
-    frame.removeAttribute('src');
+    hideEditorFrames();
+    if (restoreRequestTabSnapshot(active)) return;
     if (active.suiteId && active.slug) {
       if (
         !state.suiteRequest
         || state.suiteRequest.suiteId !== active.suiteId
         || state.suiteRequest.slug !== active.slug
       ) {
-        openSuiteRequest(active.suiteId, active.slug).catch(showError);
+        void loadRequestTabFromServer(active);
       }
-    } else if (active.requestId && active.requestId !== state.selectedId) {
-      selectRequest(active.requestId).catch(showError);
+    } else if (active.requestId && (
+      active.requestId !== state.selectedId
+      || state.suiteRequest
+      || (active.collectionId && active.collectionId !== state.collectionId)
+    )) {
+      void loadRequestTabFromServer(active);
     }
     return;
   }
   requestPane.hidden = true;
-  frame.hidden = false;
-  frame.src = active.url;
+  showEditorFrame(active);
 }
+
+window.addEventListener('beforeunload', (event) => {
+  if (!state.tabs.some((tab) => tab.dirty)) return;
+  event.preventDefault();
+  event.returnValue = '';
+});
 
 function initResizers() {
   const layout = $('layout');

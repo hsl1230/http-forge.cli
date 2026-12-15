@@ -187,6 +187,7 @@ async function saveSelected() {
       '/requests/' + encodeURIComponent(state.suiteRequest.slug),
     );
     renderRequest();
+    clearActiveRequestDirty();
     showSaveStatus('Saved to suite', 1500);
     return;
   }
@@ -204,6 +205,7 @@ async function saveSelected() {
     '&id=' + encodeURIComponent(state.selectedId),
   );
   renderRequest();
+  clearActiveRequestDirty();
   showSaveStatus('Saved', 1500);
 }
 

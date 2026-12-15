@@ -84,7 +84,10 @@ function bodyEntryRow(container, entry, kind) {
   remove.className = 'secondary remove-btn';
   remove.title = 'Remove';
   remove.textContent = '×';
-  remove.addEventListener('click', () => row.remove());
+  remove.addEventListener('click', () => {
+    row.remove();
+    if (typeof markActiveRequestDirty === 'function') markActiveRequestDirty();
+  });
   row.appendChild(remove);
   container.appendChild(row);
   return row;
@@ -223,7 +226,10 @@ function renderBodyPane(box, detail) {
   addForm.type = 'button';
   addForm.className = 'secondary add-param-btn';
   addForm.textContent = '+ Add Field';
-  addForm.addEventListener('click', () => bodyEntryRow(formList, {}, 'form-data'));
+  addForm.addEventListener('click', () => {
+    bodyEntryRow(formList, {}, 'form-data');
+    if (typeof markActiveRequestDirty === 'function') markActiveRequestDirty();
+  });
   formPanel.appendChild(addForm);
 
   const urlencodedPanel = addPanel('x-www-form-urlencoded');
@@ -244,7 +250,10 @@ function renderBodyPane(box, detail) {
   addUrlencoded.type = 'button';
   addUrlencoded.className = 'secondary add-param-btn';
   addUrlencoded.textContent = '+ Add Field';
-  addUrlencoded.addEventListener('click', () => bodyEntryRow(urlencodedList, {}, 'urlencoded'));
+  addUrlencoded.addEventListener('click', () => {
+    bodyEntryRow(urlencodedList, {}, 'urlencoded');
+    if (typeof markActiveRequestDirty === 'function') markActiveRequestDirty();
+  });
   urlencodedPanel.appendChild(addUrlencoded);
 
   const rawPanel = addPanel('raw');
@@ -579,6 +588,7 @@ async function openSuiteRequest(suiteId, slug) {
     title: 'Suite: ' + (detail.name || slug),
     type: 'request',
     requestId: detail.requestId,
+    collectionId: detail.collectionId || state.collectionId,
     suiteId,
     slug,
   });
@@ -605,6 +615,7 @@ async function openRequestTarget(data) {
     title: summary ? summary.method + ' ' + summary.name : (data.name || 'Request'),
     type: 'request',
     requestId: data.requestId,
+    collectionId: data.collectionId || state.collectionId,
   });
 }
 

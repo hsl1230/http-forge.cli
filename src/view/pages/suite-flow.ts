@@ -1,5 +1,8 @@
 export const SUITE_FLOW_SCRIPT = `
-function markDirty(dirty) { $('dirty-state').textContent = dirty ? 'Unsaved changes' : ''; }
+function markDirty(dirty) {
+  $('dirty-state').textContent = dirty ? 'Unsaved changes' : '';
+  if (typeof setEditorDirty === 'function') setEditorDirty(dirty);
+}
 
 function nodeName(node) { return node.name || node.type || 'node'; }
 

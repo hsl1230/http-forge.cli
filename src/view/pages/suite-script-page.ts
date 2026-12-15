@@ -36,6 +36,7 @@ async function loadScript() {
     setMountedEditorValue(host, file.content || '');
   }
   $('script-path').textContent = file.ref || scriptRef;
+  setEditorDirty(false);
 }
 
 async function saveScript() {
@@ -47,6 +48,7 @@ async function saveScript() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ kind: 'script', ref: scriptRef, content: $('script-file-editor').value }),
     });
+    setEditorDirty(false);
     showStatus('Script saved.');
   } finally {
     button.disabled = false;
@@ -55,6 +57,9 @@ async function saveScript() {
 
 (async () => {
   if (!suiteId || !scriptRef) throw new Error('Missing suite or script ref');
+  const host = $('script-editor-host');
+  host.addEventListener('input', () => setEditorDirty(true));
+  host.addEventListener('change', () => setEditorDirty(true));
   await loadScript();
   $('save-script').addEventListener('click', () => saveScript().catch((error) => showStatus(String(error), true)));
   $('reload-script').addEventListener('click', () => loadScript().catch((error) => showStatus(String(error), true)));

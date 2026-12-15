@@ -10,6 +10,11 @@ function renderEnvironment(data, globals) {
   environmentData = data;
   window.__forgeVariableKeys = Object.keys(data.variables || {}).concat(Object.keys(globals.variables || {}));
   const editor = $('environment-editor');
+  if (!editor.__dirtyWired) {
+    editor.__dirtyWired = true;
+    editor.addEventListener('input', () => setEditorDirty(true));
+    editor.addEventListener('change', () => setEditorDirty(true));
+  }
   editor.innerHTML = '';
   panelHeading(editor, data.name, 'Environment variables and shared globals');
   const lists = { keyProvider: inputCompletionProvider('variable'), valueProvider: inputCompletionProvider('variable') };
@@ -35,6 +40,7 @@ function renderEnvironment(data, globals) {
   const remove = document.createElement('button'); remove.className = 'secondary'; remove.textContent = 'Delete environment';
   remove.addEventListener('click', () => deleteEnvironment().catch((error) => showStatus(String(error), true)));
   actions.append(save, activate, remove); editor.appendChild(actions);
+  setEditorDirty(false);
 }
 
 async function saveEnvironment() {

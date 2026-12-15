@@ -24,9 +24,14 @@ export const EDITOR_STYLES = `
 .editor-context-menu button.danger{color:var(--vscode-errorForeground,#f48771)}
 .progress-section{border:1px solid var(--line);border-radius:.4rem;padding:.5rem .6rem;margin:.6rem 0}
 .progress-header{display:flex;justify-content:space-between;font-size:.85rem;margin-bottom:.3rem}
-.progress-bar-container{height:10px;background:var(--bg);border-radius:999px;overflow:hidden}
-.progress-bar{height:100%;width:0;background:var(--vscode-focusBorder,#007acc);transition:width .2s}
-.progress-stats{display:flex;gap:.8rem;margin-top:.3rem;font-size:.8rem;color:#777}
+.progress-bar-container{width:100%;height:6px;background-color:var(--vscode-progressBar-background,#0e70c0);border-radius:3px;overflow:hidden}
+.progress-bar{height:100%;width:0%;background:linear-gradient(90deg,var(--success-color,#4caf50) 0 var(--pass-end,0%),var(--warning-color,#ff9800) var(--pass-end,0%) var(--warn-end,0%),var(--error-color,#f44336) var(--warn-end,0%) var(--fail-end,0%),var(--vscode-progressBar-background,#0e70c0) var(--fail-end,0%) 100%);transition:width .3s ease,background .3s ease}
+.progress-stats{display:flex;gap:16px;margin-top:8px}
+.progress-stats .stat{display:flex;align-items:center;gap:4px;font-size:.85em}
+.progress-stats .stat-passed{color:var(--success-color,#4caf50)}
+.progress-stats .stat-warned{color:var(--warning-color,#ff9800)}
+.progress-stats .stat-failed{color:var(--error-color,#f44336)}
+.progress-stats .stat-skipped{color:var(--warning-color,#ff9800)}
 .suite-layout{display:grid;grid-template-columns:var(--suite-left-width,360px) 4px minmax(0,1fr);min-height:72vh;border:1px solid var(--line);border-radius:.5rem;overflow:hidden}
 .suite-left{border-right:1px solid var(--line);padding:.8rem;display:flex;flex-direction:column;min-width:0}
 .resize-handle.resize-v{cursor:ew-resize;width:4px;background:var(--line);flex:0 0 auto}
@@ -108,8 +113,14 @@ export const EDITOR_STYLES = `
 .result-test-message{font-size:.85em;color:#f44336;margin-top:4px;word-break:break-word}
 .config-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:.6rem}
 .config-item{display:flex;flex-direction:column;gap:.2rem}.config-item label{font-size:.8rem;color:#777}
-.summary-cards{display:flex;gap:.5rem;flex-wrap:wrap;margin:.6rem 0}.summary-card{border:1px solid var(--line);border-radius:.4rem;padding:.4rem .7rem;min-width:80px}
-.summary-card .value{font-size:1.2rem;font-weight:700}.summary-card .label{font-size:.75rem;color:#777}
+.summary-cards{display:flex;gap:12px;flex-wrap:wrap;margin:.6rem 0}
+.summary-card{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:10px 12px;background-color:var(--vscode-editor-background,#1e1e1e);border-radius:6px;border:1px solid var(--vscode-panel-border,#424242);min-width:80px}
+.summary-card .value{font-size:1.4em;font-weight:600;line-height:1.2}
+.summary-card .label{font-size:.75em;color:var(--vscode-descriptionForeground,#858585);text-transform:uppercase;letter-spacing:.5px;margin-top:4px}
+.summary-card.success .value{color:var(--success-color,#4caf50)}
+.summary-card.error .value{color:var(--error-color,#f44336)}
+.summary-card.warning .value{color:var(--warning-color,#ff9800)}
+.summary-card.warned .value{color:var(--warning-color,#ff9800)}
 .results-list{display:flex;flex-direction:column;gap:.15rem}
 .results-list.virtualized{display:block;height:min(60vh,600px);overflow-y:auto;position:relative}
 .results-list.virtualized .virtual-spacer{position:absolute;top:0;left:0;width:1px;pointer-events:none}
@@ -150,6 +161,22 @@ function showStatus(message, isError) {
   status.classList.toggle('error', Boolean(isError));
 }
 
+let editorDirty = false;
+function setEditorDirty(dirty) {
+  editorDirty = Boolean(dirty);
+  if (window.parent && window.parent !== window) {
+    try { window.parent.postMessage({ type: 'http-forge-dirty', dirty: editorDirty }, '*'); } catch (error) { /* ignore */ }
+  }
+}
+function editorHasUnsavedChanges() { return editorDirty; }
+if (window.parent === window) {
+  window.addEventListener('beforeunload', (event) => {
+    if (!editorDirty) return;
+    event.preventDefault();
+    event.returnValue = '';
+  });
+}
+
 ${MONACO_SCRIPT}
 
 /**
@@ -158,7 +185,10 @@ ${MONACO_SCRIPT}
  */
 function setMountedEditorValue(container, value) {
   const text = value === undefined || value === null ? '' : String(value);
-  if (container && container.__monacoEditor) container.__monacoEditor.setValue(text);
+  if (container && container.__monacoEditor) {
+    container.__suppressMonacoChange = true;
+    try { container.__monacoEditor.setValue(text); } finally { container.__suppressMonacoChange = false; }
+  }
   const textarea = container ? container.querySelector('textarea') : null;
   if (textarea) textarea.value = text;
 }
@@ -235,7 +265,10 @@ function kvRow(container, key, value, lists) {
   const remove = document.createElement('button');
   remove.textContent = '×';
   remove.className = 'secondary';
-  remove.addEventListener('click', () => row.remove());
+  remove.addEventListener('click', () => {
+    row.remove();
+    setEditorDirty(true);
+  });
   row.append(keyInput, valueInput, remove);
   container.appendChild(row);
   return row;
@@ -252,6 +285,7 @@ function kvEditor(container, rows, lists) {
   add.addEventListener('click', () => {
     const row = kvRow(container, '', '', lists);
     container.insertBefore(row, add);
+    setEditorDirty(true);
   });
   container.appendChild(add);
 }

@@ -240,7 +240,7 @@ async function selectTreeNode(node, collectionId) {
     openEditorTab({ key: 'folder:' + collectionId + ':' + node.id, title: 'Folder: ' + node.name, type: 'iframe', url: '/folder.html?collectionId=' + encodeURIComponent(collectionId) + '&id=' + encodeURIComponent(node.id) + '&embedded=1' });
     return;
   } else if (node.type === 'request') {
-    openEditorTab({ key: 'request:' + collectionId + ':' + node.id, title: node.method + ' ' + node.name, type: 'request', requestId: node.id });
+    openEditorTab({ key: 'request:' + collectionId + ':' + node.id, title: node.method + ' ' + node.name, type: 'request', requestId: node.id, collectionId });
   }
 
   renderCollectionTree();
@@ -259,7 +259,7 @@ async function selectEnvironment(name) {
   $('environment').value = name;
   renderEnvironmentTree();
   syncEnvironmentSelect();
-  document.querySelectorAll('#editor-frame').forEach((frame) => {
+  document.querySelectorAll('#editor-frames .editor-frame').forEach((frame) => {
     try { frame.contentWindow?.postMessage({ type: 'http-forge-environment-activated', name }, '*'); } catch (e) { /* ignore */ }
   });
 }
