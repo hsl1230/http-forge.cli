@@ -710,7 +710,16 @@ same static bundle as `docs`; `/runner.html` adds:
   and post-response scripts, and request settings; the Body tab mirrors the
   extension with `none` / `form-data` / `x-www-form-urlencoded` / `raw` /
   `binary` / `GraphQL` types, a raw format selector, structured field editors,
-  and GraphQL Query/Variables editors;
+  and GraphQL Query/Variables editors plus **Fetch Schema** (introspection via
+  core `GraphQLSchemaService`, resolving `{{variables}}` in the URL/headers), an
+  operation selector that sends `operationName`, and a searchable type explorer;
+- WebSocket / Socket.IO requests through the request-type selector, which hides
+  the method/body panes, forces `GET`, and adds a Messages pane (subprotocols,
+  saved text/binary messages, Socket.IO namespace/handshake path/client
+  version/transports/auth payload/event listeners) and connection settings
+  (handshake timeout, frame collection timeout, reconnect attempts/interval,
+  max message size). Save persists `requestType` + `websocket`; switching back
+  to HTTP clears the stored configuration;
 - completion for header names/values, query names, environment variable names
   (including environment editor value fields), JSON body keys, and common `pm`
   script APIs (`Ctrl/Cmd+Space`);
@@ -722,7 +731,9 @@ same static bundle as `docs`; `/runner.html` adds:
 - test-suite and collection runs with JSON run output;
 - structured response views for status/timing/assertions, response headers,
   body, console output, raw JSON, and a Sent Request tab showing the executed
-  request (method, URL, headers, body). Timings shown in the console, result
+  request (method, URL, headers, body); WebSocket/Socket.IO runs add a **Frames**
+  tab rendering the `{protocol, frames, close}` transcript (direction, type,
+  event, size, payload). Timings shown in the console, result
   modal, statistics, and reports are HTTP round-trip time, excluding script
   execution;
 - a History modal per request backed by `.http-forge/.cache/histories`, with

@@ -1,8 +1,16 @@
-import type { ConsoleOutputSource, ServiceContainer } from '@http-forge/core';
+import type { ConsoleOutputSource, RequestType, ServiceContainer } from '@http-forge/core';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { runRequest } from '@http-forge/core';
 import { sendJson, readJsonObject, readBody } from '../../common/http-helpers';
-import { toRequestBody, toScripts, toSettings, toStringRecord, toUnknownRecord, HTTP_METHODS } from '../../common/request-mappers';
+import {
+  toRequestBody,
+  toScripts,
+  toSettings,
+  toStringRecord,
+  toUnknownRecord,
+  toWebSocketConfig,
+  HTTP_METHODS,
+} from '../../common/request-mappers';
 import { formatScriptConsoleEntry, type LiveLogEntry } from '../live-console';
 
 export interface RunRouteContext {
@@ -46,11 +54,17 @@ export async function handleRunRoutes(
     sendJson(res, 400, { error: 'Unknown requestId' });
     return true;
   }
-  const method = typeof payload.method === 'string' ? payload.method.toUpperCase() : undefined;
+  const requestType: RequestType | undefined = payload.requestType === 'websocket'
+    ? 'websocket'
+    : (payload.requestType === 'http' ? 'http' : undefined);
+  const method = requestType === 'websocket'
+    ? 'GET'
+    : (typeof payload.method === 'string' ? payload.method.toUpperCase() : undefined);
   if (method !== undefined && !(HTTP_METHODS as readonly string[]).includes(method)) {
     sendJson(res, 400, { error: `Unsupported method "${method}"` });
     return true;
   }
+  const websocket = requestType === 'websocket' ? toWebSocketConfig(payload.websocket) : undefined;
   const urlOverride = typeof payload.url === 'string' && payload.url.trim() ? payload.url.trim() : undefined;
   if (ctx.environments.length === 0) {
     sendJson(res, 400, { error: 'No environments are configured.' });
@@ -77,8 +91,10 @@ export async function handleRunRoutes(
     headers: toStringRecord(payload.headers),
     query: toStringRecord(payload.query),
     variables: { ...ctx.sessionVariables, ...toUnknownRecord(payload.variables) },
-    ...(bodyOverride !== undefined ? { body: bodyOverride } : {}),
+    ...(requestType === 'websocket' ? {} : (bodyOverride !== undefined ? { body: bodyOverride } : {})),
     ...(method ? { method } : {}),
+    ...(requestType ? { requestType } : {}),
+    ...(websocket ? { websocket } : {}),
     ...(urlOverride ? { url: urlOverride } : {}),
     ...(scriptsOverride ? { scripts: scriptsOverride as any } : {}),
     ...(settingsOverride ? { settings: settingsOverride as any } : {}),

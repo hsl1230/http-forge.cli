@@ -100,6 +100,11 @@ export function renderRunnerPage(collectionName: string, workspace: ViewerWorksp
           </div>
           <div id="request-pane" class="request-pane" hidden>
             <div class="request-line" id="request-line">
+              <select id="request-type-select" class="request-type-select" aria-label="Request type" title="Request type">
+                <option value="http">HTTP</option>
+                <option value="websocket">WebSocket</option>
+                <option value="socketio">Socket.IO</option>
+              </select>
               <select id="method-editor" aria-label="HTTP method"></select>
               <input id="url-editor" class="url-input" aria-label="Request URL">
               <button id="run" class="primary">Send</button>
@@ -118,6 +123,7 @@ export function renderRunnerPage(collectionName: string, workspace: ViewerWorksp
               <button data-tab="headers">Headers</button>
               <button data-tab="body">Body</button>
               <button data-tab="scripts">Scripts</button>
+              <button data-tab="messages" hidden>Messages</button>
               <button data-tab="settings">Settings</button>
             </div>
             <div id="editor"></div>
@@ -126,6 +132,7 @@ export function renderRunnerPage(collectionName: string, workspace: ViewerWorksp
               <div id="response-summary" class="summary muted">No response yet.</div>
               <div class="tabs" id="response-tabs">
                 <button data-tab="body">Body</button>
+                <button data-tab="frames" hidden>Frames</button>
                 <button data-tab="headers">Headers</button>
                 <button data-tab="cookies">Cookies</button>
                 <button data-tab="sent-request">Sent Request</button>

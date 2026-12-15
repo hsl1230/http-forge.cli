@@ -152,5 +152,38 @@ pre{background:var(--bg);padding:.8rem;overflow:auto;border-radius:.4rem;max-hei
 .script-tab-panel{display:none;flex:1;flex-direction:column;padding:4px;overflow:hidden}
 .script-tab-panel.active{display:flex}
 .script-tab-panel .monaco-editor-wrapper{flex:1;min-height:0}
+.request-line .request-type-select{width:110px}
+.ws-hidden{display:none!important}
+.ws-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:.5rem .9rem;margin:.4rem 0 .8rem}
+.ws-field{display:flex;flex-direction:column;gap:.25rem;font-size:.85rem}
+.ws-field textarea{min-height:64px}
+.ws-message-list{display:flex;flex-direction:column;gap:.6rem;margin:.4rem 0 .6rem}
+.ws-message-row{border:1px solid var(--line);border-radius:.4rem;padding:.5rem;display:flex;flex-direction:column;gap:.4rem;background:var(--bg)}
+.ws-message-head{display:flex;gap:.35rem;align-items:center;flex-wrap:wrap}
+.ws-message-head .ws-msg-enabled{width:auto;margin:0}
+.ws-message-head .ws-msg-name{flex:1;min-width:120px}
+.ws-message-head .ws-msg-type,.ws-message-head .ws-msg-format,.ws-message-head .ws-msg-encoding{width:auto}
+.ws-message-row .ws-msg-data{min-height:60px;font-family:ui-monospace,SFMono-Regular,monospace;font-size:.82rem}
+.ws-msg-socketio{display:flex;gap:.75rem;align-items:center;flex-wrap:wrap;font-size:.82rem}
+.ws-msg-socketio .ws-inline-field{display:flex;align-items:center;gap:.35rem}
+.ws-msg-socketio .ws-inline-field input{min-width:120px}
+.ws-ack-toggle{display:flex;align-items:center;gap:.3rem}
+.ws-ack-toggle input{width:auto;margin:0}
+.ws-listener-row{display:grid;grid-template-columns:auto minmax(120px,1fr) minmax(180px,2fr) auto;gap:.35rem;align-items:center;margin-bottom:.35rem}
+.ws-listener-row .ws-listener-enabled{width:auto;margin:0}
+.ws-connection-settings .setting-row{grid-template-columns:minmax(150px,220px) minmax(100px,140px) minmax(0,1fr)}
+.graphql-toolbar{display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;margin:0 0 .6rem}
+.graphql-toolbar select{width:auto}
+.graphql-status{font-size:.82rem;color:#777}
+.graphql-status.ok{color:var(--ok)}
+.graphql-status.error{color:var(--bad)}
+.graphql-explorer{border:1px solid var(--line);border-radius:.4rem;margin-top:.5rem;max-height:280px;overflow:auto;background:Canvas}
+.graphql-explorer-header{display:flex;gap:.35rem;align-items:center;padding:.35rem;border-bottom:1px solid var(--line);position:sticky;top:0;background:Canvas}
+.graphql-explorer-header input{flex:1}
+.graphql-type-tree{font-size:.82rem;padding:.35rem}
+.graphql-type{margin:.15rem 0}
+.graphql-type summary{cursor:pointer;padding:.15rem 0}
+.graphql-field{padding:.1rem 0 .1rem 1rem;display:flex;gap:.35rem;align-items:baseline}
+.graphql-field code{font-size:.82rem}
 @media(max-width:820px){.layout{grid-template-columns:1fr;grid-template-rows:35vh 4px minmax(0,1fr)}.resize-v{display:none}aside{border-right:0;border-bottom:1px solid var(--line)}.right-stack{grid-template-rows:minmax(0,1fr) 4px 35vh}}
 `;

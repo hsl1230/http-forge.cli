@@ -170,8 +170,15 @@ async function saveSelected() {
   if (scripts) payload.scripts = scripts;
   const auth = collectAuth('request', state.detail.auth);
   if (auth) payload.auth = auth;
-  const body = collectRequestBody();
-  if (body) payload.body = body;
+  const requestType = currentRequestType();
+  payload.requestType = requestType;
+  if (requestType === 'websocket') {
+    payload.method = 'GET';
+    payload.websocket = collectWebSocketConfig();
+  } else {
+    const body = collectRequestBody();
+    if (body) payload.body = body;
+  }
   if (state.suiteRequest) {
     await api(
       '/api/suites/' + encodeURIComponent(state.suiteRequest.suiteId) +

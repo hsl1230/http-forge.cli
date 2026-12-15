@@ -5,6 +5,17 @@ All notable changes to @http-forge/cli will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 1.2.3 - 2026-12-15
+
+### Added
+
+- Runner page WebSocket / Socket.IO parity with the VS Code Request Tester: request-type selector (HTTP / WebSocket / Socket.IO), Messages pane (subprotocols, saved text/binary messages with format and base64/hex encoding, Socket.IO namespace/handshake path/client version/transports/auth payload/event listeners), and connection settings (handshake timeout, frame collection timeout, reconnect attempts/interval, max message size). Save persists `requestType` + `websocket`; Run executes unsaved WebSocket configuration headlessly through core and renders the transcript in a new **Frames** response tab. Switching a request back to HTTP clears the stored WebSocket configuration.
+- Runner page GraphQL parity: **Fetch Schema** (`/api/graphql/schema` backed by core `GraphQLSchemaService`, resolving `{{variables}}` with a stale-environment fallback), an operation selector that sends `operationName`, a searchable type explorer, and schema-aware completion in the query editor.
+
+### Changed
+
+- `http-forge view` request detail/run payloads carry `requestType` and `websocket`, so the runner can round-trip WebSocket requests instead of dropping them.
+
 ## 1.2.2 - 2026-12-14
 
 ### Added

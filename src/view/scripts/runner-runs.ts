@@ -19,7 +19,14 @@ async function runSelected() {
   };
   const scripts = collectMountedScripts();
   if (scripts) payload.scripts = scripts;
-  payload.body = collectRequestBody();
+  const requestType = currentRequestType();
+  payload.requestType = requestType;
+  if (requestType === 'websocket') {
+    payload.method = 'GET';
+    payload.websocket = collectWebSocketConfig();
+  } else {
+    payload.body = collectRequestBody();
+  }
   const runButton = $('run');
   runButton.disabled = true;
   runButton.textContent = 'Running…';
@@ -30,7 +37,7 @@ async function runSelected() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
     });
-    state.responseTab = 'body';
+    state.responseTab = requestType === 'websocket' ? 'frames' : 'body';
     const channelEntries = Array.isArray(state.response.consoleLog) ? state.response.consoleLog : [];
     for (const entry of channelEntries) {
       setRunOutput(entry.line, entry.level, entry.timestamp);

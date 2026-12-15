@@ -1,4 +1,18 @@
-import type { CollectionRequest, KeyValueEntry, RequestBody, RequestScripts, RequestSettings } from '@http-forge/core';
+import type {
+  CollectionRequest,
+  KeyValueEntry,
+  RequestBody,
+  RequestScripts,
+  RequestSettings,
+  SocketIoConfig,
+  SocketIoEventListener,
+  WebSocketBinaryEncoding,
+  WebSocketConnectionSettings,
+  WebSocketMessageDraft,
+  WebSocketMessageFormat,
+  WebSocketRequestConfig,
+  WebSocketRunFrame,
+} from '@http-forge/core';
 
 export const HTTP_METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'] as const;
 
@@ -20,6 +34,8 @@ export function toRequestDetail(summary: RequestDetailSummary, request: Collecti
   const body = request.body;
   return {
     ...summary,
+    requestType: request.requestType === 'websocket' ? 'websocket' : 'http',
+    ...(request.websocket ? { websocket: request.websocket } : {}),
     auth: request.auth ?? { type: 'inherit' as const },
     headers: (request.headers ?? [])
       .filter((header) => header.enabled !== false)
@@ -152,6 +168,132 @@ export function toUnknownRecord(value: unknown): Record<string, unknown> | undef
   return Object.keys(value as Record<string, unknown>).length > 0
     ? value as Record<string, unknown>
     : undefined;
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+const WEBSOCKET_FORMATS: readonly WebSocketMessageFormat[] = ['text', 'json', 'xml', 'html', 'binary'];
+
+function toWebSocketMessage(value: unknown, index: number): WebSocketMessageDraft[] {
+  if (!isPlainObject(value)) return [];
+  const type = value.type === 'binary' ? 'binary' : 'text';
+  const format = WEBSOCKET_FORMATS.includes(value.format as WebSocketMessageFormat)
+    ? value.format as WebSocketMessageFormat
+    : (type === 'binary' ? 'binary' : 'text');
+  const message: WebSocketMessageDraft = {
+    id: typeof value.id === 'string' && value.id.trim() ? value.id : `draft-${index + 1}`,
+    type,
+    format,
+    data: typeof value.data === 'string' ? value.data : '',
+    enabled: value.enabled !== false,
+  };
+  if (typeof value.name === 'string' && value.name.trim()) message.name = value.name;
+  if (type === 'binary') {
+    message.encoding = value.encoding === 'hex' ? 'hex' : 'base64';
+  }
+  if (typeof value.event === 'string' && value.event.trim()) message.event = value.event.trim();
+  if (Array.isArray(value.args)) message.args = value.args.map((entry) => String(entry ?? ''));
+  if (value.ack === true) message.ack = true;
+  return [message];
+}
+
+function toWebSocketSettings(value: unknown): WebSocketConnectionSettings | undefined {
+  if (!isPlainObject(value)) return undefined;
+  const settings: WebSocketConnectionSettings = {};
+  for (const key of ['handshakeTimeout', 'responseTimeout', 'reconnectionAttempts', 'reconnectionInterval', 'maxMessageSizeMb'] as const) {
+    const entry = value[key];
+    if (typeof entry === 'number' && Number.isFinite(entry) && entry >= 0) settings[key] = entry;
+  }
+  return Object.keys(settings).length > 0 ? settings : undefined;
+}
+
+function toSocketIoListener(value: unknown, index: number): SocketIoEventListener[] {
+  if (!isPlainObject(value)) return [];
+  const name = typeof value.name === 'string' ? value.name.trim() : '';
+  if (!name) return [];
+  return [{
+    id: typeof value.id === 'string' && value.id.trim() ? value.id : `listener-${index + 1}`,
+    name,
+    ...(typeof value.description === 'string' && value.description ? { description: value.description } : {}),
+    enabled: value.enabled !== false,
+  }];
+}
+
+function toSocketIoConfig(value: unknown): SocketIoConfig | undefined {
+  if (!isPlainObject(value)) return undefined;
+  const config: SocketIoConfig = {};
+  for (const key of ['clientVersion', 'handshakePath', 'namespace', 'auth'] as const) {
+    if (typeof value[key] === 'string') config[key] = value[key] as string;
+  }
+  if (Array.isArray(value.transports)) {
+    const transports = value.transports.filter(
+      (entry): entry is 'websocket' | 'polling' => entry === 'websocket' || entry === 'polling',
+    );
+    if (transports.length > 0) config.transports = transports;
+  }
+  if (Array.isArray(value.listeners)) {
+    config.listeners = value.listeners.flatMap(toSocketIoListener);
+  }
+  return Object.keys(config).length > 0 ? config : undefined;
+}
+
+/**
+ * Normalize a persisted WebSocket transcript frame.
+ *
+ * Frames are read-only history (`frameHistory`), so invalid entries are dropped
+ * instead of failing the save; every retained field matches the core type.
+ */
+function toWebSocketFrame(value: unknown): WebSocketRunFrame[] {
+  if (!isPlainObject(value)) return [];
+  const type = value.type === 'binary' ? 'binary' : 'text';
+  const frame: WebSocketRunFrame = {
+    direction: value.direction === 'in' ? 'in' : (value.direction === 'out' ? 'out' : 'system'),
+    type,
+    data: typeof value.data === 'string' ? value.data : '',
+    size: typeof value.size === 'number' && Number.isFinite(value.size) ? value.size : 0,
+    time: typeof value.time === 'number' && Number.isFinite(value.time) ? value.time : 0,
+  };
+  if (type === 'binary' && (value.encoding === 'base64' || value.encoding === 'hex')) {
+    frame.encoding = value.encoding;
+  }
+  if (typeof value.event === 'string') frame.event = value.event;
+  if (Array.isArray(value.args)) frame.args = value.args.map((entry) => String(entry ?? ''));
+  if (value.ack === true) frame.ack = true;
+  return [frame];
+}
+
+/**
+ * Normalize a WebSocket request configuration sent by the runner editor.
+ *
+ * Mirrors the extension's `normalizeConfig`: unknown protocols fall back to a
+ * raw WebSocket, message drafts are validated, and only finite numeric
+ * connection settings are kept. `frameHistory` is passed through unchanged so
+ * saving the editor never discards frames persisted by earlier runs.
+ */
+export function toWebSocketConfig(value: unknown): WebSocketRequestConfig | undefined {
+  if (!isPlainObject(value)) return undefined;
+  const config: WebSocketRequestConfig = {
+    protocol: value.protocol === 'socketio' ? 'socketio' : 'websocket',
+  };
+  if (Array.isArray(value.subprotocols)) {
+    const subprotocols = value.subprotocols
+      .filter((entry): entry is string => typeof entry === 'string' && entry.trim() !== '')
+      .map((entry) => entry.trim());
+    if (subprotocols.length > 0) config.subprotocols = subprotocols;
+  }
+  if (Array.isArray(value.messages)) {
+    config.messages = value.messages.flatMap(toWebSocketMessage);
+  }
+  const settings = toWebSocketSettings(value.settings);
+  if (settings) config.settings = settings;
+  const socketio = toSocketIoConfig(value.socketio);
+  if (socketio) config.socketio = socketio;
+  if (Array.isArray(value.frameHistory)) {
+    config.frameHistory = value.frameHistory.flatMap(toWebSocketFrame);
+  }
+  return config;
 }
 
 /**

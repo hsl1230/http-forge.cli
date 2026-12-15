@@ -28,6 +28,7 @@ const state = {
   tab: 'params',
   responseTab: 'body',
   response: null,
+  graphqlOperationName: '',
   liveRunId: null,
   liveLogIndex: 0,
   liveTimer: null,

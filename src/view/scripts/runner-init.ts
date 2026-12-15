@@ -50,6 +50,7 @@ async function init() {
     renderSuiteTree();
   });
   $('environment').addEventListener('change', () => { selectEnvironment($('environment').value).catch(showError); });
+  $('request-type-select').addEventListener('change', onRequestTypeChange);
   $('run').addEventListener('click', runSelected);
   $('save').addEventListener('click', saveSelected);
   $('reset').addEventListener('click', () => {
@@ -92,17 +93,8 @@ async function init() {
   $('run-collection').addEventListener('click', runSelectedCollection);
   document.querySelectorAll('#request-tabs button').forEach((button) => {
     button.addEventListener('click', () => {
-      state.tab = button.dataset.tab;
-      document.querySelectorAll('#request-tabs button').forEach((candidate) => {
-        candidate.classList.toggle('active', candidate.dataset.tab === state.tab);
-      });
-      document.querySelectorAll('#editor .pane').forEach((pane) => {
-        pane.style.display = pane.dataset.pane === state.tab ? 'block' : 'none';
-      });
-      if (state.tab === 'scripts') {
-        const box = document.querySelector('#editor .pane[data-pane="scripts"]');
-        if (box && box.dataset.built !== '1' && typeof box._buildScriptsPane === 'function') box._buildScriptsPane();
-      }
+      if (button.hidden) return;
+      activateRequestTab(button.dataset.tab);
     });
   });
   document.querySelectorAll('#response-tabs button').forEach((button) => {

@@ -135,20 +135,648 @@ function collectRequestBody() {
   if (type === 'graphql') {
     const query = $('graphql-query-editor');
     const variables = $('graphql-variables-editor');
-    const original = state.detail && state.detail.body && state.detail.body.type === 'graphql'
-      && state.detail.body.content && typeof state.detail.body.content === 'object'
-      ? state.detail.body.content
-      : {};
+    const operationName = typeof state.graphqlOperationName === 'string' ? state.graphqlOperationName : '';
     return {
       type,
       content: {
         query: query ? query.value : '',
         variables: variables ? variables.value : '',
-        ...(original.operationName ? { operationName: original.operationName } : {}),
+        ...(operationName ? { operationName } : {}),
       },
     };
   }
   return null;
+}
+
+function currentRequestType() {
+  const value = $('request-type-select') ? $('request-type-select').value : 'http';
+  return value === 'websocket' || value === 'socketio' ? 'websocket' : 'http';
+}
+
+function currentWebSocketProtocol() {
+  const value = $('request-type-select') ? $('request-type-select').value : 'http';
+  return value === 'socketio' ? 'socketio' : 'websocket';
+}
+
+function setRequestTabVisible(name, visible) {
+  const button = document.querySelector('#request-tabs button[data-tab="' + name + '"]');
+  if (!button) return false;
+  button.hidden = !visible;
+  button.classList.toggle('ws-hidden', !visible);
+  return true;
+}
+
+function setResponseTabVisible(name, visible) {
+  const button = document.querySelector('#response-tabs button[data-tab="' + name + '"]');
+  if (!button) return;
+  button.hidden = !visible;
+}
+
+function activateRequestTab(name) {
+  state.tab = name;
+  document.querySelectorAll('#request-tabs button').forEach((candidate) => {
+    candidate.classList.toggle('active', candidate.dataset.tab === name);
+  });
+  document.querySelectorAll('#editor .pane').forEach((pane) => {
+    pane.style.display = pane.dataset.pane === name ? 'block' : 'none';
+  });
+  if (name === 'scripts') {
+    const box = document.querySelector('#editor .pane[data-pane="scripts"]');
+    if (box && box.dataset.built !== '1' && typeof box._buildScriptsPane === 'function') box._buildScriptsPane();
+  }
+}
+
+function applyWsProtocolUi(protocol) {
+  const socketio = protocol === 'socketio';
+  const fields = $('ws-socketio-fields');
+  if (fields) fields.hidden = !socketio;
+  const listeners = $('ws-listeners-section');
+  if (listeners) listeners.hidden = !socketio;
+  const subprotocols = $('ws-subprotocols-field');
+  if (subprotocols) subprotocols.hidden = socketio;
+  document.querySelectorAll('#ws-message-list .ws-message-row').forEach((row) => {
+    const socketioFields = row.querySelector('.ws-msg-socketio');
+    if (socketioFields) socketioFields.hidden = !socketio;
+  });
+}
+
+function applyRequestTypeUi(type, protocol) {
+  const isWebSocket = type === 'websocket';
+  const method = $('method-editor');
+  if (method) {
+    method.disabled = isWebSocket;
+    method.hidden = isWebSocket;
+  }
+  const url = $('url-editor');
+  if (url) {
+    url.placeholder = isWebSocket
+      ? 'wss://example.com/socket or {{baseUrl}}/socket'
+      : 'Enter request URL or path';
+  }
+  setRequestTabVisible('body', !isWebSocket);
+  setRequestTabVisible('scripts', !isWebSocket);
+  setRequestTabVisible('messages', isWebSocket);
+  setResponseTabVisible('frames', isWebSocket);
+  if (isWebSocket) {
+    if (state.tab === 'body' || state.tab === 'scripts') activateRequestTab('messages');
+    if (['body', 'headers', 'cookies', 'sent-request', 'tests'].includes(state.responseTab)) {
+      state.responseTab = 'frames';
+    }
+  } else {
+    if (state.tab === 'messages') activateRequestTab('params');
+    if (state.responseTab === 'frames') state.responseTab = 'body';
+  }
+  applyWsProtocolUi(protocol);
+}
+
+function onRequestTypeChange() {
+  const value = $('request-type-select').value;
+  const type = value === 'http' ? 'http' : 'websocket';
+  const protocol = value === 'socketio' ? 'socketio' : 'websocket';
+  if (state.detail) {
+    state.detail.requestType = type;
+    if (type === 'websocket') {
+      state.detail.websocket = state.detail.websocket || {};
+      state.detail.websocket.protocol = protocol;
+      state.detail.method = 'GET';
+    }
+  }
+  applyRequestTypeUi(type, protocol);
+  if (typeof markActiveRequestDirty === 'function') markActiveRequestDirty();
+}
+
+function wsMessageRow(container, draft, protocol) {
+  const message = draft || {};
+  const row = document.createElement('div');
+  row.className = 'ws-message-row';
+  row.dataset.draftId = message.id || ('draft-' + (container.children.length + 1));
+
+  const head = document.createElement('div');
+  head.className = 'ws-message-head';
+
+  const enabled = document.createElement('input');
+  enabled.type = 'checkbox';
+  enabled.className = 'ws-msg-enabled';
+  enabled.checked = message.enabled !== false;
+  enabled.title = 'Send this message';
+
+  const name = document.createElement('input');
+  name.type = 'text';
+  name.className = 'ws-msg-name';
+  name.placeholder = 'Message name';
+  name.value = typeof message.name === 'string' ? message.name : '';
+
+  const type = document.createElement('select');
+  type.className = 'ws-msg-type';
+  for (const value of ['text', 'binary']) {
+    const option = document.createElement('option');
+    option.value = value;
+    option.textContent = value === 'binary' ? 'Binary' : 'Text';
+    type.appendChild(option);
+  }
+  type.value = message.type === 'binary' ? 'binary' : 'text';
+
+  const format = document.createElement('select');
+  format.className = 'ws-msg-format';
+  for (const value of ['text', 'json', 'xml', 'html', 'binary']) {
+    const option = document.createElement('option');
+    option.value = value;
+    option.textContent = value === 'binary' ? 'Binary' : value.toUpperCase();
+    format.appendChild(option);
+  }
+  format.value = ['text', 'json', 'xml', 'html', 'binary'].includes(message.format)
+    ? message.format
+    : (type.value === 'binary' ? 'binary' : 'text');
+
+  const encoding = document.createElement('select');
+  encoding.className = 'ws-msg-encoding';
+  for (const value of ['base64', 'hex']) {
+    const option = document.createElement('option');
+    option.value = value;
+    option.textContent = value === 'hex' ? 'Hex' : 'Base64';
+    encoding.appendChild(option);
+  }
+  encoding.value = message.encoding === 'hex' ? 'hex' : 'base64';
+
+  const remove = document.createElement('button');
+  remove.type = 'button';
+  remove.className = 'secondary ws-msg-remove';
+  remove.title = 'Remove saved message';
+  remove.textContent = '×';
+  remove.addEventListener('click', () => {
+    row.remove();
+    if (typeof markActiveRequestDirty === 'function') markActiveRequestDirty();
+  });
+
+  head.append(enabled, name, type, format, encoding, remove);
+
+  const data = document.createElement('textarea');
+  data.className = 'ws-msg-data';
+  data.rows = 3;
+  data.placeholder = type.value === 'binary' ? 'Encoded binary payload (base64 or hex)' : 'Message payload';
+  data.value = typeof message.data === 'string' ? message.data : '';
+
+  const socketio = document.createElement('div');
+  socketio.className = 'ws-msg-socketio';
+  const event = document.createElement('input');
+  event.type = 'text';
+  event.className = 'ws-msg-event';
+  event.placeholder = 'message';
+  event.value = typeof message.event === 'string' ? message.event : '';
+  const args = document.createElement('input');
+  args.type = 'text';
+  args.className = 'ws-msg-args';
+  args.placeholder = 'Comma-separated or JSON array';
+  args.value = Array.isArray(message.args) ? message.args.join(', ') : '';
+  const ackLabel = document.createElement('label');
+  ackLabel.className = 'ws-ack-toggle';
+  const ack = document.createElement('input');
+  ack.type = 'checkbox';
+  ack.className = 'ws-msg-ack';
+  ack.checked = message.ack === true;
+  ackLabel.append(ack, document.createTextNode(' Request ack'));
+  const eventLabel = document.createElement('label');
+  eventLabel.className = 'ws-inline-field';
+  eventLabel.append(document.createTextNode('Event '), event);
+  const argsLabel = document.createElement('label');
+  argsLabel.className = 'ws-inline-field';
+  argsLabel.append(document.createTextNode('Additional args '), args);
+  socketio.append(eventLabel, argsLabel, ackLabel);
+  socketio.hidden = protocol !== 'socketio';
+
+  const syncType = () => {
+    const binary = type.value === 'binary';
+    format.disabled = binary;
+    if (binary) format.value = 'binary';
+    encoding.hidden = !binary;
+    data.placeholder = binary ? 'Encoded binary payload (base64 or hex)' : 'Message payload';
+  };
+  type.addEventListener('change', syncType);
+  syncType();
+
+  row.append(head, data, socketio);
+  container.appendChild(row);
+  return row;
+}
+
+function wsListenerRow(container, listener) {
+  const entry = listener || {};
+  const row = document.createElement('div');
+  row.className = 'ws-listener-row';
+  row.dataset.listenerId = entry.id || ('listener-' + (container.children.length + 1));
+  const enabled = document.createElement('input');
+  enabled.type = 'checkbox';
+  enabled.className = 'ws-listener-enabled';
+  enabled.checked = entry.enabled !== false;
+  const name = document.createElement('input');
+  name.type = 'text';
+  name.className = 'ws-listener-name';
+  name.placeholder = 'event name';
+  name.value = typeof entry.name === 'string' ? entry.name : '';
+  const description = document.createElement('input');
+  description.type = 'text';
+  description.className = 'ws-listener-description';
+  description.placeholder = 'description (optional)';
+  description.value = typeof entry.description === 'string' ? entry.description : '';
+  const remove = document.createElement('button');
+  remove.type = 'button';
+  remove.className = 'secondary ws-msg-remove';
+  remove.textContent = '×';
+  remove.addEventListener('click', () => {
+    row.remove();
+    if (typeof markActiveRequestDirty === 'function') markActiveRequestDirty();
+  });
+  row.append(enabled, name, description, remove);
+  container.appendChild(row);
+  return row;
+}
+
+function wsNumber(id, label, value, hintText, min) {
+  const row = document.createElement('label');
+  row.className = 'setting-row';
+  const name = document.createElement('span');
+  name.textContent = label;
+  const input = document.createElement('input');
+  input.id = id;
+  input.type = 'number';
+  input.min = String(min === undefined ? 0 : min);
+  input.value = value === undefined || value === null ? '' : String(value);
+  row.append(name, input);
+  if (hintText) {
+    const hintTextNode = document.createElement('span');
+    hintTextNode.className = 'hint';
+    hintTextNode.textContent = hintText;
+    row.appendChild(hintTextNode);
+  }
+  return row;
+}
+
+function renderMessagesPane(box, detail) {
+  hint(box, 'WebSocket requests connect once, send the enabled saved messages in order, collect inbound frames for the response timeout, then close.');
+  const websocket = detail.websocket && typeof detail.websocket === 'object' ? detail.websocket : {};
+  const settings = websocket.settings && typeof websocket.settings === 'object' ? websocket.settings : {};
+  const socketio = websocket.socketio && typeof websocket.socketio === 'object' ? websocket.socketio : {};
+  const protocol = currentWebSocketProtocol();
+
+  const subprotocolsField = document.createElement('label');
+  subprotocolsField.id = 'ws-subprotocols-field';
+  subprotocolsField.className = 'setting-row';
+  const subprotocolsLabel = document.createElement('span');
+  subprotocolsLabel.textContent = 'Subprotocols';
+  const subprotocols = document.createElement('input');
+  subprotocols.id = 'ws-subprotocols';
+  subprotocols.type = 'text';
+  subprotocols.placeholder = 'Comma-separated, e.g. chat, json';
+  subprotocols.value = Array.isArray(websocket.subprotocols) ? websocket.subprotocols.join(', ') : '';
+  subprotocolsField.append(subprotocolsLabel, subprotocols);
+  box.appendChild(subprotocolsField);
+
+  const socketioFields = document.createElement('div');
+  socketioFields.id = 'ws-socketio-fields';
+  socketioFields.className = 'ws-grid';
+  const namespace = document.createElement('input');
+  namespace.id = 'ws-namespace';
+  namespace.value = typeof socketio.namespace === 'string' ? socketio.namespace : '/';
+  const handshakePath = document.createElement('input');
+  handshakePath.id = 'ws-handshake-path';
+  handshakePath.value = typeof socketio.handshakePath === 'string' ? socketio.handshakePath : '/socket.io';
+  const clientVersion = document.createElement('select');
+  clientVersion.id = 'ws-client-version';
+  for (const value of ['4', '3', '2']) {
+    const option = document.createElement('option');
+    option.value = value;
+    option.textContent = 'v' + value;
+    clientVersion.appendChild(option);
+  }
+  clientVersion.value = typeof socketio.clientVersion === 'string' ? socketio.clientVersion : '4';
+  const transports = document.createElement('select');
+  transports.id = 'ws-transports';
+  for (const [value, label] of [['websocket', 'WebSocket only'], ['websocket,polling', 'WebSocket + polling']]) {
+    const option = document.createElement('option');
+    option.value = value;
+    option.textContent = label;
+    transports.appendChild(option);
+  }
+  transports.value = Array.isArray(socketio.transports) && socketio.transports.length > 1
+    ? 'websocket,polling'
+    : 'websocket';
+  const auth = document.createElement('textarea');
+  auth.id = 'ws-auth';
+  auth.rows = 3;
+  auth.placeholder = '{"token":"..."}';
+  auth.value = typeof socketio.auth === 'string' ? socketio.auth : '';
+  socketioFields.append(
+    fieldWrap('Namespace', namespace),
+    fieldWrap('Handshake path', handshakePath),
+    fieldWrap('Client version', clientVersion),
+    fieldWrap('Transports', transports),
+    fieldWrap('Auth payload (JSON)', auth),
+  );
+  socketioFields.hidden = protocol !== 'socketio';
+  box.appendChild(socketioFields);
+
+  const listenersSection = document.createElement('div');
+  listenersSection.id = 'ws-listeners-section';
+  listenersSection.className = 'panel-section';
+  const listenersTitle = document.createElement('h4');
+  listenersTitle.textContent = 'Event listeners';
+  const listenerList = document.createElement('div');
+  listenerList.id = 'ws-listener-list';
+  listenerList.className = 'param-list';
+  for (const listener of Array.isArray(socketio.listeners) ? socketio.listeners : []) {
+    wsListenerRow(listenerList, listener);
+  }
+  const addListener = document.createElement('button');
+  addListener.type = 'button';
+  addListener.id = 'ws-add-listener';
+  addListener.className = 'secondary add-param-btn';
+  addListener.textContent = '+ Add event';
+  addListener.addEventListener('click', () => {
+    wsListenerRow(listenerList, {});
+    if (typeof markActiveRequestDirty === 'function') markActiveRequestDirty();
+  });
+  listenersSection.append(listenersTitle, listenerList, addListener);
+  listenersSection.hidden = protocol !== 'socketio';
+  box.appendChild(listenersSection);
+
+  const messagesTitle = document.createElement('h4');
+  messagesTitle.textContent = 'Saved messages';
+  box.appendChild(messagesTitle);
+  const messageList = document.createElement('div');
+  messageList.id = 'ws-message-list';
+  messageList.className = 'ws-message-list';
+  const messages = Array.isArray(websocket.messages) ? websocket.messages : [];
+  for (const message of messages) wsMessageRow(messageList, message, protocol);
+  box.appendChild(messageList);
+  const addMessage = document.createElement('button');
+  addMessage.type = 'button';
+  addMessage.id = 'ws-add-message';
+  addMessage.className = 'secondary add-param-btn';
+  addMessage.textContent = '+ Add message';
+  addMessage.addEventListener('click', () => {
+    wsMessageRow(messageList, {}, currentWebSocketProtocol());
+    if (typeof markActiveRequestDirty === 'function') markActiveRequestDirty();
+  });
+  box.appendChild(addMessage);
+
+  const settingsSection = document.createElement('div');
+  settingsSection.className = 'panel-section ws-connection-settings';
+  const settingsTitle = document.createElement('h4');
+  settingsTitle.textContent = 'Connection settings';
+  settingsSection.appendChild(settingsTitle);
+  settingsSection.append(
+    wsNumber('ws-setting-handshake-timeout', 'Handshake timeout (ms)', settings.handshakeTimeout === undefined ? 30000 : settings.handshakeTimeout, 'Default 30000.', 0),
+    wsNumber('ws-setting-response-timeout', 'Collect frames for (ms)', settings.responseTimeout === undefined ? 1000 : settings.responseTimeout, 'Inbound frames are captured for this long after the saved messages are sent. 0 closes immediately.', 0),
+    wsNumber('ws-setting-reconnect-attempts', 'Reconnect attempts', settings.reconnectionAttempts === undefined ? 5 : settings.reconnectionAttempts, 'Maximum automatic reconnect attempts.', 0),
+    wsNumber('ws-setting-reconnect-interval', 'Reconnect interval (ms)', settings.reconnectionInterval === undefined ? 5000 : settings.reconnectionInterval, 'Delay between reconnect attempts.', 0),
+    wsNumber('ws-setting-max-message-size', 'Max message size (MB)', settings.maxMessageSizeMb === undefined ? 0 : settings.maxMessageSizeMb, '0 means unlimited.', 0),
+  );
+  box.appendChild(settingsSection);
+  applyWsProtocolUi(protocol);
+}
+
+function fieldWrap(labelText, control) {
+  const label = document.createElement('label');
+  label.className = 'ws-field';
+  const span = document.createElement('span');
+  span.textContent = labelText;
+  label.append(span, control);
+  return label;
+}
+
+function collectWebSocketConfig() {
+  const protocol = currentWebSocketProtocol();
+  const prior = state.detail && state.detail.websocket && typeof state.detail.websocket === 'object'
+    ? state.detail.websocket
+    : {};
+  const config = { protocol };
+  const subprotocolsText = $('ws-subprotocols') ? $('ws-subprotocols').value : '';
+  const subprotocols = subprotocolsText.split(',').map((entry) => entry.trim()).filter(Boolean);
+  if (subprotocols.length) config.subprotocols = subprotocols;
+
+  const messages = [];
+  document.querySelectorAll('#ws-message-list .ws-message-row').forEach((row, index) => {
+    const type = row.querySelector('.ws-msg-type').value === 'binary' ? 'binary' : 'text';
+    const format = row.querySelector('.ws-msg-format').value || (type === 'binary' ? 'binary' : 'text');
+    const message = {
+      id: row.dataset.draftId || ('draft-' + (index + 1)),
+      type,
+      format,
+      data: row.querySelector('.ws-msg-data').value || '',
+      enabled: row.querySelector('.ws-msg-enabled').checked,
+    };
+    const name = row.querySelector('.ws-msg-name').value.trim();
+    if (name) message.name = name;
+    if (type === 'binary') {
+      message.encoding = row.querySelector('.ws-msg-encoding').value === 'hex' ? 'hex' : 'base64';
+    }
+    if (protocol === 'socketio') {
+      const event = row.querySelector('.ws-msg-event').value.trim();
+      if (event) message.event = event;
+      const argsText = row.querySelector('.ws-msg-args').value.trim();
+      if (argsText) {
+        if (argsText.startsWith('[')) {
+          try {
+            const parsed = JSON.parse(argsText);
+            if (Array.isArray(parsed)) message.args = parsed.map((entry) => String(entry));
+          } catch (error) { /* keep raw args out of the payload */ }
+        } else {
+          message.args = argsText.split(',').map((entry) => entry.trim()).filter(Boolean);
+        }
+      }
+      if (row.querySelector('.ws-msg-ack').checked) message.ack = true;
+    }
+    messages.push(message);
+  });
+  config.messages = messages;
+
+  const settings = {};
+  const numeric = [
+    ['handshakeTimeout', 'ws-setting-handshake-timeout'],
+    ['responseTimeout', 'ws-setting-response-timeout'],
+    ['reconnectionAttempts', 'ws-setting-reconnect-attempts'],
+    ['reconnectionInterval', 'ws-setting-reconnect-interval'],
+    ['maxMessageSizeMb', 'ws-setting-max-message-size'],
+  ];
+  for (const [key, id] of numeric) {
+    const input = $(id);
+    if (!input || input.value === '') continue;
+    const value = Number(input.value);
+    if (Number.isFinite(value) && value >= 0) settings[key] = value;
+  }
+  config.settings = settings;
+
+  if (protocol === 'socketio') {
+    const socketio = {};
+    if ($('ws-client-version')) socketio.clientVersion = $('ws-client-version').value || '4';
+    if ($('ws-handshake-path')) socketio.handshakePath = $('ws-handshake-path').value.trim() || '/socket.io';
+    if ($('ws-namespace')) socketio.namespace = $('ws-namespace').value.trim() || '/';
+    if ($('ws-auth')) socketio.auth = $('ws-auth').value;
+    if ($('ws-transports')) {
+      socketio.transports = $('ws-transports').value.split(',').map((entry) => entry.trim()).filter(Boolean);
+    }
+    const listeners = [];
+    document.querySelectorAll('#ws-listener-list .ws-listener-row').forEach((row, index) => {
+      const name = row.querySelector('.ws-listener-name').value.trim();
+      if (!name) return;
+      const listener = {
+        id: row.dataset.listenerId || ('listener-' + (index + 1)),
+        name,
+        enabled: row.querySelector('.ws-listener-enabled').checked,
+      };
+      const description = row.querySelector('.ws-listener-description').value.trim();
+      if (description) listener.description = description;
+      listeners.push(listener);
+    });
+    socketio.listeners = listeners;
+    config.socketio = socketio;
+  } else if (prior.socketio) {
+    config.socketio = prior.socketio;
+  }
+  if (Array.isArray(prior.frameHistory)) config.frameHistory = prior.frameHistory;
+  return config;
+}
+
+function extractGraphqlOperations(document) {
+  const operations = [];
+  const lines = String(document || '').split('\\n');
+  const operationRegex = /^\\s*(query|mutation|subscription)\\s+(\\w+)/;
+  for (const line of lines) {
+    const match = line.match(operationRegex);
+    if (match) operations.push({ type: match[1], name: match[2] });
+  }
+  if (operations.length === 0) {
+    const trimmed = String(document || '').trim();
+    if (trimmed.startsWith('{')) operations.push({ type: 'query', name: '(anonymous)' });
+  }
+  return operations;
+}
+
+function setGraphqlStatus(text, kind) {
+  const status = $('graphql-schema-status');
+  if (!status) return;
+  status.textContent = text || '';
+  status.classList.toggle('error', kind === 'error');
+  status.classList.toggle('ok', kind === 'ok');
+}
+
+function updateGraphqlOperationSelect() {
+  const select = $('graphql-operation-select');
+  const editor = $('graphql-query-editor');
+  if (!select || !editor) return;
+  const operations = extractGraphqlOperations(editor.value || '');
+  select.innerHTML = '<option value="">All operations</option>';
+  for (const operation of operations) {
+    const option = document.createElement('option');
+    option.value = operation.name;
+    option.textContent = operation.type + ' ' + operation.name;
+    select.appendChild(option);
+  }
+  select.hidden = operations.length <= 1;
+  if (state.graphqlOperationName && operations.some((operation) => operation.name === state.graphqlOperationName)) {
+    select.value = state.graphqlOperationName;
+  } else {
+    select.value = '';
+  }
+}
+
+function collectGraphqlSchemaNames(schema) {
+  const names = new Set();
+  const types = schema && schema.types ? schema.types : {};
+  for (const [name, type] of Object.entries(types)) {
+    names.add(name);
+    for (const field of (type && Array.isArray(type.fields) ? type.fields : [])) names.add(field.name);
+    for (const field of (type && Array.isArray(type.inputFields) ? type.inputFields : [])) names.add(field.name);
+  }
+  return Array.from(names).filter(Boolean);
+}
+
+function renderGraphqlTypeTree(schema) {
+  const tree = $('graphql-type-tree');
+  if (!tree) return;
+  tree.innerHTML = '';
+  const types = schema && schema.types ? schema.types : {};
+  const names = Object.keys(types).sort();
+  if (!names.length) {
+    tree.innerHTML = '<p class="muted">No types in the fetched schema.</p>';
+    return;
+  }
+  for (const name of names) {
+    const type = types[name] || {};
+    const details = document.createElement('details');
+    details.className = 'graphql-type';
+    details.dataset.name = name;
+    const summary = document.createElement('summary');
+    const typeName = document.createElement('code');
+    typeName.textContent = name;
+    const kind = document.createElement('span');
+    kind.className = 'muted';
+    kind.textContent = ' ' + (type.kind || '');
+    summary.append(typeName, kind);
+    details.appendChild(summary);
+    const fields = [
+      ...(Array.isArray(type.fields) ? type.fields : []),
+      ...(Array.isArray(type.inputFields) ? type.inputFields : []),
+    ];
+    for (const field of fields) {
+      const fieldRow = document.createElement('div');
+      fieldRow.className = 'graphql-field';
+      const fieldName = document.createElement('code');
+      fieldName.textContent = field.name;
+      const fieldType = document.createElement('span');
+      fieldType.className = 'muted';
+      fieldType.textContent = ': ' + (field.type || '');
+      fieldRow.append(fieldName, fieldType);
+      details.appendChild(fieldRow);
+    }
+    for (const value of (Array.isArray(type.enumValues) ? type.enumValues : [])) {
+      const enumRow = document.createElement('div');
+      enumRow.className = 'graphql-field';
+      const enumName = document.createElement('code');
+      enumName.textContent = value.name;
+      enumRow.appendChild(enumName);
+      details.appendChild(enumRow);
+    }
+    tree.appendChild(details);
+  }
+}
+
+function filterGraphqlTypeTree(query) {
+  const needle = String(query || '').toLowerCase();
+  document.querySelectorAll('#graphql-type-tree .graphql-type').forEach((node) => {
+    node.hidden = Boolean(needle) && !String(node.dataset.name || '').toLowerCase().includes(needle);
+  });
+}
+
+async function fetchGraphqlSchema() {
+  const url = $('url-editor') ? $('url-editor').value.trim() : '';
+  if (!url) {
+    setGraphqlStatus('Enter a GraphQL endpoint URL first.', 'error');
+    return;
+  }
+  const headers = collectKv($('headers-editor') || document.createElement('div'));
+  setGraphqlStatus('Fetching schema…', 'info');
+  try {
+    const data = await api('/api/graphql/schema', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        url,
+        headers,
+        environment: $('environment') ? $('environment').value || undefined : undefined,
+      }),
+    });
+    window.__graphqlSchemaNames = collectGraphqlSchemaNames(data.schema);
+    renderGraphqlTypeTree(data.schema);
+    const capabilities = [
+      data.hasQuery ? 'query' : '',
+      data.hasMutation ? 'mutation' : '',
+      data.hasSubscription ? 'subscription' : '',
+    ].filter(Boolean).join(' / ');
+    setGraphqlStatus((data.typeCount || 0) + ' types' + (capabilities ? ' · ' + capabilities : ''), 'ok');
+  } catch (error) {
+    setGraphqlStatus(String(error && error.message ? error.message : error), 'error');
+  }
 }
 
 function renderBodyPane(box, detail) {
@@ -194,6 +822,44 @@ function renderBodyPane(box, detail) {
   formatSelect.value = currentFormat;
   formatSelector.appendChild(formatSelect);
   selector.appendChild(formatSelector);
+
+  const graphqlToolbar = document.createElement('div');
+  graphqlToolbar.id = 'graphql-toolbar';
+  graphqlToolbar.className = 'graphql-toolbar';
+  graphqlToolbar.hidden = currentType !== 'graphql';
+  const graphqlFetch = document.createElement('button');
+  graphqlFetch.type = 'button';
+  graphqlFetch.id = 'graphql-fetch-schema';
+  graphqlFetch.className = 'secondary';
+  graphqlFetch.title = 'Fetch schema via introspection';
+  graphqlFetch.textContent = '⟳ Fetch Schema';
+  graphqlFetch.addEventListener('click', () => { fetchGraphqlSchema().catch(showError); });
+  const graphqlOperationSelect = document.createElement('select');
+  graphqlOperationSelect.id = 'graphql-operation-select';
+  graphqlOperationSelect.title = 'Select operation to execute';
+  graphqlOperationSelect.hidden = true;
+  const allOperations = document.createElement('option');
+  allOperations.value = '';
+  allOperations.textContent = 'All operations';
+  graphqlOperationSelect.appendChild(allOperations);
+  graphqlOperationSelect.addEventListener('change', () => {
+    state.graphqlOperationName = graphqlOperationSelect.value;
+    if (typeof markActiveRequestDirty === 'function') markActiveRequestDirty();
+  });
+  const graphqlStatus = document.createElement('span');
+  graphqlStatus.id = 'graphql-schema-status';
+  graphqlStatus.className = 'graphql-status';
+  const graphqlToggle = document.createElement('button');
+  graphqlToggle.type = 'button';
+  graphqlToggle.id = 'graphql-toggle-explorer';
+  graphqlToggle.className = 'secondary';
+  graphqlToggle.title = 'Toggle Schema Explorer';
+  graphqlToggle.textContent = '📖';
+  graphqlToggle.addEventListener('click', () => {
+    const explorer = $('graphql-explorer');
+    if (explorer) explorer.hidden = !explorer.hidden;
+  });
+  graphqlToolbar.append(graphqlFetch, graphqlOperationSelect, graphqlStatus, graphqlToggle);
 
   const content = document.createElement('div');
   content.className = 'body-content';
@@ -329,13 +995,43 @@ function renderBodyPane(box, detail) {
     const variablesInitial = typeof graphqlContent.variables === 'string'
       ? graphqlContent.variables
       : (graphqlContent.variables ? JSON.stringify(graphqlContent.variables, null, 2) : '');
+    if (typeof graphqlContent.operationName === 'string') {
+      state.graphqlOperationName = graphqlContent.operationName;
+    }
     const queryTextarea = mountMonacoEditor(queryPanel, 'graphql-query-editor', queryInitial, 'graphql', null);
     const variablesTextarea = mountMonacoEditor(variablesPanel, 'graphql-variables-editor', variablesInitial, 'json', null);
     attachCompletion(queryTextarea, bodyCompletionProvider(detail));
     attachCompletion(variablesTextarea, bodyCompletionProvider(detail));
+    const explorer = document.createElement('div');
+    explorer.id = 'graphql-explorer';
+    explorer.className = 'graphql-explorer';
+    explorer.hidden = true;
+    const explorerHeader = document.createElement('div');
+    explorerHeader.className = 'graphql-explorer-header';
+    const typeSearch = document.createElement('input');
+    typeSearch.type = 'search';
+    typeSearch.id = 'graphql-type-search';
+    typeSearch.placeholder = 'Search types...';
+    typeSearch.addEventListener('input', () => filterGraphqlTypeTree(typeSearch.value));
+    const explorerClose = document.createElement('button');
+    explorerClose.type = 'button';
+    explorerClose.className = 'secondary';
+    explorerClose.textContent = '×';
+    explorerClose.title = 'Close explorer';
+    explorerClose.addEventListener('click', () => { explorer.hidden = true; });
+    explorerHeader.append(typeSearch, explorerClose);
+    const typeTree = document.createElement('div');
+    typeTree.id = 'graphql-type-tree';
+    typeTree.className = 'graphql-type-tree';
+    explorer.append(explorerHeader, typeTree);
+    queryPanel.appendChild(explorer);
+    queryTextarea.addEventListener('input', () => updateGraphqlOperationSelect());
     graphqlPanels.append(queryPanel, variablesPanel);
     graphqlContainer.append(graphqlTabs, graphqlPanels);
     graphqlPanel.appendChild(graphqlContainer);
+    // The toolbar select and the query editor are looked up by id, so populate
+    // the operation list only after the editors are attached to the document.
+    updateGraphqlOperationSelect();
     const activateGraphql = (which) => {
       queryTab.classList.toggle('active', which === 'query');
       variablesTab.classList.toggle('active', which === 'variables');
@@ -351,6 +1047,7 @@ function renderBodyPane(box, detail) {
       panels[name].classList.toggle('active', name === type);
     }
     formatSelector.style.display = type === 'raw' ? 'flex' : 'none';
+    graphqlToolbar.hidden = type !== 'graphql';
     if (type === 'raw') ensureRawEditor();
     if (type === 'graphql') ensureGraphql();
   };
@@ -367,19 +1064,25 @@ function renderBodyPane(box, detail) {
     }
   });
 
-  box.append(selector, content);
+  box.append(selector, graphqlToolbar, content);
   show(currentType);
 }
 
 function renderRequest() {
   const detail = state.detail;
   if (!detail) return;
+  state.graphqlOperationName = '';
+  const requestType = detail.requestType === 'websocket' ? 'websocket' : 'http';
+  const protocol = detail.websocket && detail.websocket.protocol === 'socketio' ? 'socketio' : 'websocket';
+  const requestTypeSelect = $('request-type-select');
+  if (requestTypeSelect) requestTypeSelect.value = requestType === 'http' ? 'http' : protocol;
   const method = String(detail.method || 'GET').toUpperCase();
-  $('method-editor').value = METHODS.includes(method) ? method : 'GET';
+  $('method-editor').value = requestType === 'websocket' ? 'GET' : (METHODS.includes(method) ? method : 'GET');
   $('url-editor').value = detail.url;
   const authType = detail.auth ? detail.auth.type : undefined;
   $('request-meta').textContent = [
     state.suiteRequest ? 'Suite request' : '',
+    requestType === 'websocket' ? (protocol === 'socketio' ? 'Socket.IO' : 'WebSocket') : '',
     detail.folderPath,
     authType && authType !== 'none' && authType !== 'inherit' ? 'auth: ' + authType : '',
   ].filter(Boolean).join(' · ');
@@ -396,6 +1099,7 @@ function renderRequest() {
     box.style.display = state.tab === name ? 'block' : 'none';
     build(box);
     editor.appendChild(box);
+    if (name === 'body') updateGraphqlOperationSelect();
   };
 
   pane('params', (box) => {
@@ -478,6 +1182,8 @@ function renderRequest() {
   editor.appendChild(scriptsBox);
   if (state.tab === 'scripts') buildScriptsPane();
 
+  pane('messages', (box) => renderMessagesPane(box, detail));
+
   pane('settings', (box) => {
     hint(box, 'Per-run request settings. These merge over the saved request settings.');
     const settings = detail.settings || {};
@@ -490,12 +1196,37 @@ function renderRequest() {
     settingRow(box, 'decompress', 'Decompress response', 'checkbox', settings.decompress);
     settingRow(box, 'includeCookies', 'Include cookies', 'checkbox', settings.includeCookies);
   });
+
+  applyRequestTypeUi(requestType, protocol);
+}
+
+function renderWebSocketFrames(box, response) {
+  const transcript = response && response.body && typeof response.body === 'object' ? response.body : null;
+  const frames = transcript && Array.isArray(transcript.frames) ? transcript.frames : null;
+  if (!frames) {
+    box.innerHTML = '<p class="muted">No WebSocket frames were captured. Send the request to run the saved messages.</p>';
+    return;
+  }
+  const rows = frames.map((frame, index) => {
+    const payload = String(frame.data || '');
+    return '<tr><td>' + (index + 1) + '</td><td>' + esc(frame.direction || '') + '</td><td>' + esc(frame.type || '') + '</td>'
+      + '<td>' + esc(frame.event || '') + '</td><td>' + esc(frame.size ?? '') + '</td>'
+      + '<td><pre>' + esc(payload) + '</pre></td></tr>';
+  }).join('');
+  const close = transcript.close
+    ? '<p class="muted">Closed: ' + esc(transcript.close.code) + ' ' + esc(transcript.close.reason || '') + (transcript.close.wasClean ? ' (clean)' : '') + '</p>'
+    : '';
+  box.innerHTML = '<p class="muted">' + esc(transcript.protocol === 'socketio' ? 'Socket.IO' : 'WebSocket') + ' · ' + frames.length + ' frame(s)</p>'
+    + '<table><thead><tr><th>#</th><th>Direction</th><th>Type</th><th>Event</th><th>Size</th><th>Payload</th></tr></thead><tbody>'
+    + rows + '</tbody></table>' + close;
 }
 
 function renderResponse() {
   const summary = $('response-summary');
   const box = $('response-content');
   const response = state.response;
+  const framesButton = document.querySelector('#response-tabs button[data-tab="frames"]');
+  if (framesButton) framesButton.hidden = currentRequestType() !== 'websocket';
   if (!response) { summary.textContent = 'No response yet.'; box.innerHTML = ''; return; }
   if (response.error) {
     summary.innerHTML = badge('error', 'error');
@@ -514,7 +1245,9 @@ function renderResponse() {
     button.classList.toggle('active', button.dataset.tab === state.responseTab);
   });
 
-  if (state.responseTab === 'headers') {
+  if (state.responseTab === 'frames') {
+    renderWebSocketFrames(box, response);
+  } else if (state.responseTab === 'headers') {
     const headers = response.headers || {};
     box.innerHTML = Object.keys(headers).length
       ? '<table><thead><tr><th>Header</th><th>Value</th></tr></thead><tbody>' +

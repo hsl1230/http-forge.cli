@@ -34,8 +34,15 @@ function captureRequestDetailEdits() {
   if ($('variables-editor')) detail.params = collectKv($('variables-editor'));
   const auth = collectAuth('request', detail.auth);
   if (auth) detail.auth = auth;
-  const body = collectRequestBody();
-  if (body) detail.body = body;
+  const requestType = currentRequestType();
+  detail.requestType = requestType;
+  if (requestType === 'websocket') {
+    detail.method = 'GET';
+    detail.websocket = collectWebSocketConfig();
+  } else {
+    const body = collectRequestBody();
+    if (body) detail.body = body;
+  }
   const scripts = collectMountedScripts();
   if (scripts) detail.scripts = { ...(detail.scripts || {}), ...scripts };
   const settings = collectSettings();

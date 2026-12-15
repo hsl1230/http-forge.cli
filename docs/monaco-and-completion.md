@@ -50,8 +50,9 @@ editor page. It owns the popup, the providers, insertion, and key handling;
 `inputCompletionProvider` are all served from this single copy.
 
 - **Providers**: script (`pm.*` API + `{{variables}}`), body (JSON keys,
-  snippets, GraphQL keywords), and input lists (url / query-key / query-value /
-  header-key / header-value / variable).
+  snippets, GraphQL keywords and, once a schema is fetched in the runner,
+  schema type/field names via `window.__graphqlSchemaNames`), and input lists
+  (url / query-key / query-value / header-key / header-value / variable).
 - **Variables**: every page loads `/api/variables` into
   `window.__forgeVariableKeys`; the environment editor overrides it with the
   keys it already resolved.

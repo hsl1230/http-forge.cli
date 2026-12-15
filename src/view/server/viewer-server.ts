@@ -59,6 +59,7 @@ import {
   toSettings,
   toStringRecord,
   toUnknownRecord,
+  toWebSocketConfig,
 } from '../common/request-mappers';
 import { renderCollectionEditorPage } from '../pages/collection-editor-page';
 import { renderEnvironmentEditorPage } from '../pages/environment-editor-page';
@@ -540,6 +541,15 @@ export async function startViewer(parsed: ViewArgs): Promise<void> {
         return;
       }
 
+      if (pathname.startsWith('/api/graphql/')) {
+        const { handleGraphQLRoutes } = await import('./routes/graphql-routes');
+        const handled = await handleGraphQLRoutes(
+          { container, selectedEnvironment, sendJson, readJsonObject },
+          req, res, pathname,
+        );
+        if (handled) return;
+      }
+
       if (pathname === '/api/run' && req.method === 'POST') {
         const { handleRunRoutes } = await import('./routes/run-routes');
         const handled = await handleRunRoutes(
@@ -968,6 +978,12 @@ export async function startViewer(parsed: ViewArgs): Promise<void> {
               if (typeof body.name === 'string') updates.name = body.name;
               if (typeof body.method === 'string') updates.method = body.method;
               if (typeof body.url === 'string') updates.url = body.url;
+              if (body.requestType === 'http' || body.requestType === 'websocket') {
+                updates.requestType = body.requestType;
+              }
+              const websocket = toWebSocketConfig(body.websocket);
+              if (websocket) updates.websocket = websocket;
+              else if (body.requestType === 'http') updates.websocket = undefined;
               const headers = toKeyValueEntries(body.headers);
               if (headers) updates.headers = headers;
               const query = toKeyValueEntries(body.query);
@@ -1118,6 +1134,12 @@ export async function startViewer(parsed: ViewArgs): Promise<void> {
             if (typeof patch.name === 'string' && patch.name.trim()) updated.name = patch.name.trim();
             if (typeof patch.method === 'string') updated.method = patch.method.toUpperCase();
             if (typeof patch.url === 'string') updated.url = patch.url;
+            if (patch.requestType === 'http' || patch.requestType === 'websocket') {
+              updated.requestType = patch.requestType;
+            }
+            const websocket = toWebSocketConfig(patch.websocket);
+            if (websocket) updated.websocket = websocket;
+            else if (patch.requestType === 'http') updated.websocket = undefined;
             const headers = toKeyValueEntries(patch.headers);
             if (headers) updated.headers = headers;
             const query = toKeyValueEntries(patch.query);
