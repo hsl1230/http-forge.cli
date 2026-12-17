@@ -5,12 +5,15 @@ All notable changes to @http-forge/cli will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## 1.2.3 - 2026-12-15
+## 1.2.3 - 2026-12-16
 
 ### Added
 
 - Runner page WebSocket / Socket.IO parity with the VS Code Request Tester: request-type selector (HTTP / WebSocket / Socket.IO), Messages pane (subprotocols, saved text/binary messages with format and base64/hex encoding, Socket.IO namespace/handshake path/client version/transports/auth payload/event listeners), and connection settings (handshake timeout, frame collection timeout, reconnect attempts/interval, max message size). Save persists `requestType` + `websocket`; Run executes unsaved WebSocket configuration headlessly through core and renders the transcript in a new **Frames** response tab. Switching a request back to HTTP clears the stored WebSocket configuration.
 - Runner page GraphQL parity: **Fetch Schema** (`/api/graphql/schema` backed by core `GraphQLSchemaService`, resolving `{{variables}}` with a stale-environment fallback), an operation selector that sends `operationName`, a searchable type explorer, and schema-aware completion in the query editor.
+- `http-forge capture` now filters browser captures to API requests (`xhr`/`fetch`) by default; `--all` keeps all requests, and `--filter <text>` keeps only requests whose URL contains the text (case-insensitive, Chrome DevTools style). Filtering streams the HAR in place so large captures with embedded static assets can be pruned safely.
+- HAR imports (`http-forge import collection --har`, `capture --generate`/`--run`, `generate-from-har`, and `http-forge view` collection upload) now match captured requests against existing defined requests and record matched captures as request history under the environment whose host matches the captured host. If no environment matches the host, a new environment named after the host is created with `baseUrl` set to the captured origin. Unmatched captures are still created in a new collection; if every capture matched, no new collection is created.
+- `http-forge view` collection upload reports matched capture count and any newly created environments, and handles HAR imports that only add history without creating a collection.
 
 ### Changed
 

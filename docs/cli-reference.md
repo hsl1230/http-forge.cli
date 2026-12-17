@@ -476,7 +476,8 @@ http-forge import collection --postman ./MyApi.postman_collection.json
 http-forge import collection --openapi ./openapi.yaml \
   --name "Payments API" --create-envs --env staging
 
-# From a HAR archive — derive post-response assertions from observed responses
+# From a HAR archive — matched captures become request history; unmatched captures
+# are imported as a new collection. Derive assertions for unmatched requests too.
 http-forge import collection --har ./capture.har --name "Session Traces" --assertions
 
 # Any source + AI enhancement (requires OPENAI_API_KEY or ANTHROPIC_API_KEY)
@@ -492,7 +493,7 @@ http-forge import collection --openapi ./openapi.yaml --create-envs --ai
 
 **Options:**
 - `--assertions` — HAR: derive a post-response script per request from the observed status, content type, and JSON body shape
-- `--name <name>` — Collection name (default: derived from source)
+- `--name <name>` — Collection name (default: derived from source). HAR: name of the new collection for unmatched captures (matched captures are recorded as history on existing requests under the host-matching environment; a new environment is created if none matches)
 - `--env <name>` — `curl`: write detected vars to this env · `openapi`: create env from server URLs
 - `--create-envs` — `openapi`: create environments from all server URLs
 - `--ai` — Enhance the collection with AI after import (writes realistic example bodies and `pm.test()` assertions).  
@@ -618,13 +619,22 @@ Record browser traffic into a **HAR 1.2** file using Playwright. Playwright is a
 optional peer dependency; install it with `npm install --save-dev playwright`.
 Pass `--generate` to also turn the capture into a collection (with assertions derived
 from the observed responses), or `--run` to generate and immediately execute it.
+For a full setup guide (Playwright install, browser/system dependencies,
+troubleshooting), see [docs/capture.md](capture.md).
 
 ```bash
 http-forge capture --url https://app.example.com --out capture.har
+http-forge capture --url https://app.example.com --filter "api.example.com" --out api.har
+http-forge capture --url https://app.example.com --all --out everything.har
 http-forge capture --url https://app.example.com --interactive --out login.har
 http-forge capture --url https://app.example.com --generate --name "Checkout API"
 http-forge capture --url https://app.example.com --run
 ```
+
+Captures are API-only by default (`xhr`/`fetch`); static resources such as images,
+scripts, CSS, fonts, and documents are pruned. HAR imports match existing defined
+requests first and record matched captures as history under the host-matching
+environment (creating one if needed); only unmatched captures create a new collection.
 
 **Options:**
 - `--url, -u <url>` — Page URL to open (required)
@@ -636,7 +646,9 @@ http-forge capture --url https://app.example.com --run
 - `--interactive` — Keep the browser open until Enter is pressed (implies headed)
 - `--wait <ms>` — Wait after page load before closing (default: `1000`)
 - `--timeout <ms>` — Navigation timeout (default: `30000`)
-- `--generate` — Import the capture as a collection and derive post-response assertions from observed responses
+- `--all` — Keep all requests instead of only API requests
+- `--filter <text>` — Keep only requests whose URL contains `<text>` (case-insensitive)
+- `--generate` — Import the capture (matched requests become history; unmatched become a collection) and derive post-response assertions from observed responses
 - `--run` — Run the generated collection after import (implies `--generate`)
 - `--name, -n <name>` — Collection name for `--generate` (default: `Captured API`)
 
@@ -658,6 +670,9 @@ http-forge generate-from-har --har ./capture.har --collection "Session Traces" -
 - `--workspace <path>` — Workspace folder (default: cwd)
 
 Duplicate `method + URL` entries are deduplicated; queries and headers are preserved.
+Captures matching existing requests are recorded as request history (under the
+host-matching environment, creating one when needed); only unmatched captures are added
+to the new collection.
 
 ---
 
@@ -694,7 +709,7 @@ same static bundle as `docs`; `/runner.html` adds:
 - live run polling for suite/collection/folder runs, with logs and per-request results appearing incrementally;
 - editor tabs that embed the separate collection/folder/suite/environment pages inside the top-right pane;
 - extension-style collapsible trees for Collections, Test Suites, and Environments;
-- collection import from the Collections toolbar `⇩` button or the collection context menu (Postman / HTTP Forge JSON, OpenAPI JSON/YAML, HAR, or cURL text; format auto-detected with an optional name override) and export from the collection context menu (Postman JSON, OpenAPI JSON/YAML, or a single REST Client `.http` download);
+- collection import from the Collections toolbar `⇩` button or the collection context menu (Postman / HTTP Forge JSON, OpenAPI JSON/YAML, HAR, or cURL text; format auto-detected with an optional name override) and export from the collection context menu (Postman JSON, OpenAPI JSON/YAML, or a single REST Client `.http` download). HAR imports match existing defined requests as request history under the host-matching environment (creating one if needed) and only create a collection for unmatched captures;
 - right-click context menus per tree node (collection, folder, request, suite, suite folder, environment), including new request/folder on collections, Run collection / Run folder (opens a suite editor for the temporary suite), Run selected suites (ctrl/cmd-click multi-select) and Run all suites in folder (nested folders included) as temporary composite plans, Duplicate collection/folder/environment, Rename environment, and suite-folder create/rename/delete;
 - multi-collection switching and environment selection (loaded from the workspace); Set active updates the tree badge and the runner dropdown from the context menu, the runner dropdown, or the environment editor;
 - collection/folder/request create, rename, and delete actions;

@@ -10,10 +10,13 @@
 
 import {
   countRequests,
+  importHarCaptures,
   parseCurlCommand,
   parseHar,
   ServiceIdentifiers,
   type Collection,
+  type HarCaptureImportResult,
+  type HarMatchedRecord,
   type IOpenApiImporter,
   type ServiceContainer,
   type UnifiedFolder,
@@ -34,9 +37,68 @@ export interface CollectionImportInput {
 }
 
 export interface CollectionImportResult {
-  collection: Collection;
+  collection: Collection | null;
   requestCount: number;
   source: CollectionImportFormat;
+  /** HAR captures matched to existing requests (recorded as history). */
+  matchedCount?: number;
+  /** HAR capture matches with their target request and environment. */
+  matched?: HarMatchedRecord[];
+  /** Environments created for captured hosts without a matching environment. */
+  environmentsCreated?: string[];
+}
+
+export interface HarContentImportOptions {
+  name?: string;
+  generateAssertions?: boolean;
+  groupByHost?: boolean;
+  /** Keep only the first entry per method + URL before matching/importing. */
+  dedupe?: boolean;
+}
+
+/**
+ * Import HAR captures: match existing requests into history and create a new
+ * collection for only the unmatched requests.
+ */
+export async function importHarContent(
+  container: ServiceContainer,
+  content: string,
+  options: HarContentImportOptions = {},
+): Promise<HarCaptureImportResult> {
+  let parsed;
+  try {
+    parsed = parseHar(content, {
+      skipFailed: false,
+      generateAssertions: options.generateAssertions === true,
+    });
+  } catch (error) {
+    throw new Error(`Invalid HAR file: ${(error as Error).message}`);
+  }
+
+  let requests = parsed.requests;
+  if (options.dedupe) {
+    const seen = new Set<string>();
+    requests = requests.filter((request) => {
+      const key = `${request.method.toUpperCase()}:${request.url}`;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+  }
+
+  return importHarCaptures(
+    {
+      collection: container.collection,
+      environmentConfig: container.environmentConfig,
+      requestHistory: container.requestHistory,
+    },
+    requests,
+    {
+      collectionName: options.name,
+      generateAssertions: options.generateAssertions,
+      groupByHost: options.groupByHost,
+    },
+  );
 }
 
 /** Infer the source format from the filename, then the payload shape. */
@@ -108,6 +170,7 @@ async function importPostman(
       collection.name = name;
     }
     return { collection, source: 'postman', requestCount: countRequests(collection.items) };
+
   } finally {
     await fsp.rm(dir, { recursive: true, force: true });
   }
@@ -134,19 +197,15 @@ async function importHar(
   content: string,
   name: string | undefined,
 ): Promise<CollectionImportResult> {
-  let parsed;
-  try {
-    parsed = parseHar(content, { skipFailed: false }).collection;
-  } catch (error) {
-    throw new Error(`Invalid HAR file: ${(error as Error).message}`);
-  }
-
-  const target = await container.collection.createCollection(
-    name || parsed.name || 'Imported from HAR',
-  );
-  await hydrateParsedCollection(container, target, parsed.items);
-  const saved = container.collection.getCollectionById(target.id) ?? target;
-  return { collection: saved, source: 'har', requestCount: countRequests(saved.items) };
+  const result = await importHarContent(container, content, { name });
+  return {
+    collection: result.collection,
+    source: 'har',
+    requestCount: result.createdRequestCount,
+    matchedCount: result.matchedCount,
+    matched: result.matched,
+    environmentsCreated: result.environmentsCreated,
+  };
 }
 
 async function importCurl(

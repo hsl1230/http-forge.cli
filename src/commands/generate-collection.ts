@@ -15,7 +15,6 @@ import {
   createNodeContainer,
   enhanceCollection,
   parseCurlCommand,
-  parseHar,
   ApiDiscoveryService,
   DiscoveryConfig,
   ExpressDiscoveryProvider,
@@ -28,7 +27,7 @@ import {
 } from '@http-forge/core';
 import * as path from 'path';
 import { outputResult } from '../output/format';
-import { hydrateParsedCollection } from '../services/collection-import-service';
+import { importHarContent } from '../services/collection-import-service';
 
 export async function handleGenerateCollection(args: string[]): Promise<void> {
   if (args[0] === '--help' || args[0] === '-h') {
@@ -205,30 +204,45 @@ export async function handleGenerateCollection(args: string[]): Promise<void> {
       const fs = await import('fs');
       const raw = await fs.promises.readFile(filePath, 'utf-8');
 
-      let collection;
+      let result;
       try {
-        collection = parseHar(raw, { skipFailed: false, generateAssertions }).collection;
+        result = await importHarContent(container, raw, {
+          name: collectionName ?? 'Imported from HAR',
+          generateAssertions,
+        });
       } catch (err) {
         console.error(`Error parsing HAR file: ${(err as Error).message}`);
         process.exit(1);
       }
 
-      const name = collectionName ?? 'Imported from HAR';
-      const created = await container.collection.createCollection(name);
+      const created = result.collection;
+      const requestCount = result.createdRequestCount;
 
-      await hydrateParsedCollection(container, created, collection.items);
-
-      const requestCount = countRequests(created.items);
-
-      if (aiEnhance) await runAiEnhancement(created, container, outputFormat);
+      if (aiEnhance && created) await runAiEnhancement(created, container, outputFormat);
 
       if (outputFormat === 'table') {
-        console.log(`\nImported HAR archive: ${created.name} (${created.id})`);
-        console.log(`Requests: ${requestCount}`);
+        if (created) {
+          console.log(`\nImported HAR archive: ${created.name} (${created.id})`);
+          console.log(`Requests: ${requestCount}`);
+        }
+        if (result.matchedCount > 0) {
+          console.log(`Matched ${result.matchedCount} capture(s) to existing requests (history recorded)`);
+        }
+        if (result.environmentsCreated.length > 0) {
+          console.log(`Environments created: ${result.environmentsCreated.join(', ')}`);
+        }
       } else {
         outputResult({
           source: 'har',
-          collection: { id: created.id, name: created.name, requests: requestCount },
+          collection: created
+            ? { id: created.id, name: created.name, requests: requestCount }
+            : null,
+          requests: requestCount,
+          matchedCount: result.matchedCount,
+          matched: result.matched,
+          ...(result.environmentsCreated.length > 0
+            ? { environmentsCreated: result.environmentsCreated }
+            : {}),
         }, 'json');
       }
     }
@@ -319,7 +333,9 @@ Examples:
   # From OpenAPI spec, creating an environment from server URLs
   http-forge import collection --openapi ./openapi.yaml --name "Payments API" --create-envs --env staging --ai
 
-  # From a HAR archive (browser/network capture)
+  # From a HAR archive (browser/network capture). Captures matching existing
+  # requests are recorded as history under the host-matching environment; only
+  # unmatched captures are added to a new collection.
   http-forge import collection --har ./capture.har --name "Session Traces"
 
   # From a HAR archive with assertions derived from observed responses

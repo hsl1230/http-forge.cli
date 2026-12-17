@@ -40,11 +40,18 @@ async function submitImportCollection() {
       body: JSON.stringify(payload),
     });
     closeImportCollectionDialog();
-    state.collectionId = result.id;
-    state.selectedNode = { type: 'collection', id: result.id, name: result.name, collectionId: result.id };
-    await loadTree(result.id);
-    await loadRequests();
-    setRunOutput('Imported "' + result.name + '" (' + result.requestCount + ' request' + (result.requestCount === 1 ? '' : 's') + ').');
+    if (result.id) {
+      state.collectionId = result.id;
+      state.selectedNode = { type: 'collection', id: result.id, name: result.name, collectionId: result.id };
+      await loadTree(result.id);
+      await loadRequests();
+      const matched = result.matchedCount ? ' Matched ' + result.matchedCount + ' capture(s) to request history.' : '';
+      setRunOutput('Imported "' + result.name + '" (' + result.requestCount + ' request' + (result.requestCount === 1 ? '' : 's') + ').' + matched);
+    } else {
+      await loadTree(state.collectionId);
+      const matched = result.matchedCount || 0;
+      setRunOutput('Recorded ' + matched + ' captured request(s) as request history (no new collection needed).');
+    }
   } catch (error) {
     status.textContent = String(error && error.message ? error.message : error);
     submit.disabled = false;

@@ -58,7 +58,7 @@
   },
   "dependencies": {
     "@http-forge/codegen": "^0.1.11",
-    "@http-forge/core": "^1.2.2",
+    "@http-forge/core": "^1.2.3",
     "java-parser": "^0.3.2",
     "socket.io-client": "^4.8.1",
     "ws": "^8.22.0"

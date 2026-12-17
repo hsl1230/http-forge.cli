@@ -89,10 +89,14 @@ async function handleImport(
       type,
     });
     sendJson(res, 201, {
-      id: result.collection.id,
-      name: result.collection.name,
+      id: result.collection?.id ?? null,
+      name: result.collection?.name ?? null,
       requestCount: result.requestCount,
       source: result.source,
+      ...(result.matchedCount !== undefined ? { matchedCount: result.matchedCount } : {}),
+      ...(result.environmentsCreated?.length
+        ? { environmentsCreated: result.environmentsCreated }
+        : {}),
     });
   } catch (error) {
     sendJson(res, 400, { error: error instanceof Error ? error.message : String(error) });

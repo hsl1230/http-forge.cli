@@ -73,10 +73,14 @@ http-forge discover --path ./backend --output json
 # Build a source-agnostic inventory (code + OpenAPI + HAR + cURL + collections)
 http-forge inventory build --path ./backend --openapi ./openapi.yaml --out .http-forge/inventory.json
 
-# Capture browser traffic into a HAR file (requires Playwright)
+# Capture browser traffic into a HAR file (requires Playwright; API-only by default)
 http-forge capture --url http://localhost:3000 --out capture.har
+# Filter captured URLs by text
+http-forge capture --url http://localhost:3000 --filter "api.example.com" --out capture.har
+# Keep all resources including images/scripts/CSS/documents
+http-forge capture --url http://localhost:3000 --all --out everything.har
 
-# Capture and turn the traffic into a collection with generated assertions (and optionally run it)
+# Capture and import (matched requests become history; unmatched create a collection with assertions)
 http-forge capture --url http://localhost:3000 --generate --name "Checkout API"
 http-forge capture --url http://localhost:3000 --run
 
@@ -185,8 +189,8 @@ npm run build
 | `http-forge init ...` | Scaffold a workspace (`--template default\|examples\|openapi`, `--examples`) |
 | `http-forge mock ...` | Serve a local mock API from a collection, OpenAPI spec, or description |
 | `http-forge skills ...` | List or print AI skills from `.http-forge/skills/` |
-| `http-forge capture ...` | Record browser traffic into a HAR file; `--generate`/`--run` also create and run a collection with assertions (requires Playwright) |
-| `http-forge generate-from-har ...` | Generate a collection from a HAR archive (`--assertions` to derive assertions) |
+| `http-forge capture ...` | Record browser traffic into a HAR file (API-only by default; `--all`, `--filter <text>`); `--generate`/`--run` also import matched captures as history and run a new collection for unmatched captures (requires Playwright) |
+| `http-forge generate-from-har ...` | Import a HAR archive: matched captures become request history under the host-matching environment; unmatched captures create a collection (`--assertions` to derive assertions) |
 | `http-forge docs ...` | Generate static HTML documentation for a collection |
 | `http-forge view ...` | Serve the local web workbench: docs, request runner, and suite editor |
 | `http-forge generate ...` | Generate typed TypeScript API clients from collections |
@@ -444,6 +448,7 @@ http-forge mcp start --port 3201
 ## Detailed Docs
 
 - Full CLI reference: `docs/cli-reference.md`
+- Capture — Browser Traffic to API Tests: `docs/capture.md`
 - CI guide: `docs/ci-guide.md`
 - Example workflow: `docs/ci-example.yml`
 - HTTP Forge docs: https://github.com/hsl1230/http-forge/tree/main/docs/user-guide

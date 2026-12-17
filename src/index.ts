@@ -545,6 +545,8 @@ COMMANDS:
       --interactive        Keep the browser open until Enter is pressed
       --wait <ms>          Wait after page load (default: 1000)
       --timeout <ms>       Navigation timeout (default: 30000)
+      --all                Keep all requests (default: API requests only)
+      --filter <text>      Keep only requests whose URL contains <text>
       --generate           Also import the capture as a collection with assertions
       --run                Run the generated collection after import (implies --generate)
       --name, -n <name>    Collection name for --generate (default: "Captured API")
@@ -683,9 +685,12 @@ COMMANDS:
   skills [list|run <name>]  List or print workspace skills from .http-forge/skills/
 
   generate-from-har       Generate a collection from a HAR archive
+    Captures matching existing requests are recorded as history; unmatched
+    captures are created in the new collection.
     Options:
       --har <path>        Path to the HAR file (required)
       --collection <name> Collection name (default: "Generated from HAR")
+      --assertions        Derive post-response assertions from observed responses
       --workspace <path>  Workspace folder (default: cwd)
 
 EXAMPLES:

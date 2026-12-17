@@ -13,8 +13,9 @@ import { createRequire } from 'node:module';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as readline from 'node:readline';
-import { createNodeContainer, parseHar, runCollection } from '@http-forge/core';
-import { hydrateParsedCollection } from '../services/collection-import-service';
+import { createNodeContainer, runCollection } from '@http-forge/core';
+import { importHarContent } from '../services/collection-import-service';
+import { filterHarFile } from '../services/har-filter';
 
 interface HarCapturePage {
   goto(url: string, options?: { waitUntil?: string; timeout?: number }): Promise<unknown>;
@@ -51,6 +52,10 @@ interface CaptureArgs {
   /** Combined flow: run the generated collection right after import. */
   run: boolean;
   collectionName?: string;
+  /** Capture all traffic instead of only API requests. */
+  all: boolean;
+  /** Optional case-insensitive URL substring filter (Chrome DevTools style). */
+  filter?: string;
 }
 
 function parseArgs(args: string[]): CaptureArgs {
@@ -62,6 +67,7 @@ function parseArgs(args: string[]): CaptureArgs {
     timeoutMs: 30000,
     generate: false,
     run: false,
+    all: false,
   };
 
   for (let i = 0; i < args.length; i++) {
@@ -94,6 +100,10 @@ function parseArgs(args: string[]): CaptureArgs {
       parsed.generate = true;
     } else if ((arg === '--name' || arg === '-n') && i + 1 < args.length) {
       parsed.collectionName = args[++i];
+    } else if (arg === '--all') {
+      parsed.all = true;
+    } else if (arg === '--filter' && i + 1 < args.length) {
+      parsed.filter = args[++i];
     }
   }
 
@@ -138,20 +148,6 @@ function waitForEnter(prompt: string): Promise<void> {
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
-function summarizeHar(filePath: string): { entries: number; hosts: string[] } {
-  const raw = fs.readFileSync(filePath, 'utf-8');
-  const { requests } = parseHar(raw);
-  const hosts = new Set<string>();
-  for (const request of requests) {
-    try {
-      hosts.add(new URL(request.url).host);
-    } catch {
-      hosts.add('<invalid-url>');
-    }
-  }
-  return { entries: requests.length, hosts: [...hosts].sort() };
 }
 
 export async function handleCapture(args: string[]): Promise<void> {
@@ -204,9 +200,22 @@ export async function handleCapture(args: string[]): Promise<void> {
   if (!fs.existsSync(outPath)) {
     throw new Error(`HAR file was not written: ${outPath}`);
   }
-  const summary = summarizeHar(outPath);
+  const summary = await filterHarFile(outPath, {
+    apiOnly: !parsed.all,
+    filterText: parsed.filter,
+  });
   console.log('');
-  console.log(`Captured ${summary.entries} request(s) to ${outPath}`);
+  console.log(`Captured ${summary.kept} request(s) to ${outPath}`);
+  const skipped = summary.total - summary.kept;
+  if (skipped > 0) {
+    if (parsed.filter) {
+      console.log(
+        `Filtered out ${skipped} request(s)${parsed.all ? '' : ' (non-API)'} not matching --filter "${parsed.filter}"`,
+      );
+    } else if (!parsed.all) {
+      console.log(`Filtered out ${skipped} non-API request(s) (use --all to keep them)`);
+    }
+  }
   if (summary.hosts.length) console.log(`Hosts: ${summary.hosts.join(', ')}`);
 
   if (parsed.generate) {
@@ -226,16 +235,30 @@ export async function handleCapture(args: string[]): Promise<void> {
  */
 async function generateFromCapture(harPath: string, parsed: CaptureArgs): Promise<void> {
   const raw = fs.readFileSync(harPath, 'utf-8');
-  const { collection: parsedCollection } = parseHar(raw, {
-    skipFailed: false,
-    generateAssertions: true,
-  });
   const name = parsed.collectionName ?? 'Captured API';
 
   const container = createNodeContainer(parsed.workspace);
   try {
-    const collection = await container.collection.createCollection(name);
-    await hydrateParsedCollection(container, collection, parsedCollection.items);
+    const importResult = await importHarContent(container, raw, {
+      name,
+      generateAssertions: true,
+    });
+    const collection = importResult.collection;
+    if (importResult.matchedCount > 0) {
+      console.log('');
+      console.log(
+        `Matched ${importResult.matchedCount} capture(s) to existing requests (history recorded)`,
+      );
+    }
+    if (importResult.environmentsCreated.length > 0) {
+      console.log(`Environments created: ${importResult.environmentsCreated.join(', ')}`);
+    }
+    if (!collection) {
+      console.log('');
+      console.log('No new collection created (all captured requests matched existing requests).');
+      return;
+    }
+
     const requests = flattenRequests(collection.items);
     const withAssertions = requests.filter(
       (request: any) => Boolean(request.scripts?.postResponse)
@@ -298,12 +321,17 @@ Options:
                            assertions derived from the observed responses
   --run                    Run the generated collection after import (implies --generate)
   --name, -n <name>        Collection name for --generate (default: "Captured API")
+  --all                    Keep all requests (images, scripts, CSS, documents…)
+  --filter <text>          Only keep requests whose URL contains <text>
+                           (case-insensitive; matches Chrome DevTools filter)
   -h, --help               Show this help
 
 Examples:
   http-forge capture --url https://app.example.com --out capture.har
   http-forge capture --url https://app.example.com --interactive --out login.har
   http-forge capture --url http://localhost:3000 --playwright-path ./node_modules --out local.har
+  http-forge capture --url https://app.example.com --filter "api.example.com" --out api.har
+  http-forge capture --url https://app.example.com --all --out everything.har
   http-forge capture --url https://app.example.com --generate --name "Checkout API"
   http-forge capture --url https://app.example.com --run
 
