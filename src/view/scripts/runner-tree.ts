@@ -10,12 +10,16 @@ function renderCollectionNodes(nodes, parent, collectionId, level, query) {
       && state.selectedNode.type === node.type
       && state.selectedNode.id === node.id
       && state.selectedNode.collectionId === collectionId;
+    const requestIcon = node.type === 'request' ? requestIconInfo(node) : null;
     const row = treeRow(node.name, {
       level,
       hasChildren: children.length > 0,
       expanded,
-      icon: node.type === 'collection' ? '🗂' : node.type === 'folder' ? '📁' : '',
-      badge: node.type === 'request' ? node.method : (children.length ? String(children.length) : ''),
+      icon: node.type === 'request' ? requestIcon.name : (node.type === 'collection' ? 'archive' : 'folder'),
+      iconColor: requestIcon ? requestIcon.color : '',
+      badge: node.type === 'request'
+        ? (node.requestType === 'websocket' ? (node.websocketProtocol === 'socketio' ? 'SIO' : 'WS') : node.method)
+        : (children.length ? String(children.length) : ''),
       selected,
       onToggle: () => {
         if (state.expanded.has(key)) state.expanded.delete(key);
@@ -56,7 +60,7 @@ function renderCollectionTree() {
       level: 0,
       hasChildren: collection.children.length > 0,
       expanded,
-      icon: '🗂',
+      icon: 'archive',
       badge: String(collection.children.length),
       selected,
       onToggle: () => {
@@ -107,7 +111,8 @@ function renderSuiteNodes(nodes, parent, level, query) {
       level,
       hasChildren: children.length > 0,
       expanded,
-      icon: node.type === 'suite-folder' ? '📁' : '🧪',
+      icon: node.type === 'suite-folder' ? 'folder' : 'beaker',
+      iconColor: node.type === 'suite' ? 'var(--chart-blue)' : '',
       badge: node.type === 'suite' ? String(node.nodeCount ?? '') : (children.length ? String(children.length) : ''),
       selected,
       onToggle: () => {
@@ -125,7 +130,7 @@ function renderSuiteNodes(nodes, parent, level, query) {
         state.selectedSuiteId = node.id;
         state.selectedNode = null;
         renderSuiteTree();
-        openEditorTab({ key: 'suite:' + node.id, title: 'Suite: ' + node.name, type: 'iframe', url: '/suite.html?id=' + encodeURIComponent(node.id) + '&embedded=1' });
+        openEditorTab({ key: 'suite:' + node.id, title: 'Suite: ' + node.name, icon: 'beaker', iconColor: 'var(--chart-blue)', type: 'iframe', url: '/suite.html?id=' + encodeURIComponent(node.id) + '&embedded=1' });
       },
       onContextMenu: (event) => suiteContextMenu(event, node),
     }));
@@ -165,11 +170,12 @@ function renderEnvironmentTree() {
       level: 0,
       hasChildren: false,
       expanded: false,
-      icon: '🌐',
+      icon: environment.active ? 'check' : 'circle',
+      iconColor: environment.active ? 'var(--chart-green)' : '',
       badge: environment.active ? 'active' : '',
       selected: state.selectedEnvironment === environment.name,
       onToggle: () => undefined,
-      onClick: () => { openEditorTab({ key: 'environment:' + environment.name, title: 'Env: ' + environment.name, type: 'iframe', url: '/environment.html?name=' + encodeURIComponent(environment.name) + '&embedded=1' }); },
+      onClick: () => { openEditorTab({ key: 'environment:' + environment.name, title: 'Env: ' + environment.name, icon: 'server-environment', type: 'iframe', url: '/environment.html?name=' + encodeURIComponent(environment.name) + '&embedded=1' }); },
       onContextMenu: (event) => environmentContextMenu(event, environment),
     }));
     root.appendChild(li);
@@ -234,13 +240,14 @@ async function selectTreeNode(node, collectionId) {
   const current = state.tree.collections.find((collection) => collection.id === collectionId);
 
   if (node.type === 'collection') {
-    openEditorTab({ key: 'collection:' + collectionId, title: 'Collection: ' + node.name, type: 'iframe', url: '/collection.html?id=' + encodeURIComponent(collectionId) + '&embedded=1' });
+    openEditorTab({ key: 'collection:' + collectionId, title: 'Collection: ' + node.name, icon: 'archive', type: 'iframe', url: '/collection.html?id=' + encodeURIComponent(collectionId) + '&embedded=1' });
     return;
   } else if (node.type === 'folder') {
-    openEditorTab({ key: 'folder:' + collectionId + ':' + node.id, title: 'Folder: ' + node.name, type: 'iframe', url: '/folder.html?collectionId=' + encodeURIComponent(collectionId) + '&id=' + encodeURIComponent(node.id) + '&embedded=1' });
+    openEditorTab({ key: 'folder:' + collectionId + ':' + node.id, title: 'Folder: ' + node.name, icon: 'folder', type: 'iframe', url: '/folder.html?collectionId=' + encodeURIComponent(collectionId) + '&id=' + encodeURIComponent(node.id) + '&embedded=1' });
     return;
   } else if (node.type === 'request') {
-    openEditorTab({ key: 'request:' + collectionId + ':' + node.id, title: node.method + ' ' + node.name, type: 'request', requestId: node.id, collectionId });
+    const requestTabIcon = requestIconInfo(node);
+    openEditorTab({ key: 'request:' + collectionId + ':' + node.id, title: node.method + ' ' + node.name, icon: requestTabIcon.name, iconColor: requestTabIcon.color, type: 'request', requestId: node.id, collectionId });
   }
 
   renderCollectionTree();

@@ -9,6 +9,8 @@ async function runCollectionById(collectionId, collectionName) {
     openEditorTab({
       key: 'suite:' + created.id,
       title: 'Suite: ' + (collectionName || created.name || 'Collection'),
+      icon: 'beaker',
+      iconColor: 'var(--chart-blue)',
       type: 'iframe',
       url: '/suite.html?id=' + encodeURIComponent(created.id) + '&embedded=1',
     });
@@ -27,6 +29,8 @@ async function runFolderFor(collectionId, folderPath) {
     openEditorTab({
       key: 'suite:' + created.id,
       title: 'Suite: ' + (created.name || 'Folder'),
+      icon: 'beaker',
+      iconColor: 'var(--chart-blue)',
       type: 'iframe',
       url: '/suite.html?id=' + encodeURIComponent(created.id) + '&embedded=1',
     });
@@ -44,6 +48,8 @@ async function openCompositeSuitePlan(payload) {
   openEditorTab({
     key: 'suite:' + created.id,
     title: 'Suite: ' + created.name,
+    icon: 'beaker',
+    iconColor: 'var(--chart-blue)',
     type: 'iframe',
     url: '/suite.html?id=' + encodeURIComponent(created.id) + '&embedded=1',
   });

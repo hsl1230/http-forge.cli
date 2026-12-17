@@ -68,6 +68,7 @@ import { renderRunnerPage, withViewerChrome } from '../pages/runner-page';
 import { renderViewerIndexPage } from '../pages/index-page';
 import { renderSuiteEditorPage } from '../pages/suite-editor-page';
 import { renderSuiteScriptPage } from '../pages/suite-script-page';
+import { FAVICON_SVG } from '../common/icons';
 import type { RunnerRequest, ViewArgs, ViewerWorkspace } from '../common/types';
 import { buildSuiteTree, mapCollectionItems } from '../common/workspace-tree';
 
@@ -232,6 +233,7 @@ function createLiveObserver(record: LiveRunRecord): ISuiteRunObserver {
         collectionId: info.collectionId,
         collectionName: info.collectionName,
         groupPath: info.groupPath,
+        groupType: info.groupType,
         httpDuration: result.response?.time ?? result.duration,
         resultFile: buildResultFileName(info.summary.i, info.summary.it, info.summary.r),
       });
@@ -1221,9 +1223,11 @@ export async function startViewer(parsed: ViewArgs): Promise<void> {
         if (handled) return;
       }
 
-      if (pathname === '/favicon.ico') {
-        res.statusCode = 204;
-        res.end();
+      if (pathname === '/favicon.svg' || pathname === '/favicon.ico') {
+        res.statusCode = 200;
+        res.setHeader('Content-Type', 'image/svg+xml');
+        res.setHeader('Cache-Control', 'public, max-age=86400');
+        res.end(FAVICON_SVG);
         return;
       }
 
@@ -1255,7 +1259,10 @@ export async function startViewer(parsed: ViewArgs): Promise<void> {
         return;
       }
       const isHtml = key.endsWith('.html');
-      const payload = isHtml && key === 'index.html' ? withViewerChrome(content) : content;
+      let payload = isHtml && key === 'index.html' ? withViewerChrome(content) : content;
+      if (isHtml && !payload.includes('rel="icon"')) {
+        payload = payload.replace('</head>', '<link rel="icon" type="image/svg+xml" href="/favicon.svg"></head>');
+      }
       res.writeHead(200, {
         'Content-Type': isHtml ? 'text/html; charset=utf-8' : 'text/plain; charset=utf-8',
         'Content-Length': Buffer.byteLength(payload),

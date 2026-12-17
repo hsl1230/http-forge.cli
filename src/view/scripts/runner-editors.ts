@@ -979,7 +979,7 @@ function renderBodyPane(box, detail) {
     const queryTab = document.createElement('button');
     queryTab.type = 'button';
     queryTab.className = 'script-tab-vertical active';
-    queryTab.innerHTML = '<span class="script-tab-icon">\u27e8</span><span class="script-tab-label">Query</span>';
+    queryTab.innerHTML = '<span class="script-tab-icon">\u27e9</span><span class="script-tab-label">Query</span>';
     const variablesTab = document.createElement('button');
     variablesTab.type = 'button';
     variablesTab.className = 'script-tab-vertical';
@@ -1081,7 +1081,7 @@ function renderRequest() {
   $('url-editor').value = detail.url;
   const authType = detail.auth ? detail.auth.type : undefined;
   $('request-meta').textContent = [
-    state.suiteRequest ? 'Suite request' : '',
+    state.suiteRequest ? '🔗 Suite request' : '',
     requestType === 'websocket' ? (protocol === 'socketio' ? 'Socket.IO' : 'WebSocket') : '',
     detail.folderPath,
     authType && authType !== 'none' && authType !== 'inherit' ? 'auth: ' + authType : '',
@@ -1153,10 +1153,10 @@ function renderRequest() {
     tabs.className = 'script-tabs-vertical';
     const preBtn = document.createElement('button');
     preBtn.className = 'script-tab-vertical active';
-    preBtn.innerHTML = '<span class="script-tab-icon">\u2699</span><span class="script-tab-label">Pre-request</span>';
+    preBtn.innerHTML = '<span class="script-tab-label">Pre-request</span>';
     const postBtn = document.createElement('button');
     postBtn.className = 'script-tab-vertical';
-    postBtn.innerHTML = '<span class="script-tab-icon">\u2713</span><span class="script-tab-label">Post-response</span>';
+    postBtn.innerHTML = '<span class="script-tab-label">Post-response</span>';
     tabs.append(preBtn, postBtn);
     const panels = document.createElement('div');
     panels.className = 'script-panels';
@@ -1319,6 +1319,8 @@ async function openSuiteRequest(suiteId, slug) {
   openEditorTab({
     key: 'suite-request:' + suiteId + ':' + slug,
     title: 'Suite: ' + (detail.name || slug),
+    icon: requestIconInfo(detail).name,
+    iconColor: requestIconInfo(detail).color,
     type: 'request',
     requestId: detail.requestId,
     collectionId: detail.collectionId || state.collectionId,
@@ -1346,6 +1348,8 @@ async function openRequestTarget(data) {
   openEditorTab({
     key: 'request:' + state.collectionId + ':' + data.requestId,
     title: summary ? summary.method + ' ' + summary.name : (data.name || 'Request'),
+    icon: requestIconInfo(summary || data).name,
+    iconColor: requestIconInfo(summary || data).color,
     type: 'request',
     requestId: data.requestId,
     collectionId: data.collectionId || state.collectionId,

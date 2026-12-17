@@ -37,7 +37,7 @@ function collectionContextMenu(event, node, collectionId) {
   const items = [];
   if (node.type === 'collection') {
     items.push({ label: 'Import collection…', action: openImportCollectionDialog });
-    items.push({ label: 'Open collection editor', action: () => openEditorTab({ key: 'collection:' + collectionId, title: 'Collection: ' + node.name, type: 'iframe', url: '/collection.html?id=' + encodeURIComponent(collectionId) + '&embedded=1' }) });
+    items.push({ label: 'Open collection editor', action: () => openEditorTab({ key: 'collection:' + collectionId, title: 'Collection: ' + node.name, icon: 'archive', type: 'iframe', url: '/collection.html?id=' + encodeURIComponent(collectionId) + '&embedded=1' }) });
     items.push({ label: 'New request', action: () => { state.selectedNode = scoped; return createRequest(); } });
     items.push({ label: 'New folder', action: () => { state.selectedNode = scoped; return createFolder(); } });
     items.push({ label: 'Run collection', action: () => runCollectionById(collectionId, node.name) });
@@ -47,7 +47,7 @@ function collectionContextMenu(event, node, collectionId) {
     items.push({ label: 'Export as OpenAPI YAML', action: () => exportCollectionDownload(collectionId, 'openapi', 'OpenAPI YAML', 'as=yaml') });
     items.push({ label: 'Export as REST Client (.http)', action: () => exportCollectionDownload(collectionId, 'rest-client', 'REST Client') });
   } else if (node.type === 'folder') {
-    items.push({ label: 'Open folder editor', action: () => openEditorTab({ key: 'folder:' + collectionId + ':' + node.id, title: 'Folder: ' + node.name, type: 'iframe', url: '/folder.html?collectionId=' + encodeURIComponent(collectionId) + '&id=' + encodeURIComponent(node.id) + '&embedded=1' }) });
+    items.push({ label: 'Open folder editor', action: () => openEditorTab({ key: 'folder:' + collectionId + ':' + node.id, title: 'Folder: ' + node.name, icon: 'folder', type: 'iframe', url: '/folder.html?collectionId=' + encodeURIComponent(collectionId) + '&id=' + encodeURIComponent(node.id) + '&embedded=1' }) });
     items.push({ label: 'New request here', action: () => { state.selectedNode = scoped; return createRequest(); } });
     items.push({ label: 'New folder here', action: () => { state.selectedNode = scoped; return createFolder(); } });
     items.push({ label: 'Run folder', action: () => runFolderFor(collectionId, node.path) });
@@ -72,7 +72,7 @@ function suiteContextMenu(event, node) {
         : [node.id, ...state.selectedSuiteIds],
     )];
     showContextMenu(event, [
-      { label: 'Open suite editor', action: () => openEditorTab({ key: 'suite:' + node.id, title: 'Suite: ' + node.name, type: 'iframe', url: '/suite.html?id=' + encodeURIComponent(node.id) + '&embedded=1&env=' + encodeURIComponent($('environment').value || '') }) },
+      { label: 'Open suite editor', action: () => openEditorTab({ key: 'suite:' + node.id, title: 'Suite: ' + node.name, icon: 'beaker', iconColor: 'var(--chart-blue)', type: 'iframe', url: '/suite.html?id=' + encodeURIComponent(node.id) + '&embedded=1&env=' + encodeURIComponent($('environment').value || '') }) },
       { label: 'Run suite', action: () => { state.selectedSuiteIds = [node.id]; state.selectedSuiteId = node.id; renderSuiteTree(); return runSelectedSuite(); } },
       { label: 'Run selected suites', action: () => runSelectedSuites(selectedSuiteIds) },
       { label: 'Rename suite', action: () => { state.selectedSuiteIds = [node.id]; state.selectedSuiteId = node.id; state.selectedNode = { type: 'suite', id: node.id, name: node.name }; return renameSuite(); } },
@@ -93,7 +93,7 @@ function suiteContextMenu(event, node) {
 
 function environmentContextMenu(event, environment) {
   showContextMenu(event, [
-    { label: 'Edit environment', action: () => openEditorTab({ key: 'environment:' + environment.name, title: 'Env: ' + environment.name, type: 'iframe', url: '/environment.html?name=' + encodeURIComponent(environment.name) + '&embedded=1' }) },
+    { label: 'Edit environment', action: () => openEditorTab({ key: 'environment:' + environment.name, title: 'Env: ' + environment.name, icon: 'server-environment', type: 'iframe', url: '/environment.html?name=' + encodeURIComponent(environment.name) + '&embedded=1' }) },
     { label: 'Set active', action: () => selectEnvironment(environment.name) },
     { label: 'Rename environment', action: () => renameEnvironment(environment.name) },
     { label: 'Duplicate environment', action: () => duplicateEnvironment(environment.name) },

@@ -75,6 +75,7 @@ async function init() {
   $('rename-item').addEventListener('click', renameItem);
   $('delete-item').addEventListener('click', deleteItem);
   $('new-suite').addEventListener('click', createSuite);
+  $('new-suite-folder').addEventListener('click', () => createSuiteFolder(''));
   $('rename-suite').addEventListener('click', renameSuite);
   $('delete-suite').addEventListener('click', deleteSuite);
   $('new-environment').addEventListener('click', createEnvironment);

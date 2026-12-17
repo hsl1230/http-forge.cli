@@ -1,7 +1,9 @@
+import { ICON_SCRIPT } from '../common/icons';
 import { MONACO_SCRIPT } from '../common/monaco';
 
 export const RUNNER_CORE_SCRIPT = `
 ${MONACO_SCRIPT}
+${ICON_SCRIPT}
 
 const state = {
   workspace: null,
@@ -183,6 +185,20 @@ function collectKvEntries(container) {
   return out;
 }
 
+function requestIconInfo(node) {
+  if (node && node.requestType === 'websocket') {
+    return { name: 'radio-tower', color: 'var(--chart-blue)' };
+  }
+  switch (String((node && node.method) || 'GET').toUpperCase()) {
+    case 'GET': return { name: 'arrow-down', color: 'var(--chart-green)' };
+    case 'POST': return { name: 'arrow-up', color: 'var(--chart-yellow)' };
+    case 'PUT': return { name: 'arrow-swap', color: 'var(--chart-orange)' };
+    case 'PATCH': return { name: 'edit', color: 'var(--chart-purple)' };
+    case 'DELETE': return { name: 'trash', color: 'var(--chart-red)' };
+    default: return { name: 'circle', color: '' };
+  }
+}
+
 function nodeMatches(node, query) {
   if (!query) return true;
   if (String(node.name || '').toLowerCase().includes(query)) return true;
@@ -203,7 +219,14 @@ function treeRow(label, options) {
     });
   }
   const icon = document.createElement('span');
-  icon.textContent = options.icon || '';
+  icon.className = 'tree-icon';
+  if (options.icon) {
+    if (window.HF_CODICONS && window.HF_CODICONS[options.icon]) {
+      icon.appendChild(window.hfIcon(options.icon, { color: options.iconColor }));
+    } else {
+      icon.textContent = options.icon;
+    }
+  }
   const text = document.createElement('span');
   text.className = 'tree-label';
   text.textContent = label;

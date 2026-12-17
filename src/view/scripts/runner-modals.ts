@@ -135,7 +135,18 @@ function renderEditorTabs() {
     button.dataset.tabId = String(tab.id);
     button.className = 'editor-tab' + (tab.id === state.activeTab ? ' active' : '') + (tab.dirty ? ' dirty' : '');
     button.title = tab.title + (tab.dirty ? ' (unsaved changes)' : '');
+    if (tab.icon) {
+      const icon = document.createElement('span');
+      icon.className = 'editor-tab-icon';
+      if (window.HF_CODICONS && window.HF_CODICONS[tab.icon]) {
+        icon.appendChild(window.hfIcon(tab.icon, { color: tab.iconColor }));
+      } else {
+        icon.textContent = tab.icon;
+      }
+      button.appendChild(icon);
+    }
     const label = document.createElement('span');
+    label.className = 'editor-tab-label';
     label.textContent = tab.title;
     const close = document.createElement('button');
     close.className = 'close';

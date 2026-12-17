@@ -6,6 +6,7 @@ header{display:flex;gap:1rem;align-items:center;justify-content:space-between;pa
 header .brand{font-weight:700;display:inline-flex;align-items:center;gap:.35rem}header .muted,.muted{color:#777;font-size:.9rem}
 .welcome-pane{display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;padding:2rem;text-align:center;gap:.8rem}
 .welcome-pane h1{margin:0;font-size:1.6rem}
+.welcome-logo{display:flex;justify-content:center}
 .welcome-pane p{max-width:720px;color:#777;margin:0}
 .welcome-pane ul{max-width:720px;text-align:left;margin:.5rem 0 0;padding-left:1.2rem}
 .welcome-pane li{margin:.25rem 0}
@@ -20,8 +21,9 @@ aside{border-right:1px solid var(--line);padding:.8rem;overflow:auto;height:100%
 .editor-tabs{display:flex;background:var(--vscode-tab-inactiveBackground,#2d2d2d);border-bottom:1px solid var(--line);min-height:32px;overflow-x:auto}
 .editor-tab{display:flex;align-items:center;gap:.35rem;padding:.3rem .6rem;border:0;border-right:1px solid var(--line);border-radius:0;background:transparent;color:#808080;white-space:nowrap}
 .editor-tab.active{background:var(--vscode-editor-background,#1e1e1e);color:#fff;border-bottom:2px solid var(--vscode-focusBorder,#007acc)}
-.editor-tab.dirty > span::after{content:' ●';color:#e0a800;font-size:.75em}
+.editor-tab.dirty > .editor-tab-label::after{content:' ●';color:#e0a800;font-size:.75em}
 .editor-tab .close{padding:0 .2rem;border:0;background:transparent;color:inherit}
+.editor-tab-icon{display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;flex:0 0 auto}
 .editor-content{flex:1;min-height:0;overflow:hidden;position:relative}
 .request-pane{height:100%;overflow:hidden;padding:1rem 1.2rem;display:flex;flex-direction:column;position:relative}
 .request-pane > .request-line,.request-pane > #request-meta,.request-pane > .tabs{flex:0 0 auto}
@@ -59,13 +61,15 @@ aside input{width:100%;padding:.45rem .6rem;font:inherit;margin-bottom:.6rem}
 .manage select{width:100%;margin-bottom:.35rem}.run-output{max-height:220px;font-size:.72rem;background:var(--bg);padding:.5rem;border-radius:.3rem;overflow:auto;white-space:pre-wrap}
 .tree-section{margin-bottom:.9rem}
 .tree-header{display:flex;justify-content:space-between;align-items:center;font-weight:600;font-size:.82rem;text-transform:uppercase;letter-spacing:.03em;color:#666;padding:.2rem 0;border-bottom:1px solid var(--line)}
-.tree-actions{display:flex;gap:.15rem}.tree-actions button{padding:.1rem .3rem;font-size:.9rem;border:0;background:none}
+.tree-header > span{display:inline-flex;align-items:center;gap:.3rem}
+.tree-actions{display:flex;gap:.15rem}.tree-actions button{display:inline-flex;align-items:center;justify-content:center;padding:.1rem .3rem;font-size:.9rem;border:0;background:none}
 .tree{list-style:none;margin:.25rem 0;padding:0;font-size:.86rem}.tree ul{list-style:none;margin:0;padding-left:12px}
 .tree-row{display:flex;align-items:center;gap:.3rem;padding:.18rem .3rem;border-radius:.25rem;cursor:pointer}
 .tree-row:hover{background:var(--bg)}.tree-row.selected{background:var(--bg);outline:1px solid var(--line)}
 .tree-twisty{width:1rem;text-align:center;color:#777;flex:0 0 auto}.tree-label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tree-icon{display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;flex:0 0 auto}
 .tree-badge{margin-left:auto;font-size:.7rem;color:#777}
-.tree-actions-bar{display:flex;gap:.25rem;flex-wrap:wrap;margin-top:.25rem}.tree-actions-bar button{font-size:.72rem;padding:.22rem .4rem}
+.tree-actions-bar{display:flex;gap:.25rem;flex-wrap:wrap;margin-top:.25rem}.tree-actions-bar button{display:inline-flex;align-items:center;gap:.2rem;font-size:.72rem;padding:.22rem .4rem}
 .tree-empty{color:#777;font-size:.8rem;padding:.25rem}
 .context-menu{position:absolute;z-index:40;background:Canvas;border:1px solid var(--line);border-radius:.4rem;box-shadow:0 8px 24px #0003;min-width:190px;padding:.25rem;font-size:.86rem}
 .context-menu button{display:block;width:100%;text-align:left;border:0;border-radius:0;background:none;padding:.35rem .5rem}

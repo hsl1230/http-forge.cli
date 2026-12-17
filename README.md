@@ -377,11 +377,24 @@ http-forge view --host 0.0.0.0
 **Runner**
 
 - Extension-parity request tabs: Params, Authorization, Headers, Body, Scripts,
-  Settings; response tabs: Body, Headers, Cookies, Sent Request, Tests, Raw.
-  Script logs stream to the HTTP Forge console pane.
+  Settings; response tabs: Body, Headers, Cookies, Sent Request, Tests, Raw
+  (plus **Frames** for WebSocket/Socket.IO runs). Script logs stream to the
+  HTTP Forge console pane.
 - Body tab supports `none`, `form-data`, `x-www-form-urlencoded`, `raw`
   (JSON/Text/XML/HTML/JavaScript), `binary`, and `GraphQL` (Query/Variables),
-  with structured editors and content-type handling.
+  with structured editors and content-type handling. GraphQL adds **Fetch
+  Schema** (introspection via core `GraphQLSchemaService`, resolving
+  `{{variables}}` in the URL/headers), an operation selector sent as
+  `operationName`, a searchable type explorer, and schema-aware completion.
+- Request-type selector for HTTP, WebSocket, and Socket.IO. WebSocket requests
+  hide the method/body panes, force `GET`, and add a Messages pane
+  (subprotocols, saved text/binary messages, Socket.IO namespace/handshake
+  path/client version/transports/auth payload/event listeners) plus connection
+  settings (handshake timeout, frame collection timeout, reconnect
+  attempts/interval, max message size). Save persists `requestType` +
+  `websocket`; Run executes unsaved configuration headlessly and renders the
+  `{protocol, frames, close}` transcript in the Frames tab. Switching back to
+  HTTP clears the stored socket configuration.
 - Monaco script editors (lazy CDN load, textarea fallback) with
   `http-forge-globals.d.ts` IntelliSense.
 - Context-aware completion for URL, query/header names, variables, and common

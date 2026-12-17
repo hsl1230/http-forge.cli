@@ -82,7 +82,7 @@ const SUITE_BODY = `
 
 <div id="type-modal" class="modal-backdrop" hidden>
   <div class="modal-card">
-    <h3>Add flow node</h3>
+    <h3>Add Flow Node</h3>
     <div id="node-type-grid" class="node-type-grid"></div>
     <div class="panel-actions"><button id="type-cancel" class="secondary">Cancel</button></div>
   </div>
@@ -186,7 +186,6 @@ const PREVIEW_MAX_DEPTH = 5;
 // Suite Ref helpers for the node editor: available refs and cached validity.
 let availableSuiteRefs = [];
 const suiteRefStatus = new Map();
-const NODE_TYPES = ['request', 'script', 'if', 'for', 'while', 'switch', 'block', 'suite'];
 
 async function saveSuite() {
   if (blockMode) {

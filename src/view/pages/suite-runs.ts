@@ -44,13 +44,32 @@ function resultPassed(entry) {
   return entry.allPassed !== false && entry.p !== false && entry.passed !== false;
 }
 
+function createResultGroupHeader(label, groupType, collapsed, onToggle) {
+  const header = document.createElement('div');
+  header.className = 'result-group-header' + (collapsed ? ' collapsed' : '');
+  header.title = collapsed ? 'Click to expand' : 'Click to collapse';
+  const toggle = document.createElement('span');
+  toggle.className = 'group-header-toggle';
+  toggle.textContent = collapsed ? '▸' : '▾';
+  const icon = document.createElement('span');
+  icon.className = 'group-header-icon';
+  icon.textContent = groupType === 'block' ? '🧩' : '📁';
+  const name = document.createElement('span');
+  name.className = 'group-header-label';
+  name.textContent = label;
+  header.append(toggle, icon, name);
+  if (onToggle) header.addEventListener('click', onToggle);
+  return header;
+}
+
 function createResultRow(entry, compact) {
   const passed = resultPassed(entry);
+  const warned = passed && entry.warned === true;
   const row = document.createElement('div');
-  row.className = 'result-item ' + (passed ? 'pass' : 'fail');
+  row.className = 'result-item ' + (passed ? (warned ? 'warned' : 'pass') : 'fail');
   const icon = document.createElement('span');
   icon.className = 'status-icon';
-  icon.textContent = passed ? '✓' : '✗';
+  icon.textContent = passed ? (warned ? '⚠' : '✓') : '✗';
   const name = document.createElement('span');
   name.className = 'result-name';
   name.textContent = entry.name || entry.n || 'request';
@@ -109,7 +128,8 @@ function rebuildResultDisplayItems() {
   } else {
     for (const [name, entries] of resultGroupCache) {
       const collapsed = resultCollapsedGroups.has(name);
-      items.push({ kind: 'group', key: name, label: name, count: entries.length, collapsed });
+      const groupType = entries[0] && entries[0].groupType;
+      items.push({ kind: 'group', key: name, label: name, count: entries.length, collapsed, groupType });
       if (!collapsed) {
         for (const entry of entries) items.push({ kind: 'result', entry });
       }
@@ -151,15 +171,7 @@ function renderResultVirtualWindow(box) {
     const item = resultVirtualItems[index];
     if (!item) continue;
     if (item.kind === 'group') {
-      const header = document.createElement('div');
-      header.className = 'result-group-header';
-      header.textContent = (item.collapsed ? '▸ ' : '▾ ') + item.label + ' (' + item.count + ')';
-      header.style.cursor = 'pointer';
-      header.style.fontWeight = 'bold';
-      header.style.padding = '.4rem .6rem';
-      header.style.borderBottom = '1px solid var(--line)';
-      header.addEventListener('click', () => toggleResultGroup(item.key));
-      fragment.appendChild(header);
+      fragment.appendChild(createResultGroupHeader(item.label, item.groupType, item.collapsed, () => toggleResultGroup(item.key)));
     } else {
       fragment.appendChild(createResultRow(item.entry, true));
     }
@@ -199,16 +211,9 @@ function renderResultGroupsRich(box, groups) {
     return;
   }
   for (const [groupName, entries] of groups) {
-    const header = document.createElement('div');
-    header.className = 'result-group-header';
-    header.textContent = groupName + ' (' + entries.length + ')';
-    header.style.cursor = 'pointer';
-    header.style.fontWeight = 'bold';
-    header.style.padding = '.4rem .6rem';
-    header.style.borderBottom = '1px solid var(--line)';
     const groupBody = document.createElement('div');
     groupBody.className = 'result-group-body';
-    header.addEventListener('click', () => { groupBody.hidden = !groupBody.hidden; });
+    const header = createResultGroupHeader(groupName, entries[0] && entries[0].groupType, false, () => { groupBody.hidden = !groupBody.hidden; });
     box.appendChild(header);
     box.appendChild(groupBody);
     for (const entry of entries) groupBody.appendChild(createResultRow(entry, false));
@@ -532,6 +537,9 @@ async function loadHistoryRun(runId) {
     requestId: summary.r,
     status: summary.s,
     allPassed: summary.p,
+    warned: summary.w === true,
+    groupPath: summary.gp,
+    groupType: summary.gt,
     duration: summary.d + 'ms',
     httpDuration: (summary.ht !== undefined ? summary.ht : summary.d) + 'ms',
     collectionName: summary.cn,

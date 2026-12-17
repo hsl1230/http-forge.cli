@@ -10,6 +10,7 @@ import { EXTENSION_THEME_STYLES } from '../styles/extension-theme';
 import { escapeHtml } from './html-utils';
 import { MONACO_SCRIPT } from './monaco';
 import { COMPLETION_SCRIPT } from './completion';
+import { ICON_SCRIPT, brandSvg } from './icons';
 import { RUNNER_STYLES } from '../styles/runner-styles';
 
 export const EDITOR_STYLES = `
@@ -39,6 +40,14 @@ export const EDITOR_STYLES = `
 .suite-right{padding:.8rem;min-width:0;overflow:auto}
 .flow-node{border:1px solid var(--line);border-radius:.4rem;padding:.45rem .55rem;margin-bottom:.35rem;background:var(--bg)}
 .flow-title{display:flex;gap:.4rem;align-items:center}.flow-title .method{font-size:.72rem}
+.node-badge{flex-shrink:0;font-size:.68em;font-weight:700;text-transform:uppercase;padding:2px 5px;border-radius:3px;color:#fff;line-height:1.3}
+.node-label{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.node-summary{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.node-type-card{display:flex;flex-direction:column;align-items:flex-start;gap:3px;padding:10px 12px;border:1px solid var(--vscode-panel-border,#424242);border-radius:6px;background:var(--vscode-editor-background,#1e1e1e);cursor:pointer;text-align:left}
+.node-type-card:hover{border-color:var(--vscode-focusBorder,#007acc);background:var(--vscode-list-hoverBackground,#2a2d2e)}
+.ntc-icon{font-size:1.3em;line-height:1}
+.ntc-label{font-size:.9em;font-weight:600;color:var(--vscode-foreground,#ccc)}
+.ntc-desc{font-size:.75em;color:var(--vscode-descriptionForeground,#858585)}
 .flow-title .twisty{width:1rem;text-align:center;color:#777;cursor:pointer;flex:0 0 auto;user-select:none}
 .flow-actions{margin-left:auto;display:flex;gap:.2rem}.flow-actions button{padding:.1rem .3rem;font-size:.75rem}
 .flow-children{margin-left:14px;border-left:1px dashed var(--line);padding-left:8px}
@@ -126,8 +135,12 @@ export const EDITOR_STYLES = `
 .results-list.virtualized .virtual-spacer{position:absolute;top:0;left:0;width:1px;pointer-events:none}
 .results-list.virtualized .virtual-items{position:absolute;left:0;right:0}
 .results-list.virtualized .result-item,.results-list.virtualized .result-group-header{height:36px;box-sizing:border-box;overflow:hidden}
+.result-group-header{display:flex;align-items:center;gap:6px;padding:6px 12px 6px 22px;box-sizing:border-box;font-weight:600;font-size:.85em;color:var(--vscode-descriptionForeground,#858585);background-color:var(--vscode-editorWidget-background,rgba(255,255,255,0.03));border-bottom:1px solid var(--vscode-panel-border,var(--line));cursor:pointer;user-select:none}
+.result-group-header:hover{background-color:var(--vscode-list-hoverBackground,#2a2d2e)}
+.group-header-toggle,.group-header-icon{flex-shrink:0}
+.group-header-label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .result-item{display:flex;gap:.5rem;align-items:center;padding:.3rem .4rem;border-bottom:1px solid var(--line);font-size:.85rem}
-.result-item .status-icon{width:1rem;text-align:center}.result-item.pass .status-icon{color:#4caf50}.result-item.fail .status-icon{color:#f44336}
+.result-item .status-icon{width:1rem;text-align:center}.result-item.pass .status-icon{color:#4caf50}.result-item.warned .status-icon{color:#ff9800}.result-item.fail .status-icon{color:#f44336}
 .result-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .history-item{display:flex;gap:.5rem;align-items:center;padding:.4rem;border-bottom:1px solid var(--line);font-size:.85rem}
 .history-item .grow{flex:1;min-width:0}.history-item .muted{color:#777}
@@ -136,6 +149,7 @@ export const EDITOR_STYLES = `
 `;
 
 export const EDITOR_COMMON_SCRIPT = `
+${ICON_SCRIPT}
 const $ = (id) => document.getElementById(id);
 const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (ch) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
 
@@ -200,10 +214,18 @@ function hint(box, text) {
   box.appendChild(paragraph);
 }
 
-function panelHeading(box, title, subtitle) {
+function panelHeading(box, title, subtitle, icon) {
   const heading = document.createElement('h2');
   heading.className = 'panel-title';
-  heading.textContent = title;
+  if (icon) {
+    const badge = document.createElement('span');
+    badge.className = 'panel-title-icon';
+    badge.textContent = icon;
+    heading.appendChild(badge);
+  }
+  const label = document.createElement('span');
+  label.textContent = title;
+  heading.appendChild(label);
   box.appendChild(heading);
   if (subtitle) {
     const text = document.createElement('p');
@@ -389,10 +411,10 @@ function scriptEditors(box, prefix, scripts) {
 
   const preBtn = document.createElement('button');
   preBtn.className = 'script-tab-vertical active';
-  preBtn.innerHTML = '<span class="script-tab-icon">⚙</span><span class="script-tab-label">Pre-request</span>';
+  preBtn.innerHTML = '<span class="script-tab-label">Pre-request</span>';
   const postBtn = document.createElement('button');
   postBtn.className = 'script-tab-vertical';
-  postBtn.innerHTML = '<span class="script-tab-icon">✓</span><span class="script-tab-label">Post-response</span>';
+  postBtn.innerHTML = '<span class="script-tab-label">Post-response</span>';
   tabs.append(preBtn, postBtn);
 
   const panels = document.createElement('div');
@@ -483,11 +505,12 @@ export function renderEditorShell(options: EditorShellOptions): string {
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>${escapeHtml(options.title)}</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
   <style>${RUNNER_STYLES}${EDITOR_STYLES}${EXTENSION_THEME_STYLES}</style>
 </head>
 <body>
   <header class="editor-header">
-    <div><a href="/runner.html">← Workspace</a> &nbsp; <strong>${escapeHtml(options.title)}</strong>${options.subtitle ? ` <span class="muted">${escapeHtml(options.subtitle)}</span>` : ''}</div>
+    <div><span class="editor-brand">${brandSvg(18, 'editor-brand')}<strong>HTTP Forge</strong></span> &nbsp; <a href="/runner.html">← Workspace</a> &nbsp; <strong>${escapeHtml(options.title)}</strong>${options.subtitle ? ` <span class="muted">${escapeHtml(options.subtitle)}</span>` : ''}</div>
     <label class="env">Environment <select id="environment"></select></label>
   </header>
   <main class="editor-page">

@@ -22,6 +22,8 @@ export const mapCollectionItems = (
       method: item.method,
       url: item.url,
       folderPath: parentPath,
+      requestType: (item as { requestType?: string }).requestType,
+      websocketProtocol: (item as { websocket?: { protocol?: string } }).websocket?.protocol,
     };
   });
 

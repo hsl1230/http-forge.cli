@@ -33,13 +33,15 @@ function renderEnvironment(data, globals) {
   ]);
 
   const actions = document.createElement('div'); actions.className = 'panel-actions';
-  const save = document.createElement('button'); save.className = 'primary'; save.textContent = 'Save environment';
+  const save = document.createElement('button'); save.className = 'primary'; save.textContent = '💾 Save All Changes';
   save.addEventListener('click', () => saveEnvironment().catch((error) => showStatus(String(error), true)));
-  const activate = document.createElement('button'); activate.className = 'secondary'; activate.textContent = 'Set active';
+  const activate = document.createElement('button'); activate.className = 'secondary'; activate.textContent = '✓ Set active';
   activate.addEventListener('click', () => activateEnvironment().catch((error) => showStatus(String(error), true)));
-  const remove = document.createElement('button'); remove.className = 'secondary'; remove.textContent = 'Delete environment';
+  const duplicate = document.createElement('button'); duplicate.className = 'secondary'; duplicate.textContent = '📋 Duplicate';
+  duplicate.addEventListener('click', () => duplicateEnvironment().catch((error) => showStatus(String(error), true)));
+  const remove = document.createElement('button'); remove.className = 'secondary'; remove.textContent = '🗑️ Delete';
   remove.addEventListener('click', () => deleteEnvironment().catch((error) => showStatus(String(error), true)));
-  actions.append(save, activate, remove); editor.appendChild(actions);
+  actions.append(save, activate, duplicate, remove); editor.appendChild(actions);
   setEditorDirty(false);
 }
 
@@ -68,6 +70,17 @@ async function activateEnvironment() {
       // Ignore cross-frame messaging failures.
     }
   }
+}
+
+async function duplicateEnvironment() {
+  const newName = window.prompt('Duplicate environment name', environmentName + ' (Copy)');
+  if (!newName || !newName.trim()) return;
+  await api('/api/environments/' + encodeURIComponent(environmentName) + '/duplicate', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: newName.trim() }),
+  });
+  showStatus('Environment duplicated.');
 }
 
 async function deleteEnvironment() {
