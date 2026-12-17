@@ -17,6 +17,7 @@ const state = {
   selectedSuiteIds: [],
   selectedEnvironment: null,
   expanded: new Set(),
+  searchCollapsed: new Set(),
   tabs: [],
   activeTab: null,
   tabSeq: 0,
@@ -208,7 +209,6 @@ function nodeMatches(node, query) {
 function treeRow(label, options) {
   const row = document.createElement('div');
   row.className = 'tree-row' + (options.selected ? ' selected' : '');
-  row.style.paddingLeft = ((options.level || 0) * 12) + 'px';
   const twisty = document.createElement('span');
   twisty.className = 'tree-twisty';
   twisty.textContent = options.hasChildren ? (options.expanded ? '▾' : '▸') : '';

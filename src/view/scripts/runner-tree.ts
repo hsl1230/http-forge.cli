@@ -1,11 +1,26 @@
 export const RUNNER_TREE_SCRIPT = `
+function treeNodeExpanded(key, query) {
+  if (query) return !state.searchCollapsed.has(key);
+  return state.expanded.has(key);
+}
+
+function toggleTreeNodeExpanded(key, query) {
+  if (query) {
+    if (state.searchCollapsed.has(key)) state.searchCollapsed.delete(key);
+    else state.searchCollapsed.add(key);
+    return;
+  }
+  if (state.expanded.has(key)) state.expanded.delete(key);
+  else state.expanded.add(key);
+}
+
 function renderCollectionNodes(nodes, parent, collectionId, level, query) {
   for (const node of nodes || []) {
     if (!nodeMatches(node, query)) continue;
     const li = document.createElement('li');
     const children = Array.isArray(node.children) ? node.children : [];
     const key = 'col:' + collectionId + ':' + node.type + ':' + (node.id || node.name);
-    const expanded = state.expanded.has(key) || Boolean(query);
+    const expanded = treeNodeExpanded(key, query);
     const selected = state.selectedNode
       && state.selectedNode.type === node.type
       && state.selectedNode.id === node.id
@@ -22,8 +37,7 @@ function renderCollectionNodes(nodes, parent, collectionId, level, query) {
         : (children.length ? String(children.length) : ''),
       selected,
       onToggle: () => {
-        if (state.expanded.has(key)) state.expanded.delete(key);
-        else state.expanded.add(key);
+        toggleTreeNodeExpanded(key, query);
         renderCollectionTree();
       },
       onClick: () => { selectTreeNode(node, collectionId).catch(showError); },
@@ -52,7 +66,7 @@ function renderCollectionTree() {
     if (!nodeMatches(collection, query)) continue;
     const li = document.createElement('li');
     const key = 'col-root:' + collection.id;
-    const expanded = state.expanded.has(key) || Boolean(query);
+    const expanded = treeNodeExpanded(key, query);
     const selected = state.selectedNode
       && state.selectedNode.collectionId === collection.id
       && state.selectedNode.type === 'collection';
@@ -64,8 +78,7 @@ function renderCollectionTree() {
       badge: String(collection.children.length),
       selected,
       onToggle: () => {
-        if (state.expanded.has(key)) state.expanded.delete(key);
-        else state.expanded.add(key);
+        toggleTreeNodeExpanded(key, query);
         renderCollectionTree();
       },
       onClick: () => { selectTreeNode({ type: 'collection', id: collection.id, name: collection.name }, collection.id).catch(showError); },
@@ -101,7 +114,7 @@ function renderSuiteNodes(nodes, parent, level, query) {
     const li = document.createElement('li');
     const children = Array.isArray(node.children) ? node.children : [];
     const key = 'suite:' + node.type + ':' + (node.path || node.id || node.name);
-    const expanded = state.expanded.has(key) || Boolean(query);
+    const expanded = treeNodeExpanded(key, query);
     const selected = node.type === 'suite'
       ? state.selectedSuiteIds.includes(node.id)
       : state.selectedNode
@@ -116,8 +129,7 @@ function renderSuiteNodes(nodes, parent, level, query) {
       badge: node.type === 'suite' ? String(node.nodeCount ?? '') : (children.length ? String(children.length) : ''),
       selected,
       onToggle: () => {
-        if (state.expanded.has(key)) state.expanded.delete(key);
-        else state.expanded.add(key);
+        toggleTreeNodeExpanded(key, query);
         renderSuiteTree();
       },
       onClick: (event) => {

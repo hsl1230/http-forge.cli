@@ -46,6 +46,7 @@ async function init() {
     requestPane.addEventListener('change', () => markActiveRequestDirty());
   }
   $('search').addEventListener('input', () => {
+    state.searchCollapsed.clear();
     renderCollectionTree();
     renderSuiteTree();
   });

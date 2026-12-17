@@ -14,10 +14,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `http-forge capture` now filters browser captures to API requests (`xhr`/`fetch`) by default; `--all` keeps all requests, and `--filter <text>` keeps only requests whose URL contains the text (case-insensitive, Chrome DevTools style). Filtering streams the HAR in place so large captures with embedded static assets can be pruned safely.
 - HAR imports (`http-forge import collection --har`, `capture --generate`/`--run`, `generate-from-har`, and `http-forge view` collection upload) now match captured requests against existing defined requests and record matched captures as request history under the environment whose host matches the captured host. If no environment matches the host, a new environment named after the host is created with `baseUrl` set to the captured origin. Unmatched captures are still created in a new collection; if every capture matched, no new collection is created.
 - `http-forge view` collection upload reports matched capture count and any newly created environments, and handles HAR imports that only add history without creating a collection.
+- Runner and editor pages now track unsaved changes: embedded editors post dirty state to the runner, dirty tabs show an indicator, and closing/reloading with unsaved changes warns the user. Editor tabs preserve per-tab state (request snapshot, response, active tab) and use multiple embedded frames, and in-flight requests show a loading overlay. Suite progress bars render passed/warned/failed segments, summary cards show pass rate and duration, and history runs restore warned and group metadata.
+- Shared viewer iconography (`src/view/common/icons.ts`): inline Codicons, the brand SVG, and `/favicon.svg` served and linked across the index, runner, and editor pages. Tree rows show method/transport icons with `WS`/`SIO` badges, suite node-type pickers render icon cards, result group headers show block/folder icons, and the environment editor gains a Duplicate action.
 
 ### Changed
 
 - `http-forge view` request detail/run payloads carry `requestType` and `websocket`, so the runner can round-trip WebSocket requests instead of dropping them.
+
+### Fixed
+
+- Runner tree row indentation now comes solely from nested list padding, removing the extra inline left padding that doubled each level's indent.
+- Runner tree filtering expands matching branches and lets each twisty collapse/expand within the filtered view; changing the search clears the filtered collapse state so matching branches reset to expanded.
 
 ## 1.2.2 - 2026-12-14
 
