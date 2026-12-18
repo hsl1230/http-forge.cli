@@ -17,6 +17,7 @@ import {
   handleDiscover,
   handleDocs,
   handleDrift,
+  handleDiagnose,
   handleInventory,
   handleEnv,
   handleEnvImport,
@@ -302,6 +303,14 @@ export async function main(): Promise<void> {
           break;
         }
         await handleReview(subArgs);
+        break;
+
+      case 'diagnose':
+        if (isHelpFlag(subArgs[0])) {
+          await handleDiagnose(['--help']);
+          break;
+        }
+        await handleDiagnose(subArgs);
         break;
 
       case 'release-notes':
@@ -645,6 +654,17 @@ COMMANDS:
       --exit-code              Exit 1 when findings at/above --severity exist
       --slow-response-ms <n>   Slow-response threshold in ms (default: 2000)
       --output <fmt>           Output format: json | table | markdown (default: json)
+
+  diagnose                Classify failures from a persisted suite run
+    Options:
+      --run-id <id>            Saved run ID (required)
+      --suite <id|name>        Restrict run lookup to one suite
+      --workspace <path>       Workspace folder (default: $HTTP_FORGE_WORKSPACE or cwd)
+      --offset <n>             Skip failed requests (default: 0)
+      --limit <n>              Failures per page, capped at 50 (default: 50)
+      --agent                  Emit structured JSON for agent/CI consumption
+      --output <fmt>           Output format: json or table (default: table)
+    Exit codes: 0 no failed requests, 1 failures diagnosed, 2 invalid args or missing run
 
   release-notes            Layer 6 docs byproduct: derive release notes from git history
     Options:

@@ -250,6 +250,27 @@ all resolve external `scripts/*.js` and `blocks/*.block.json` at execution time.
 Nested external blocks inside an external block are resolved too, and each suite
 in a multi-suite run resolves content relative to its own directory.
 
+### `diagnose` command
+
+Classify failures in a persisted suite run and emit the same deterministic
+clusters and value-safe evidence used by MCP and the VS Code suite results view.
+
+```bash
+# Human-readable diagnosis
+http-forge diagnose --run-id <run-id>
+
+# Agent/CI JSON output
+http-forge diagnose --run-id <run-id> --agent
+
+# Restrict the lookup and page through large runs
+http-forge diagnose --run-id <run-id> --suite "Payments Regression" --offset 50 --limit 50 --agent
+```
+
+The command searches saved suite runs in the workspace. `--limit` is capped at
+50, and truncated responses include a next-page command. Exit code `0` means no
+failed requests, `1` means failures were diagnosed, and `2` means arguments or
+saved-run lookup failed.
+
 ### `mock` command
 
 Serve a local mock API from a collection, an OpenAPI spec, or a natural-language description:
