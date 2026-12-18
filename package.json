@@ -57,7 +57,7 @@
     "node": ">=20.0.0"
   },
   "dependencies": {
-    "@http-forge/codegen": "^0.1.11",
+    "@http-forge/codegen": "^0.1.12",
     "@http-forge/core": "^1.2.3",
     "java-parser": "^0.3.2",
     "socket.io-client": "^4.8.1",
@@ -72,6 +72,8 @@
     }
   },
   "overrides": {
+    "glob": "14.0.9",
+    "minimatch": "11.0.15",
     "lodash": "4.18.1",
     "lodash-es": "4.18.1",
     "esbuild": "0.28.2",

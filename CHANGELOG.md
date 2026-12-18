@@ -20,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - `http-forge view` request detail/run payloads carry `requestType` and `websocket`, so the runner can round-trip WebSocket requests instead of dropping them.
+- Added dependency overrides so `@http-forge/codegen` resolves patched `glob` 14.0.9 and `minimatch` 11.0.15, clearing the `npm audit` advisories for the CLI install.
 
 ### Fixed
 

@@ -233,7 +233,7 @@ Options:
   --dry-run               Preview the generated suite without creating requests or saving
   --assert-body-schema    Also assert JSON array response bodies
   --run                   Execute the generated suite against the configured environment after saving
-  --flow-out <path>       Write the generated .flow.js artifact to this file
+  --flow-out <path>       Write the legacy .flow.js artifact to this file
   --output json|table     Output format (default: json)
   --json                  Short for --output json
   --workspace <path>      Workspace folder (default: $HTTP_FORGE_WORKSPACE or cwd)

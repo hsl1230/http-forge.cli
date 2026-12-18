@@ -505,7 +505,7 @@ COMMANDS:
       --base-url <url>    Base URL for the designed API (default: http://localhost:3000)
       --env <name>        Environment name to create with the server URL (optional)
       --apply             Persist the suite and write byproduct files
-      --flow-out <path>   Write the generated .flow.js artifact (requires --apply)
+      --flow-out <path>   Write the legacy .flow.js artifact (requires --apply)
       --docs-out <path>   Write the generated markdown docs (requires --apply)
       --openapi-out <path> Write the round-trip OpenAPI document (requires --apply)
       --output <fmt>      Output format: json or table (default: json)
@@ -580,7 +580,7 @@ COMMANDS:
       --dry-run           Preview without creating requests or saving
       --assert-body-schema Also assert JSON array response bodies
       --run               Execute the generated suite after saving
-      --flow-out <path>   Write the generated .flow.js artifact to this file
+      --flow-out <path>   Write the legacy .flow.js artifact to this file
       --output <fmt>      Output format: json or table (default: json)
 
   generate-workflow       Generate a workflow-chain test suite from discovered endpoints

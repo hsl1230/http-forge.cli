@@ -222,7 +222,7 @@ folder. Legacy flat `{suite-id}.suite.json` files still load.
 
 ## Design an API from a Natural-Language Intent
 
-`http-forge architect` designs a complete REST API from a plain-English intent — endpoints, DTOs, and auth — then generates the full test suite, runnable flow, docs, and a round-trip OpenAPI export in one flow:
+`http-forge architect` designs a complete REST API from a plain-English intent — endpoints, DTOs, and auth — then generates the full test suite, workflow chains, docs, a legacy `.flow.js` artifact, and a round-trip OpenAPI export in one flow:
 
 ```bash
 # Design an API (persists the collection; prints the reviewable package)
@@ -234,7 +234,7 @@ http-forge architect "a todo list" --name "Todo API" \
   --flow-out ./todo.flow.js --docs-out ./todo.md --openapi-out ./todo.openapi.json
 ```
 
-Requires an AI provider (`OPENAI_API_KEY` or `ANTHROPIC_API_KEY`). All generated artifacts are tagged `ai_generated: true` so the Phase 2b drift machinery keeps them honest when your code changes.
+Requires an AI provider (`OPENAI_API_KEY` or `ANTHROPIC_API_KEY`). All generated artifacts are tagged `ai_generated: true` so the Phase 2b drift machinery keeps them honest when your code changes. The `.flow.js` output is a legacy artifact: the standalone `http-forge.flow` runner is archived, so execute the persisted suite with `http-forge run`.
 
 ## QA Check Your Backend in One Shot
 

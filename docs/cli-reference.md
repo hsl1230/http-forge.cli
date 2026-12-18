@@ -813,9 +813,11 @@ change. Do not disable `strictSSL` as a workaround.
 
 ### `architect`
 
-Design a complete REST API **from a natural-language intent** (Phase 4 / Layer 8). One flow produces a reviewable package: the AI designs an OpenAPI 3.0 spec (endpoints + DTO schemas + auth), it is imported as a new collection, and the byproducts are generated — a test suite (one node per endpoint asserting the designed status code), a runnable `.flow.js`, discovered workflow chains (auth/CRUD), markdown docs, and a round-trip OpenAPI export. Everything is tagged `ai_generated: true`.
+Design a complete REST API **from a natural-language intent** (Phase 4 / Layer 8). One flow produces a reviewable package: the AI designs an OpenAPI 3.0 spec (endpoints + DTO schemas + auth), it is imported as a new collection, and the byproducts are generated — a test suite (one node per endpoint asserting the designed status code), a legacy `.flow.js` artifact, discovered workflow chains (auth/CRUD), markdown docs, and a round-trip OpenAPI export. Everything is tagged `ai_generated: true`.
 
 By default only the collection is persisted (the design artifact); the suite/flow/docs/OpenAPI are returned for review. Pass `--apply` to also persist the suite and write the byproduct files. Requires an AI provider (`OPENAI_API_KEY` or `ANTHROPIC_API_KEY`).
+
+> The standalone `http-forge.flow` runner is **archived**. `--flow-out` still writes the legacy `.flow.js` artifact, but no maintained package executes it — use the persisted suite with `http-forge run`.
 
 ```bash
 # Design an API, print the reviewable package (persists the collection only)
@@ -832,7 +834,7 @@ http-forge architect "a todo list" --name "Todo API" \
 - `--base-url <url>` — Base URL for the designed API (default: `http://localhost:3000`)
 - `--env <name>` — Environment name to create with the server URL (optional)
 - `--apply` — Approve: persist the generated suite and write byproduct files
-- `--flow-out <path>` — Write the `.flow.js` artifact (requires `--apply`)
+- `--flow-out <path>` — Write the legacy `.flow.js` artifact (requires `--apply`; no maintained runner)
 - `--docs-out <path>` — Write the markdown docs (requires `--apply`)
 - `--openapi-out <path>` — Write the round-trip OpenAPI document (requires `--apply`)
 - `--output json|table` — Output format (default: `json`)
@@ -876,7 +878,7 @@ http-forge generate-suite --path ./backend --collection "My API"
 http-forge generate-suite --path ./backend --collection "My API" \
   --base-url https://api.example.com --run
 
-# Also write the .flow.js artifact (http-forge.flow runtime)
+# Also write the legacy .flow.js artifact (archived http-forge.flow runner; not executable here)
 http-forge generate-suite --path ./backend --collection "My API" --flow-out ./flows/backend.flow.js
 ```
 
@@ -887,7 +889,7 @@ http-forge generate-suite --path ./backend --collection "My API" --flow-out ./fl
 - `--dry-run` — Preview the generated suite without creating requests or saving
 - `--assert-body-schema` — Also assert JSON array response bodies
 - `--run` — Execute the generated suite against the configured environment after saving
-- `--flow-out <path>` — Write the generated `.flow.js` artifact to this file
+- `--flow-out <path>` — Write the legacy `.flow.js` artifact to this file (the standalone `http-forge.flow` runner is archived)
 - `--output json|table` — Output format (default: `json`)
 - `--workspace <path>` — Workspace folder (default: `$HTTP_FORGE_WORKSPACE` or cwd)
 
