@@ -20,6 +20,8 @@ export { handleGenerateSuite } from './commands/generate-suite';
 export { handleGenerateWorkflow } from './commands/generate-workflow';
 export { handleDrift } from './commands/drift';
 export { handleDiagnose } from './commands/diagnose';
+export { handleValidateResponse } from './commands/validate-response';
+export { handleMaintain } from './commands/maintain';
 export { handleQa } from './commands/qa';
 export { handleRefreshAgentsMd } from './commands/refresh-agents-md';
 export { handleGenerateAiAgent } from './commands/generate-ai-agent';

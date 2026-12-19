@@ -38,6 +38,8 @@ import {
   handleReview,
   handleSchedule,
   handleSuggestEnv,
+  handleValidateResponse,
+  handleMaintain,
   handleView,
   handleInit,
   handleGenerateFromHar,
@@ -311,6 +313,22 @@ export async function main(): Promise<void> {
           break;
         }
         await handleDiagnose(subArgs);
+        break;
+
+      case 'validate-response':
+        if (isHelpFlag(subArgs[0])) {
+          await handleValidateResponse(['--help']);
+          break;
+        }
+        await handleValidateResponse(subArgs);
+        break;
+
+      case 'maintain':
+        if (isHelpFlag(subArgs[0])) {
+          await handleMaintain(['--help']);
+          break;
+        }
+        await handleMaintain(subArgs);
         break;
 
       case 'release-notes':
