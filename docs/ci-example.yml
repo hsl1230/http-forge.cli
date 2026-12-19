@@ -128,3 +128,28 @@ jobs:
           name: api-docs
           path: docs/api
           retention-days: 30
+
+  # ── Optional: report-only drift maintenance (opt-in policy required) ─────────
+  maintenance-report:
+    name: Drift maintenance report
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Install HTTP Forge CLI
+        run: npm install --global @http-forge/cli@latest
+      - name: Run maintenance policy (never auto-applies)
+        run: |
+          http-forge maintain --policy maintenance-policy.json \
+            --workspace ./.http-forge/assets \
+            --output json --report test-results/maintenance-report.json
+      - name: Upload maintenance report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: http-forge-maintenance-report
+          path: test-results/maintenance-report.json
+          retention-days: 30

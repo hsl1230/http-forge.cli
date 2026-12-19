@@ -25,6 +25,9 @@ Command-line interface for executing HTTP Forge collections, test suites, and MC
   - [generate-workflow](#generate-workflow)
   - [drift](#drift)
   - [qa](#qa)
+  - [diagnose](#diagnose-command)
+  - [validate-response](#validate-response-command)
+  - [maintain](#maintain-command)
   - [schedule](#schedule)
   - [mcp](#5-manage-mcp-server)
   - [copy-as](#6-copy-as-code-snippet)
@@ -269,7 +272,38 @@ http-forge diagnose --run-id <run-id> --suite "Payments Regression" --offset 50 
 The command searches saved suite runs in the workspace. `--limit` is capped at
 50, and truncated responses include a next-page command. Exit code `0` means no
 failed requests, `1` means failures were diagnosed, and `2` means arguments or
-saved-run lookup failed.
+saved-run lookup failed. Unknown options/arguments are rejected with exit code 2.
+
+### `validate-response` command
+
+Validate a JSON response body against an OpenAPI success-response schema using
+the shared deterministic JSON-schema validator.
+
+```bash
+http-forge validate-response --spec openapi.json --method GET --path /users/1 \
+  --body-file response.json --output json
+```
+
+Options: `--spec <file>`, `--method <METHOD>`, `--path <path>`, `--body <json>`
+or `--body-file <file>`, optional `--status <code>`, `--workspace <path>`, and
+`--output json|table`. Exit code `0` valid, `1` invalid response, `2` invalid
+input or file error.
+
+### `maintain` command
+
+Opt-in, report-only drift-maintenance workflow. It never auto-applies suite
+changes and blocks proposals with user-edit conflicts.
+
+```bash
+http-forge maintain --policy maintenance-policy.json --output json \
+  --report maintenance-report.json
+```
+
+The policy must set `enabled: true`; fields include `projectPath`,
+`storedGitHash`, `storedScannedAt`, `staleEndpointIds`, `suites`,
+`baseContent`, `regeneratedContent`, `reportPath`, and `timeoutMs`. Exit code
+`0` clean/disabled, `1` conflicts or actionable failures, `2` invalid input or
+timeout.
 
 ### `mock` command
 
@@ -1089,6 +1123,9 @@ http-forge schedule --suite e2e --reporter "junit:test-results/e2e.xml"
 - `--format github-actions|cron|both` — Output format (default: `github-actions`)
 - `--print-cron` — Print a cron entry to stdout (alias for `--format cron`)
 - `--workspace <path>` — Workspace folder (default: `$HTTP_FORGE_WORKSPACE` or cwd)
+- `--mode suite|maintenance` — Generate a suite run workflow or an opt-in maintenance workflow (default: `suite`)
+- `--policy <file>` — Maintenance policy file (required for `--mode maintenance`)
+- `--timeout-minutes <n>` — Job timeout for maintenance mode (default: `30`)
 
 The generated GitHub Actions workflow includes: Node 20 setup, `npm install -g @http-forge/cli`, the run step with configurable reporter and exit-code gate, artifact upload (30-day retention), and an optional JUnit publish step.
 

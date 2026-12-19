@@ -200,7 +200,10 @@ npm run build
 | `http-forge refresh-agents-md` | Check `.http-forge/AGENTS.md` staleness (`--apply` refreshes with backup) |
 | `http-forge generate-ai-agent` | Alias for `refresh-agents-md` (`--refresh` == `--apply`) |
 | `http-forge generate-ai-config` | Create thin pointer files so AI tools discover `.http-forge/AGENTS.md` (`--tool claude\|copilot\|opencode\|cursor\|all`) |
-| `http-forge schedule ...` | Generate scheduled CI workflow/cron config |
+| `http-forge diagnose ...` | Diagnose a persisted suite run with deterministic clusters/evidence (`--agent` supported) |
+| `http-forge validate-response ...` | Validate a JSON response against an OpenAPI success-response schema |
+| `http-forge maintain --policy <file>` | Opt-in report-only drift maintenance workflow (conflict blocking, timeouts, exit codes; no auto-apply) |
+| `http-forge schedule ...` | Generate scheduled CI workflow/cron config (`--mode maintenance --policy <file>` for maintenance) |
 | `http-forge copy-as ...` | Export request as curl/fetch/python snippet |
 
 ## Test suite storage

@@ -21,6 +21,7 @@ interface DiagnoseOptions {
   offset: number;
   limit: number;
   help: boolean;
+  invalidOption?: string;
 }
 
 const MAX_FAILURES = 50;
@@ -32,6 +33,7 @@ function parseOptions(args: string[]): DiagnoseOptions {
     offset: 0,
     limit: 50,
     help: false,
+    invalidOption: undefined,
   };
   for (let index = 0; index < args.length; index += 1) {
     const arg = args[index];
@@ -212,6 +214,11 @@ export async function handleDiagnose(args: string[]): Promise<void> {
   const options = parseOptions(args);
   if (options.help) {
     printUsage();
+    return;
+  }
+  if (options.invalidOption) {
+    console.error(`Error: invalid option or argument "${options.invalidOption}".`);
+    process.exitCode = 2;
     return;
   }
   if (!options.runId) {

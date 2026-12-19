@@ -5,6 +5,24 @@ All notable changes to @http-forge/cli will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 1.3.0 - 2026-12-19
+
+### Added
+
+- **`http-forge validate-response`:** validates a JSON response against an OpenAPI success-response schema deterministically, with bounded schema-path errors and exit codes for valid/invalid/input errors.
+- **`http-forge maintain`:** opt-in, report-only drift-maintenance workflow (`--policy`) with conflict blocking, timeout handling, report output and non-zero exit codes; never auto-applies suite changes.
+- **`http-forge schedule --mode maintenance`:** generates an opt-in scheduled GitHub Actions maintenance workflow that runs `http-forge maintain`, uploads the JSON report and never auto-applies changes.
+- Strict invalid-option validation for `http-forge diagnose`.
+
+### Changed
+
+- Updated `@http-forge/core` dependency to `^1.3.0`.
+- Expanded CLI reference/README documentation for the new validation and maintenance commands.
+
+### Fixed
+
+- `diagnose` rejects unknown options/arguments with a clear error and exit code 2 instead of silently ignoring them.
+
 ## 1.2.3 - 2026-12-16
 
 ### Added
