@@ -7,7 +7,7 @@
 
 import {
   buildResultFileName,
-  createNodeContainer,
+  createNodeContainerWithOptions,
   PersistentCookieJar,
   flattenRequests,
   generateCollectionDocs,
@@ -25,6 +25,7 @@ import {
   type CollectionFolderItem,
   type CollectionRequest,
   type CollectionRequestItem,
+  type ConsoleOutputSource,
   type ISuiteRunObserver,
   type RequestAuth,
   type ResultSummary,
@@ -41,6 +42,15 @@ import { URL } from 'node:url';
 import { openBrowser } from '../common/browser';
 import { readBody, readJsonObject, sendJson } from '../common/http-helpers';
 import {
+  formatConsoleEntry,
+  formatRunCompleteSummary,
+  formatScriptConsoleEntry,
+  type LiveLogEntry,
+  type LiveLogLevel,
+  type LiveRunSummaryLike,
+} from './live-console';
+import { createViewerConsoleService, ViewerConsoleLog } from './viewer-console';
+import {
   HTTP_METHODS,
   normalizeBodyForSave,
   toKeyValueEntries,
@@ -49,6 +59,7 @@ import {
   toSettings,
   toStringRecord,
   toUnknownRecord,
+  toWebSocketConfig,
 } from '../common/request-mappers';
 import { renderCollectionEditorPage } from '../pages/collection-editor-page';
 import { renderEnvironmentEditorPage } from '../pages/environment-editor-page';
@@ -57,6 +68,7 @@ import { renderRunnerPage, withViewerChrome } from '../pages/runner-page';
 import { renderViewerIndexPage } from '../pages/index-page';
 import { renderSuiteEditorPage } from '../pages/suite-editor-page';
 import { renderSuiteScriptPage } from '../pages/suite-script-page';
+import { FAVICON_SVG } from '../common/icons';
 import type { RunnerRequest, ViewArgs, ViewerWorkspace } from '../common/types';
 import { buildSuiteTree, mapCollectionItems } from '../common/workspace-tree';
 
@@ -97,7 +109,7 @@ interface LiveRunRecord {
   kind: 'suite' | 'collection' | 'folder';
   label: string;
   status: 'running' | 'completed' | 'error';
-  logs: string[];
+  logs: LiveLogEntry[];
   results: Array<Record<string, unknown>>;
   progress?: Record<string, unknown>;
   summary?: unknown;
@@ -107,8 +119,48 @@ interface LiveRunRecord {
   finishedAt?: string;
 }
 
-function pushLiveLog(record: LiveRunRecord, line: string): void {
-  record.logs.push(line);
+function pushLiveLog(record: LiveRunRecord, level: LiveLogLevel, line: string): void {
+  record.logs.push({ level, line, timestamp: new Date().toISOString() });
+}
+
+/**
+ * Settle a live run and emit the closing `Run complete:` channel line.
+ *
+ * The extension writes that line from the suite-run handler's `finally` block,
+ * i.e. after the observer's `onRunFinish` (which may log `Run error`) and after
+ * the surrounding `catch` (which logs `Run error` a second time). Emitting it
+ * here — from each run's `.finally` — preserves that ordering and makes the
+ * line appear for completed, aborted, and failed runs alike.
+ */
+function finishLiveRun(record: LiveRunRecord): void {
+  // Match the extension's `finally` block: reconcile the bar to the requests
+  // that actually executed so a run that finished below its estimate still
+  // reports 100% (and an aborted run reports its real progress).
+  const progress = record.progress ?? {};
+  const completed = record.results.length;
+  const current = completed > 0 ? completed : Number(progress.current ?? 0);
+  record.progress = { ...progress, current, total: Math.max(current, 1) };
+
+  // `record.summary` is populated by the observer's `onRunFinish`; fall back to
+  // the last progress tick when a run failed before that fired, mirroring the
+  // extension, whose `StatisticsService` summary always exists.
+  const summary = (record.summary ?? progressAsSummary(record.progress)) as LiveRunSummaryLike;
+  pushLiveLog(record, 'info', formatConsoleEntry('info', formatRunCompleteSummary(summary), 'Test Suite').line);
+  record.finishedAt = record.finishedAt ?? new Date().toISOString();
+}
+
+/** Shape the last progress tick like a run summary. */
+function progressAsSummary(progress: Record<string, unknown> | undefined): LiveRunSummaryLike {
+  const count = (key: string): number => {
+    const value = progress?.[key];
+    return typeof value === 'number' ? value : 0;
+  };
+  return {
+    passed: count('passed'),
+    warned: count('warned'),
+    failed: count('failed'),
+    skipped: count('skipped'),
+  };
 }
 
 function createLiveRun(
@@ -133,23 +185,46 @@ function createLiveRun(
   return record;
 }
 
+/**
+ * Observer that mirrors the VS Code extension's suite-run handler: same
+ * `Starting run` / `Run complete` / `Run error` / `Run stopped by user` lines
+ * at the same severities, and `onLog` forwarded at its own level instead of
+ * being flattened into the message text.
+ */
 function createLiveObserver(record: LiveRunRecord): ISuiteRunObserver {
   return {
     onRunStart: (info) => {
       record.suiteRunId = info.runId;
-      pushLiveLog(record, `Run started: ${info.suiteName} (${info.totalRequests} requests, ${info.iterations} iteration(s))`);
+      // Seed the progress bar from the estimate, like the extension's webview.
+      record.progress = {
+        current: 0,
+        total: info.totalRequests,
+        passed: 0,
+        failed: 0,
+        warned: 0,
+        skipped: 0,
+      };
+      pushLiveLog(
+        record,
+        'info',
+        formatConsoleEntry(
+          'info',
+          `Starting run: ${info.totalRequests} estimated request calls across ${info.iterations} iteration(s)`,
+          'Test Suite',
+        ).line,
+      );
     },
     onRequestResult: (info) => {
       const result = info.result;
-      const method = result.executedRequest?.method ?? 'GET';
-      const passed = result.passed;
+      // The extension's channel does not print a per-request line here (it only
+      // pushes webview messages), so keep this branch to result bookkeeping.
       record.results.push({
         name: result.name,
         requestId: result.requestId,
-        method,
+        method: result.executedRequest?.method ?? 'GET',
         url: result.executedRequest?.url,
         status: result.response?.status,
-        passed,
+        passed: result.passed,
         warned: result.warned === true,
         duration: result.duration,
         assertions: result.assertions?.length ?? 0,
@@ -158,27 +233,46 @@ function createLiveObserver(record: LiveRunRecord): ISuiteRunObserver {
         collectionId: info.collectionId,
         collectionName: info.collectionName,
         groupPath: info.groupPath,
+        groupType: info.groupType,
         httpDuration: result.response?.time ?? result.duration,
         resultFile: buildResultFileName(info.summary.i, info.summary.it, info.summary.r),
       });
-      pushLiveLog(
-        record,
-        `${passed ? '✓' : '✗'} ${method} ${result.name} → ${result.response?.status ?? ''} (${result.duration ?? 0}ms)`,
-      );
     },
     onProgress: (progress) => {
-      record.progress = { ...progress };
+      // Never let the estimate lag the executed count (the extension clamps the
+      // same way), so the bar cannot overshoot and the text never reads 12 / 10.
+      record.progress = { ...progress, total: Math.max(progress.total, progress.current) };
     },
     onRunFinish: (info) => {
       record.summary = info.summary;
-      pushLiveLog(
-        record,
-        `Run finished: ${info.status} · ${info.summary.passed} passed, ${info.summary.failed} failed, ${info.summary.warned} warned`,
-      );
+      if (info.status === 'error' && info.error) {
+        pushLiveLog(record, 'error', formatConsoleEntry('error', `Run error: ${info.error}`, 'Test Suite').line);
+      }
+      // The extension's `Run complete` line comes from the handler's `finally`
+      // block — after the observer and after the catch that re-logs a run
+      // error. `finishLiveRun` emits it at the same point (see each run's
+      // `.finally`), so the ordering matches: error(s) first, summary last.
     },
     onLog: (level, message) => {
-      pushLiveLog(record, `[${level}] ${message}`);
+      pushLiveLog(record, level, formatConsoleEntry(level, message, 'Test Suite').line);
     },
+  };
+}
+
+/**
+ * The extension logs script output through `ConsoleService.logRawLines(output,
+ * '<requestName> [<phase>]')`, which unwraps each `[level] message` line and
+ * re-emits it at that severity with the source prefix. Do the same here.
+ */
+function liveConsoleOutputHandler(
+  record: LiveRunRecord,
+): (messages: string[], source: ConsoleOutputSource) => void {
+  return (messages, source) => {
+    const sourceLabel = `${source.requestName} [${source.phase}]`;
+    for (const message of messages) {
+      const entry = formatScriptConsoleEntry(message, sourceLabel);
+      pushLiveLog(record, entry.level, entry.line);
+    }
   };
 }
 
@@ -213,7 +307,11 @@ function openBrowserOnListen(url: string, shouldOpen: boolean): void {
 }
 
 export async function startViewer(parsed: ViewArgs): Promise<void> {
-  const container = createNodeContainer(parsed.workspace);
+  // Host console channel: core diagnostics (ModuleLoader, …) are buffered here
+  // and rendered by the runner page instead of being written to the terminal.
+  const consoleLog = new ViewerConsoleLog();
+  const consoleService = createViewerConsoleService(consoleLog);
+  const container = createNodeContainerWithOptions(parsed.workspace, { consoleService });
   const cookieJar = new PersistentCookieJar(container.cookie);
   let sessionVariables: Record<string, string> = {};
   // Serialize runs that share the long-lived container so run-scoped state
@@ -393,6 +491,7 @@ export async function startViewer(parsed: ViewArgs): Promise<void> {
           selectedEnvironment,
           variableKeys,
           collectionList,
+          consoleLog,
           sendJson,
           readJsonObject,
         },
@@ -442,6 +541,15 @@ export async function startViewer(parsed: ViewArgs): Promise<void> {
         }
         sendJson(res, 200, toRequestDetail(summary, request));
         return;
+      }
+
+      if (pathname.startsWith('/api/graphql/')) {
+        const { handleGraphQLRoutes } = await import('./routes/graphql-routes');
+        const handled = await handleGraphQLRoutes(
+          { container, selectedEnvironment, sendJson, readJsonObject },
+          req, res, pathname,
+        );
+        if (handled) return;
       }
 
       if (pathname === '/api/run' && req.method === 'POST') {
@@ -520,6 +628,7 @@ export async function startViewer(parsed: ViewArgs): Promise<void> {
           ? await runSuites({
               workspaceFolder: parsed.workspace,
               suiteIds: compositeSuiteIds,
+              consoleService,
               name: suite.name,
               iterations: suite.config.iterations,
               stopOnError: suite.config.stopOnError,
@@ -531,6 +640,7 @@ export async function startViewer(parsed: ViewArgs): Promise<void> {
               workspaceFolder: parsed.workspace,
               suiteId,
               environment,
+              consoleService,
               include: ['perRequest'],
             });
         sendJson(res, 200, result);
@@ -551,6 +661,7 @@ export async function startViewer(parsed: ViewArgs): Promise<void> {
           workspaceFolder: parsed.workspace,
           collectionId,
           environment,
+          consoleService,
           include: ['perRequest'],
         });
         sendJson(res, 200, result);
@@ -577,6 +688,7 @@ export async function startViewer(parsed: ViewArgs): Promise<void> {
           collectionId,
           folderPath,
           environment,
+          consoleService,
           include: ['perRequest'],
         });
         sendJson(res, 200, result);
@@ -603,6 +715,7 @@ export async function startViewer(parsed: ViewArgs): Promise<void> {
           ? runSuites({
               workspaceFolder: parsed.workspace,
               suiteIds: compositeSuiteIds,
+              consoleService,
               name: suite.name,
               iterations: suite.config.iterations,
               stopOnError: suite.config.stopOnError,
@@ -611,20 +724,17 @@ export async function startViewer(parsed: ViewArgs): Promise<void> {
               include: ['perRequest'],
               abortSignal: abort.signal,
               observer: createLiveObserver(record),
-              onConsoleOutput: (messages) => {
-                for (const message of messages) pushLiveLog(record, `[console] ${message}`);
-              },
+              onConsoleOutput: liveConsoleOutputHandler(record),
             })
           : runSuite({
               workspaceFolder: parsed.workspace,
               suiteId,
               environment,
+              consoleService,
               include: ['perRequest'],
               abortSignal: abort.signal,
               observer: createLiveObserver(record),
-              onConsoleOutput: (messages) => {
-                for (const message of messages) pushLiveLog(record, `[console] ${message}`);
-              },
+              onConsoleOutput: liveConsoleOutputHandler(record),
             });
         void liveRun
           .then((result) => {
@@ -635,10 +745,13 @@ export async function startViewer(parsed: ViewArgs): Promise<void> {
           .catch((error) => {
             record.status = 'error';
             record.error = error instanceof Error ? error.message : String(error);
-            pushLiveLog(record, `[error] ${record.error}`);
+            pushLiveLog(record, 'error', formatConsoleEntry('error', `Run error: ${record.error}`, 'Test Suite').line);
             record.finishedAt = new Date().toISOString();
           })
-          .finally(() => liveRunAborts.delete(record.id));
+          .finally(() => {
+            liveRunAborts.delete(record.id);
+            finishLiveRun(record);
+          });
         sendJson(res, 202, { runId: record.id });
         return;
       }
@@ -656,12 +769,11 @@ export async function startViewer(parsed: ViewArgs): Promise<void> {
           workspaceFolder: parsed.workspace,
           collectionId,
           environment,
+          consoleService,
           include: ['perRequest'],
           abortSignal: abort.signal,
           observer: createLiveObserver(record),
-          onConsoleOutput: (messages) => {
-            for (const message of messages) pushLiveLog(record, `[console] ${message}`);
-          },
+          onConsoleOutput: liveConsoleOutputHandler(record),
         })
           .then((result) => {
             record.status = 'completed';
@@ -671,10 +783,13 @@ export async function startViewer(parsed: ViewArgs): Promise<void> {
           .catch((error) => {
             record.status = 'error';
             record.error = error instanceof Error ? error.message : String(error);
-            pushLiveLog(record, `[error] ${record.error}`);
+            pushLiveLog(record, 'error', formatConsoleEntry('error', `Run error: ${record.error}`, 'Test Suite').line);
             record.finishedAt = new Date().toISOString();
           })
-          .finally(() => liveRunAborts.delete(record.id));
+          .finally(() => {
+            liveRunAborts.delete(record.id);
+            finishLiveRun(record);
+          });
         sendJson(res, 202, { runId: record.id });
         return;
       }
@@ -698,12 +813,11 @@ export async function startViewer(parsed: ViewArgs): Promise<void> {
           collectionId,
           folderPath,
           environment,
+          consoleService,
           include: ['perRequest'],
           abortSignal: abort.signal,
           observer: createLiveObserver(record),
-          onConsoleOutput: (messages) => {
-            for (const message of messages) pushLiveLog(record, `[console] ${message}`);
-          },
+          onConsoleOutput: liveConsoleOutputHandler(record),
         })
           .then((result) => {
             record.status = 'completed';
@@ -713,10 +827,13 @@ export async function startViewer(parsed: ViewArgs): Promise<void> {
           .catch((error) => {
             record.status = 'error';
             record.error = error instanceof Error ? error.message : String(error);
-            pushLiveLog(record, `[error] ${record.error}`);
+            pushLiveLog(record, 'error', formatConsoleEntry('error', `Run error: ${record.error}`, 'Test Suite').line);
             record.finishedAt = new Date().toISOString();
           })
-          .finally(() => liveRunAborts.delete(record.id));
+          .finally(() => {
+            liveRunAborts.delete(record.id);
+            finishLiveRun(record);
+          });
         sendJson(res, 202, { runId: record.id });
         return;
       }
@@ -731,7 +848,9 @@ export async function startViewer(parsed: ViewArgs): Promise<void> {
         }
         abort.abort();
         const record = liveRuns.get(runId);
-        if (record) pushLiveLog(record, 'Stop requested.');
+        if (record) {
+          pushLiveLog(record, 'warn', formatConsoleEntry('warn', 'Run stopped by user', 'Test Suite').line);
+        }
         sendJson(res, 200, { stopped: true, runId });
         return;
       }
@@ -861,6 +980,12 @@ export async function startViewer(parsed: ViewArgs): Promise<void> {
               if (typeof body.name === 'string') updates.name = body.name;
               if (typeof body.method === 'string') updates.method = body.method;
               if (typeof body.url === 'string') updates.url = body.url;
+              if (body.requestType === 'http' || body.requestType === 'websocket') {
+                updates.requestType = body.requestType;
+              }
+              const websocket = toWebSocketConfig(body.websocket);
+              if (websocket) updates.websocket = websocket;
+              else if (body.requestType === 'http') updates.websocket = undefined;
               const headers = toKeyValueEntries(body.headers);
               if (headers) updates.headers = headers;
               const query = toKeyValueEntries(body.query);
@@ -1011,6 +1136,12 @@ export async function startViewer(parsed: ViewArgs): Promise<void> {
             if (typeof patch.name === 'string' && patch.name.trim()) updated.name = patch.name.trim();
             if (typeof patch.method === 'string') updated.method = patch.method.toUpperCase();
             if (typeof patch.url === 'string') updated.url = patch.url;
+            if (patch.requestType === 'http' || patch.requestType === 'websocket') {
+              updated.requestType = patch.requestType;
+            }
+            const websocket = toWebSocketConfig(patch.websocket);
+            if (websocket) updated.websocket = websocket;
+            else if (patch.requestType === 'http') updated.websocket = undefined;
             const headers = toKeyValueEntries(patch.headers);
             if (headers) updated.headers = headers;
             const query = toKeyValueEntries(patch.query);
@@ -1092,9 +1223,11 @@ export async function startViewer(parsed: ViewArgs): Promise<void> {
         if (handled) return;
       }
 
-      if (pathname === '/favicon.ico') {
-        res.statusCode = 204;
-        res.end();
+      if (pathname === '/favicon.svg' || pathname === '/favicon.ico') {
+        res.statusCode = 200;
+        res.setHeader('Content-Type', 'image/svg+xml');
+        res.setHeader('Cache-Control', 'public, max-age=86400');
+        res.end(FAVICON_SVG);
         return;
       }
 
@@ -1126,7 +1259,10 @@ export async function startViewer(parsed: ViewArgs): Promise<void> {
         return;
       }
       const isHtml = key.endsWith('.html');
-      const payload = isHtml && key === 'index.html' ? withViewerChrome(content) : content;
+      let payload = isHtml && key === 'index.html' ? withViewerChrome(content) : content;
+      if (isHtml && !payload.includes('rel="icon"')) {
+        payload = payload.replace('</head>', '<link rel="icon" type="image/svg+xml" href="/favicon.svg"></head>');
+      }
       res.writeHead(200, {
         'Content-Type': isHtml ? 'text/html; charset=utf-8' : 'text/plain; charset=utf-8',
         'Content-Length': Buffer.byteLength(payload),

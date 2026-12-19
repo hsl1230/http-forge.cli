@@ -13,6 +13,7 @@ import { RUNNER_CONTEXT_MENUS_SCRIPT } from '../scripts/runner-context-menus';
 import { RUNNER_IMPORT_EXPORT_SCRIPT } from '../scripts/runner-import-export';
 import { RUNNER_TREE_SCRIPT } from '../scripts/runner-tree';
 import { RUNNER_STYLES } from '../styles/runner-styles';
+import { brandSvg, codicon } from '../common/icons';
 import type { ViewerWorkspace } from '../common/types';
 
 export function renderRunnerPage(collectionName: string, workspace: ViewerWorkspace): string {
@@ -22,11 +23,12 @@ export function renderRunnerPage(collectionName: string, workspace: ViewerWorksp
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Runner — ${escapeHtml(collectionName)}</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
   <style>${RUNNER_STYLES}${EXTENSION_THEME_STYLES}</style>
 </head>
 <body>
   <header>
-    <div><span class="brand"><svg width="22" height="22" viewBox="0 0 128 128" aria-hidden="true" style="vertical-align:middle;margin-right:.35rem"><circle cx="64" cy="64" r="60" fill="none" stroke="#007acc" stroke-width="3" opacity="0.8"/><circle cx="64" cy="64" r="52" fill="none" stroke="#007acc" stroke-width="2.5" opacity="0.5"/><ellipse cx="64" cy="64" rx="60" ry="26" fill="none" stroke="#007acc" stroke-width="2.5" opacity="0.6"/><ellipse cx="64" cy="64" rx="26" ry="60" fill="none" stroke="#007acc" stroke-width="2.5" opacity="0.6"/><g transform="translate(64,48)"><path d="M -35 0 L 15 0 L 15 -8 L 30 8 L 15 24 L 15 16 L -35 16 Z" fill="#00bcf2" opacity="0.95"/></g><g transform="translate(64,80)"><path d="M 35 0 L -15 0 L -15 -8 L -30 8 L -15 24 L -15 16 L 35 16 Z" fill="#0099cc" opacity="0.95"/></g></svg>HTTP Forge</span></div>
+    <div><span class="brand">${brandSvg(22, 'runner-brand')} HTTP Forge</span></div>
     <label class="env">Environment <select id="environment"></select></label>
     <a href="/">Documentation</a>
   </header>
@@ -35,48 +37,49 @@ export function renderRunnerPage(collectionName: string, workspace: ViewerWorksp
       <input id="search" placeholder="Filter workspace…" aria-label="Filter workspace">
       <div class="tree-section">
         <div class="tree-header">
-          <span>Collections</span>
+          <span>${codicon('folder-library')} Collections</span>
           <div class="tree-actions">
-            <button id="import-collection" title="Import collection">⇩</button>
-            <button id="new-collection" title="New collection">＋</button>
-            <button id="run-collection" title="Run selected collection">▶</button>
-            <button id="refresh-collections" title="Refresh collections">⟳</button>
+            <button id="import-collection" title="Import collection">${codicon('cloud-download')}</button>
+            <button id="new-collection" title="New collection">${codicon('folder-library')}</button>
+            <button id="run-collection" title="Run selected collection">${codicon('run-all')}</button>
+            <button id="refresh-collections" title="Refresh collections">${codicon('refresh')}</button>
           </div>
         </div>
         <ul id="collection-tree" class="tree"></ul>
         <div class="tree-actions-bar">
-          <button id="new-folder">+ Folder</button>
-          <button id="new-request">+ Request</button>
-          <button id="rename-item">Rename</button>
-          <button id="delete-item">Delete</button>
+          <button id="new-folder">${codicon('new-folder')} Folder</button>
+          <button id="new-request">${codicon('add')} Request</button>
+          <button id="rename-item">${codicon('edit')} Rename</button>
+          <button id="delete-item">${codicon('trash')} Delete</button>
         </div>
       </div>
       <div class="tree-section">
         <div class="tree-header">
-          <span>Test Suites</span>
+          <span>${codicon('beaker')} Test Suites</span>
           <div class="tree-actions">
-            <button id="new-suite" title="New suite">＋</button>
-            <button id="run-suite" title="Run selected suite(s)">▶</button>
-            <button id="refresh-suites" title="Refresh suites">⟳</button>
+            <button id="new-suite" title="New suite">${codicon('add')}</button>
+            <button id="new-suite-folder" title="New suite folder">${codicon('new-folder')}</button>
+            <button id="run-suite" title="Run selected suite(s)">${codicon('run-all')}</button>
+            <button id="refresh-suites" title="Refresh suites">${codicon('refresh')}</button>
           </div>
         </div>
         <ul id="suite-tree" class="tree"></ul>
         <div class="tree-actions-bar">
-          <button id="rename-suite">Rename</button>
-          <button id="delete-suite">Delete</button>
+          <button id="rename-suite">${codicon('edit')} Rename</button>
+          <button id="delete-suite">${codicon('trash')} Delete</button>
         </div>
       </div>
       <div class="tree-section">
         <div class="tree-header">
-          <span>Environments</span>
+          <span>${codicon('server-environment')} Environments</span>
           <div class="tree-actions">
-            <button id="new-environment" title="New environment">＋</button>
-            <button id="refresh-environments" title="Refresh environments">⟳</button>
+            <button id="new-environment" title="New environment">${codicon('add')}</button>
+            <button id="refresh-environments" title="Refresh environments">${codicon('refresh')}</button>
           </div>
         </div>
         <ul id="environment-tree" class="tree"></ul>
         <div class="tree-actions-bar">
-          <button id="delete-environment">Delete</button>
+          <button id="delete-environment">${codicon('trash')} Delete</button>
         </div>
       </div>
       <ul id="request-list" hidden></ul>
@@ -89,6 +92,7 @@ export function renderRunnerPage(collectionName: string, workspace: ViewerWorksp
         <div class="editor-tabs" id="editor-tabs"></div>
         <div class="editor-content" id="editor-content">
           <div id="welcome-pane" class="welcome-pane">
+            <div class="welcome-logo">${brandSvg(56, 'welcome-brand')}</div>
             <h1>HTTP Forge Runner</h1>
             <p>Welcome to the HTTP Forge runner. Select a request or suite from the workspace tree to open it in the editor. Run collections, folders, suites, or individual requests, and review responses, assertions, scripts, and history here.</p>
             <ul>
@@ -100,6 +104,11 @@ export function renderRunnerPage(collectionName: string, workspace: ViewerWorksp
           </div>
           <div id="request-pane" class="request-pane" hidden>
             <div class="request-line" id="request-line">
+              <select id="request-type-select" class="request-type-select" aria-label="Request type" title="Request type">
+                <option value="http">HTTP</option>
+                <option value="websocket">WebSocket</option>
+                <option value="socketio">Socket.IO</option>
+              </select>
               <select id="method-editor" aria-label="HTTP method"></select>
               <input id="url-editor" class="url-input" aria-label="Request URL">
               <button id="run" class="primary">Send</button>
@@ -118,6 +127,7 @@ export function renderRunnerPage(collectionName: string, workspace: ViewerWorksp
               <button data-tab="headers">Headers</button>
               <button data-tab="body">Body</button>
               <button data-tab="scripts">Scripts</button>
+              <button data-tab="messages" hidden>Messages</button>
               <button data-tab="settings">Settings</button>
             </div>
             <div id="editor"></div>
@@ -126,6 +136,7 @@ export function renderRunnerPage(collectionName: string, workspace: ViewerWorksp
               <div id="response-summary" class="summary muted">No response yet.</div>
               <div class="tabs" id="response-tabs">
                 <button data-tab="body">Body</button>
+                <button data-tab="frames" hidden>Frames</button>
                 <button data-tab="headers">Headers</button>
                 <button data-tab="cookies">Cookies</button>
                 <button data-tab="sent-request">Sent Request</button>
@@ -134,8 +145,12 @@ export function renderRunnerPage(collectionName: string, workspace: ViewerWorksp
               </div>
               <div id="response-content"></div>
             </div>
+            <div id="request-loading-overlay" class="loading-overlay hidden" role="status" aria-live="polite">
+              <div class="spinner" aria-hidden="true"></div>
+              <span>Sending request...</span>
+            </div>
           </div>
-          <iframe id="editor-frame" title="Editor" hidden></iframe>
+          <div id="editor-frames" class="editor-frames" hidden></div>
         </div>
       </section>
 
@@ -143,8 +158,18 @@ export function renderRunnerPage(collectionName: string, workspace: ViewerWorksp
 
       <section class="console-area" id="console-area">
         <div class="console-header">
-          <span title="HTTP Forge output channel">HTTP Forge Console</span>
-          <button id="clear-console" class="secondary">Clear</button>
+          <span title="HTTP Forge output channel">${codicon('output')} HTTP Forge Console</span>
+          <span class="console-actions">
+            <label class="console-level-label" for="console-level">Level</label>
+            <select id="console-level" class="console-level" title="Log level">
+              <option value="debug">Debug</option>
+              <option value="info">Info</option>
+              <option value="warn">Warning</option>
+              <option value="error">Error</option>
+              <option value="off">Off</option>
+            </select>
+            <button id="clear-console" class="secondary">${codicon('clear-all')} Clear</button>
+          </span>
         </div>
         <pre id="console-output" class="console-output"></pre>
       </section>
@@ -198,13 +223,13 @@ export function withViewerChrome(html: string): string {
 .hf-viewer-nav .hf-viewer-links{display:flex;gap:1rem;align-items:center}
 </style>`;
   const nav = `<div class="hf-viewer-nav">
-  <span><strong>HTTP Forge Viewer</strong></span>
+  <span><strong>${brandSvg(18, 'viewer-brand')} HTTP Forge Viewer</strong></span>
   <span class="hf-viewer-links">
     <a href="/runner.html">Open Request Workbench →</a>
     <a href="/">Documentation</a>
   </span>
 </div>`;
-  let output = html.replace('</head>', `${style}</head>`);
+  let output = html.replace('</head>', `<link rel="icon" type="image/svg+xml" href="/favicon.svg">${style}</head>`);
   output = output.replace(/<body([^>]*)>/i, `<body$1>${nav}`);
   return output;
 }

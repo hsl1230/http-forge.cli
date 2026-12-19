@@ -1,5 +1,40 @@
 export const SUITE_FLOW_SCRIPT = `
-function markDirty(dirty) { $('dirty-state').textContent = dirty ? 'Unsaved changes' : ''; }
+function markDirty(dirty) {
+  $('dirty-state').textContent = dirty ? 'Unsaved changes' : '';
+  if (typeof setEditorDirty === 'function') setEditorDirty(dirty);
+}
+
+/**
+ * Flow node catalogue (icon, label, color, description). Kept in sync with the
+ * VS Code flow editor's NODE_TYPES so the CLI and extension show the same node
+ * icons and picker cards.
+ */
+const NODE_TYPES = [
+  { type: 'request', label: 'Request', icon: '\\u{1F310}', color: '#4caf50', description: 'Run a request from a collection' },
+  { type: 'script', label: 'Script', icon: '\\u26A1', color: '#9c27b0', description: 'Run JS — pm.variables, pm.environment…' },
+  { type: 'if', label: 'If / Else', icon: '\\u25C7', color: '#2196f3', description: 'Branch on a JS condition' },
+  { type: 'for', label: 'For Loop', icon: '\\u21BB', color: '#ff9800', description: 'init / condition / update loop' },
+  { type: 'while', label: 'While Loop', icon: '\\u21BA', color: '#ff5722', description: 'Loop while a condition is true' },
+  { type: 'switch', label: 'Switch', icon: '\\u21CC', color: '#009688', description: 'Multi-branch switch on an expression' },
+  { type: 'block', label: 'Block', icon: '\\u25A3', color: '#607d8b', description: 'Group of nodes' },
+  { type: 'suite', label: 'Suite', icon: '\\u{1F4C4}', color: '#795548', description: 'Execute an external suite by path' },
+];
+const NODE_TYPE_MAP = {};
+for (const nodeType of NODE_TYPES) NODE_TYPE_MAP[nodeType.type] = nodeType;
+
+function nodeTypeMeta(type) {
+  return NODE_TYPE_MAP[type] || { type: type || 'node', label: type || 'node', icon: '\\u2022', color: '#607d8b', description: '' };
+}
+
+function createNodeBadge(type) {
+  const meta = nodeTypeMeta(type);
+  const badge = document.createElement('span');
+  badge.className = 'node-badge';
+  badge.style.background = meta.color;
+  badge.title = meta.type;
+  badge.textContent = meta.icon;
+  return badge;
+}
 
 function nodeName(node) { return node.name || node.type || 'node'; }
 
@@ -294,17 +329,13 @@ function appendPreviewNode(container, node, key, chain) {
   card.style.opacity = '0.85';
   const title = document.createElement('div');
   title.className = 'flow-title';
-  const icon = document.createElement('span');
-  icon.className = 'flow-node-icon';
-  icon.textContent = { request: '\\u{1F310}', script: '\\u26A1', if: '\\u25C7', for: '\\u21BB', while: '\\u21BA', switch: '\\u21CC', block: '\\u25A3', suite: '\\u{1F4C1}' }[node && node.type] || '\\u2022';
-  const type = document.createElement('span');
-  type.className = 'method';
-  type.textContent = (node && node.type) || 'node';
+  const badge = createNodeBadge(node && node.type);
   const label = document.createElement('strong');
+  label.className = 'node-label';
   label.textContent = nodeName(node || {});
   card.appendChild(title);
   const summary = document.createElement('div');
-  summary.className = 'muted';
+  summary.className = 'node-summary muted';
   summary.textContent = nodeSummary(node);
   if (node && node.type === 'suite' && node.suiteRef) {
     const status = suiteRefStatus.get(node.suiteRef);
@@ -318,7 +349,7 @@ function appendPreviewNode(container, node, key, chain) {
   }
 
   if (!node || node.type !== 'suite') {
-    title.append(icon, type, label);
+    title.append(badge, label);
     card.appendChild(summary);
     for (const [listIndex, list] of previewBranchLists(node || {}).entries()) {
       if (!list.items.length) continue;
@@ -347,7 +378,7 @@ function appendPreviewNode(container, node, key, chain) {
   else if (chain.length >= PREVIEW_MAX_DEPTH) reason = 'Nested suite previews stop at depth ' + PREVIEW_MAX_DEPTH + '.';
 
   if (reason) {
-    title.append(icon, type, label);
+    title.append(badge, label);
     summary.textContent += ' \\u26A0';
     summary.title = reason;
   } else {
@@ -366,7 +397,7 @@ function appendPreviewNode(container, node, key, chain) {
       expandedNestedSuiteNodes.add(key);
       void loadNestedSuitePreview(key, ref);
     });
-    title.append(twisty, icon, type, label);
+    title.append(twisty, badge, label);
   }
   card.appendChild(title);
   card.appendChild(summary);
@@ -455,20 +486,16 @@ function renderNodes(nodes, listPath, container, level) {
       });
     }
 
-    const icon = document.createElement('span');
-    icon.className = 'flow-node-icon';
-    icon.textContent = { request: '\\u{1F310}', script: '\\u26A1', if: '\\u25C7', for: '\\u21BB', while: '\\u21BA', switch: '\\u21CC', block: '\\u25A3', suite: '\\u{1F4C1}' }[node.type] || '\\u2022';
-    const type = document.createElement('span');
-    type.className = 'method';
-    type.textContent = node.type || 'node';
+    const badge = createNodeBadge(node.type);
     const label = document.createElement('strong');
+    label.className = 'node-label';
     label.textContent = nodeName(node);
     const menuBtn = document.createElement('button');
     menuBtn.className = 'btn secondary btn-sm';
     menuBtn.textContent = '⋯';
     menuBtn.style.marginLeft = 'auto';
     menuBtn.addEventListener('click', (e) => { e.stopPropagation(); showNodeContextMenu(e, node, nodes, nodePath); });
-    title.append(twisty, icon, type, label, menuBtn);
+    title.append(twisty, badge, label, menuBtn);
     card.addEventListener('contextmenu', (e) => {
       e.preventDefault();
       e.stopPropagation();
@@ -476,7 +503,7 @@ function renderNodes(nodes, listPath, container, level) {
     });
     card.appendChild(title);
     const summary = document.createElement('div');
-    summary.className = 'muted';
+    summary.className = 'node-summary muted';
     summary.textContent = nodeSummary(node);
     if (node.type === 'suite' && node.suiteRef) {
       const status = suiteRefStatus.get(node.suiteRef);

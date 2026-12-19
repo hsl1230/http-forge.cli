@@ -9,6 +9,8 @@ async function runCollectionById(collectionId, collectionName) {
     openEditorTab({
       key: 'suite:' + created.id,
       title: 'Suite: ' + (collectionName || created.name || 'Collection'),
+      icon: 'beaker',
+      iconColor: 'var(--chart-blue)',
       type: 'iframe',
       url: '/suite.html?id=' + encodeURIComponent(created.id) + '&embedded=1',
     });
@@ -27,6 +29,8 @@ async function runFolderFor(collectionId, folderPath) {
     openEditorTab({
       key: 'suite:' + created.id,
       title: 'Suite: ' + (created.name || 'Folder'),
+      icon: 'beaker',
+      iconColor: 'var(--chart-blue)',
       type: 'iframe',
       url: '/suite.html?id=' + encodeURIComponent(created.id) + '&embedded=1',
     });
@@ -44,6 +48,8 @@ async function openCompositeSuitePlan(payload) {
   openEditorTab({
     key: 'suite:' + created.id,
     title: 'Suite: ' + created.name,
+    icon: 'beaker',
+    iconColor: 'var(--chart-blue)',
     type: 'iframe',
     url: '/suite.html?id=' + encodeURIComponent(created.id) + '&embedded=1',
   });
@@ -170,8 +176,15 @@ async function saveSelected() {
   if (scripts) payload.scripts = scripts;
   const auth = collectAuth('request', state.detail.auth);
   if (auth) payload.auth = auth;
-  const body = collectRequestBody();
-  if (body) payload.body = body;
+  const requestType = currentRequestType();
+  payload.requestType = requestType;
+  if (requestType === 'websocket') {
+    payload.method = 'GET';
+    payload.websocket = collectWebSocketConfig();
+  } else {
+    const body = collectRequestBody();
+    if (body) payload.body = body;
+  }
   if (state.suiteRequest) {
     await api(
       '/api/suites/' + encodeURIComponent(state.suiteRequest.suiteId) +
@@ -187,6 +200,7 @@ async function saveSelected() {
       '/requests/' + encodeURIComponent(state.suiteRequest.slug),
     );
     renderRequest();
+    clearActiveRequestDirty();
     showSaveStatus('Saved to suite', 1500);
     return;
   }
@@ -204,6 +218,7 @@ async function saveSelected() {
     '&id=' + encodeURIComponent(state.selectedId),
   );
   renderRequest();
+  clearActiveRequestDirty();
   showSaveStatus('Saved', 1500);
 }
 

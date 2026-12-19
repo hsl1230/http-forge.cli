@@ -9,6 +9,18 @@
 export const EXTENSION_THEME_STYLES = `
 :root{
   color-scheme:dark;
+  --success-color:#4caf50;
+  --error-color:#f44336;
+  --warning-color:#ff9800;
+  --info-color:#2196f3;
+  /* VS Code chart theme colors (dark defaults) used by tree icons. */
+  --chart-blue:#3794ff;
+  --chart-green:#89d185;
+  --chart-yellow:#cca700;
+  --chart-orange:#d18616;
+  --chart-purple:#b180d7;
+  --chart-red:#f14c4c;
+  --vscode-progressBar-background:#0e70c0;
   --vscode-editor-background:#1e1e1e;
   --vscode-foreground:#cccccc;
   --vscode-descriptionForeground:#858585;
@@ -64,8 +76,17 @@ pre{background:var(--vscode-input-background);color:var(--vscode-foreground);bor
 .context-menu button,.completion-popup button{background:transparent;border:0;border-radius:0;color:inherit}
 .context-menu button:hover,.completion-popup button.active,.completion-popup button:hover{background:var(--vscode-list-hoverBackground)}
 .response{border-top:1px solid var(--vscode-panel-border)}
-.summary-card,.flow-node{background:var(--vscode-sideBar-background);border-color:var(--vscode-panel-border)}
+.flow-node{background:var(--vscode-sideBar-background);border-color:var(--vscode-panel-border)}
+.summary-card{background-color:var(--vscode-editor-background);border-color:var(--vscode-panel-border)}
 .modal-card{background:var(--vscode-editor-background);color:var(--vscode-foreground);border:1px solid var(--vscode-panel-border)}
 .status-line.error{color:var(--vscode-errorForeground)}
 .setting-row input,.setting-row select{min-width:0}
+.hf-brand-logo{display:inline-block;flex:0 0 auto;vertical-align:middle}
+.hf-icon{display:inline-flex;align-items:center;justify-content:center;line-height:1;flex:0 0 auto;vertical-align:middle}
+.hf-codicon{display:block}
+.editor-brand{display:inline-flex;align-items:center;gap:6px;margin-right:6px}
+.editor-brand strong{font-weight:600}
+.panel-title-icon{display:inline-flex;align-items:center;margin-right:6px;vertical-align:middle}
+.code-icon{display:inline-flex;align-items:center;gap:4px}
+button .hf-icon,button .hf-codicon{pointer-events:none}
 `;

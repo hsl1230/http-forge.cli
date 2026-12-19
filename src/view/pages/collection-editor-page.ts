@@ -9,8 +9,13 @@ let collectionData = null;
 function renderCollection(data) {
   collectionData = data;
   const editor = $('collection-editor');
+  if (!editor.__dirtyWired) {
+    editor.__dirtyWired = true;
+    editor.addEventListener('input', () => setEditorDirty(true));
+    editor.addEventListener('change', () => setEditorDirty(true));
+  }
   editor.innerHTML = '';
-  panelHeading(editor, data.name, 'Collection · ' + data.requestCount + ' request(s)');
+  panelHeading(editor, data.name, 'Collection · ' + data.requestCount + ' request(s)', '📦');
 
   tabbedEditor(editor, [
     { id: 'overview', label: 'Overview', render: (pane) => {
@@ -31,11 +36,13 @@ function renderCollection(data) {
   ]);
 
   const actions = document.createElement('div'); actions.className = 'panel-actions';
-  const save = document.createElement('button'); save.className = 'primary'; save.textContent = 'Save collection';
+  const save = document.createElement('button'); save.className = 'primary'; save.textContent = 'Save Collection';
   save.addEventListener('click', () => saveCollection().catch((error) => showStatus(String(error), true)));
   const run = document.createElement('button'); run.className = 'secondary'; run.textContent = 'Run collection';
+  run.prepend(window.hfIcon('run-all', { size: 14 }));
   run.addEventListener('click', () => runCollection().catch((error) => showStatus(String(error), true)));
   actions.append(save, run); editor.appendChild(actions);
+  setEditorDirty(false);
 }
 
 async function saveCollection() {

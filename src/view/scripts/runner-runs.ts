@@ -1,4 +1,9 @@
 export const RUNNER_RUNS_SCRIPT = `
+function setRequestLoading(loading) {
+  const overlay = $('request-loading-overlay');
+  if (overlay) overlay.classList.toggle('hidden', !loading);
+}
+
 async function runSelected() {
   if (!state.selectedId) return;
   const payload = {
@@ -14,32 +19,36 @@ async function runSelected() {
   };
   const scripts = collectMountedScripts();
   if (scripts) payload.scripts = scripts;
-  payload.body = collectRequestBody();
+  const requestType = currentRequestType();
+  payload.requestType = requestType;
+  if (requestType === 'websocket') {
+    payload.method = 'GET';
+    payload.websocket = collectWebSocketConfig();
+  } else {
+    payload.body = collectRequestBody();
+  }
   const runButton = $('run');
   runButton.disabled = true;
   runButton.textContent = 'Running…';
+  setRequestLoading(true);
   try {
     state.response = await api('/api/run', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
     });
-    state.responseTab = 'body';
-    if (Array.isArray(state.response.consoleOutput)) {
-      for (const line of state.response.consoleOutput) {
-        setRunOutput(line, 'info');
-      }
+    state.responseTab = requestType === 'websocket' ? 'frames' : 'body';
+    const channelEntries = Array.isArray(state.response.consoleLog) ? state.response.consoleLog : [];
+    for (const entry of channelEntries) {
+      setRunOutput(entry.line, entry.level, entry.timestamp);
     }
-    setRunOutput(
-      payload.method + ' ' + payload.url + ' → ' + state.response.status + ' (' + (state.response.responseTime ?? state.response.duration) + 'ms)',
-      state.response.ok ? 'info' : 'warn',
-    );
   } catch (error) {
     state.response = { error: String(error && error.message ? error.message : error) };
     setRunOutput(state.response.error, 'error');
   } finally {
+    setRequestLoading(false);
     runButton.disabled = false;
-    runButton.textContent = 'Run request';
+    runButton.textContent = 'Send';
     renderResponse();
   }
 }

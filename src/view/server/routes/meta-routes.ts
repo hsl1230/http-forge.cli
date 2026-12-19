@@ -3,6 +3,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { sendJson, readJsonObject } from '../../common/http-helpers';
 import { buildSuiteTree, mapCollectionItems } from '../../common/workspace-tree';
 import { flattenRequests } from '@http-forge/core';
+import type { ViewerConsoleLog } from '../viewer-console';
 
 export interface MetaRouteContext {
   container: ServiceContainer;
@@ -11,6 +12,8 @@ export interface MetaRouteContext {
   selectedEnvironment: string | undefined;
   variableKeys: Set<string>;
   collectionList: () => unknown[];
+  /** Bounded host console buffer polled by the runner page. */
+  consoleLog?: ViewerConsoleLog;
   sendJson: (res: ServerResponse, status: number, body: unknown) => void;
   readJsonObject: (req: IncomingMessage) => Promise<Record<string, unknown>>;
 }
@@ -27,6 +30,12 @@ export async function handleMetaRoutes(
 
   if (pathname === '/health') {
     sendJson(res, 200, { status: 'ok', collection: collection.name, requests: flattenRequests(collection).length, environments: environments.length });
+    return true;
+  }
+
+  if (pathname === '/api/console/logs' && req.method === 'GET') {
+    const since = Number(url.searchParams.get('since') ?? '0');
+    sendJson(res, 200, ctx.consoleLog?.snapshot(Number.isFinite(since) ? since : 0) ?? { entries: [], total: 0 });
     return true;
   }
 

@@ -20,8 +20,8 @@ Run API tests in CI/CD, launch the standalone UI, and let your AI agent drive th
 
 Built for Postman-compatible workflows: import Postman collections/environments and run them with Postman-style scripting and assertions. Supports WebSocket and Socket.IO requests headlessly.
 
-For the full interactive experience, run `http-forge launch`.
-The launcher ensures VS Code, the HTTP Forge extension, and GitHub Copilot are installed in the target profile before opening it.
+For the full interactive experience, run `http-forge launch` (opens the local web workbench).
+With `--vscode`, the launcher ensures VS Code, the HTTP Forge extension, and GitHub Copilot are installed in the target profile before opening it.
 Marketplace: [HTTP Forge](https://marketplace.visualstudio.com/items?itemName=henry-huang.http-forge)
 
 ## Who It Is For
@@ -73,8 +73,28 @@ http-forge discover --path ./backend --output json
 # Build a source-agnostic inventory (code + OpenAPI + HAR + cURL + collections)
 http-forge inventory build --path ./backend --openapi ./openapi.yaml --out .http-forge/inventory.json
 
-# Capture browser traffic into a HAR file (requires Playwright)
+# Capture browser traffic into a HAR file (requires Playwright; API-only by default)
 http-forge capture --url http://localhost:3000 --out capture.har
+# Filter captured URLs by text
+http-forge capture --url http://localhost:3000 --filter "api.example.com" --out capture.har
+# Keep all resources including images/scripts/CSS/documents
+http-forge capture --url http://localhost:3000 --all --out everything.har
+
+# Capture and import (matched requests become history; unmatched create a collection with assertions)
+http-forge capture --url http://localhost:3000 --generate --name "Checkout API"
+http-forge capture --url http://localhost:3000 --run
+
+# Serve a local mock API from a collection, OpenAPI spec, or a description
+http-forge mock --collection "Payments API" --port 3001 --ai
+http-forge mock --spec ./openapi.yaml
+http-forge mock --intent "A todo list API with list, create and delete"
+
+# Scaffold a workspace with templates (default, examples, openapi)
+http-forge init --template examples
+
+# List or print workspace skills (.http-forge/skills/)
+http-forge skills list
+http-forge skills run generate-tests
 
 # Generate static HTML docs for a collection
 http-forge docs --collection "My API" --out .http-forge/docs/my-api
@@ -89,6 +109,8 @@ http-forge qa --path ./backend --collection "My API" --base-url http://localhost
 http-forge refresh-agents-md --apply
 http-forge generate-ai-config --tool all --apply
 ```
+
+Add `--agent` to any `run` mode (`request`, `collection`, `folder`, `suite`) for LLM-friendly JSON output with `summary`, `failedRequests`, and `nextSteps`.
 
 ### The HTTP Forge loop (AI-driven)
 
@@ -121,7 +143,7 @@ http-forge run collection "MyApi" --env staging --exit-code
 # 1) Install
 npm install --global @http-forge/cli
 
-# 2) Launch standalone HTTP Forge UI
+# 2) Launch the local web workbench
 http-forge launch
 
 # 3) Import a Postman collection
@@ -156,7 +178,7 @@ npm run build
 
 | Command | Purpose |
 |---|---|
-| `http-forge launch` | Launch standalone HTTP Forge UI (`--test`, `--dev`, `--both`) |
+| `http-forge launch` | Launch HTTP Forge — web workbench by default (`--vscode` for the VS Code profile launcher) |
 | `http-forge run ...` | Run a request, folder, collection, or suite |
 | `http-forge mcp ...` | Start/stop/status for MCP server |
 | `http-forge list ...` | List collections, suites, requests, folders, environments |
@@ -164,9 +186,13 @@ npm run build
 | `http-forge import ...` | Import collections and Postman environment files |
 | `http-forge generate-collection` | Alias for `import collection` (supports `--from-discovery`) |
 | `http-forge inventory <build\|add\|list>` | Build, merge, or inspect a source-agnostic API inventory |
-| `http-forge capture ...` | Record browser traffic into a HAR file (requires Playwright) |
+| `http-forge init ...` | Scaffold a workspace (`--template default\|examples\|openapi`, `--examples`) |
+| `http-forge mock ...` | Serve a local mock API from a collection, OpenAPI spec, or description |
+| `http-forge skills ...` | List or print AI skills from `.http-forge/skills/` |
+| `http-forge capture ...` | Record browser traffic into a HAR file (API-only by default; `--all`, `--filter <text>`); `--generate`/`--run` also import matched captures as history and run a new collection for unmatched captures (requires Playwright) |
+| `http-forge generate-from-har ...` | Import a HAR archive: matched captures become request history under the host-matching environment; unmatched captures create a collection (`--assertions` to derive assertions) |
 | `http-forge docs ...` | Generate static HTML documentation for a collection |
-| `http-forge view ...` | Serve a local read-only web viewer + request runner |
+| `http-forge view ...` | Serve the local web workbench: docs, request runner, and suite editor |
 | `http-forge generate ...` | Generate typed TypeScript API clients from collections |
 | `http-forge architect ...` | Design a complete REST API from a natural-language intent |
 | `http-forge qa ...` | One-shot API quality gate: discover, generate, run, report |
@@ -196,7 +222,7 @@ folder. Legacy flat `{suite-id}.suite.json` files still load.
 
 ## Design an API from a Natural-Language Intent
 
-`http-forge architect` designs a complete REST API from a plain-English intent — endpoints, DTOs, and auth — then generates the full test suite, runnable flow, docs, and a round-trip OpenAPI export in one flow:
+`http-forge architect` designs a complete REST API from a plain-English intent — endpoints, DTOs, and auth — then generates the full test suite, workflow chains, docs, a legacy `.flow.js` artifact, and a round-trip OpenAPI export in one flow:
 
 ```bash
 # Design an API (persists the collection; prints the reviewable package)
@@ -208,7 +234,7 @@ http-forge architect "a todo list" --name "Todo API" \
   --flow-out ./todo.flow.js --docs-out ./todo.md --openapi-out ./todo.openapi.json
 ```
 
-Requires an AI provider (`OPENAI_API_KEY` or `ANTHROPIC_API_KEY`). All generated artifacts are tagged `ai_generated: true` so the Phase 2b drift machinery keeps them honest when your code changes.
+Requires an AI provider (`OPENAI_API_KEY` or `ANTHROPIC_API_KEY`). All generated artifacts are tagged `ai_generated: true` so the Phase 2b drift machinery keeps them honest when your code changes. The `.flow.js` output is a legacy artifact: the standalone `http-forge.flow` runner is archived, so execute the persisted suite with `http-forge run`.
 
 ## QA Check Your Backend in One Shot
 
@@ -249,23 +275,42 @@ Migration notes from `http-forge-codegen` are in [docs/cli-reference.md](docs/cl
 
 ## Launch Modes
 
+`http-forge launch` opens the **local web workbench** by default — the same
+viewer as `http-forge view`, with the browser opened for you. Use `--vscode`
+when you want the VS Code profile launcher instead.
+
 ```bash
-# Default: standalone HTTP Forge profile
+# Default: local web workbench (opens /runner.html)
 http-forge launch
 
-# Use your normal VS Code profile
-http-forge launch --dev
+# Launch the VS Code test profile
+http-forge launch --vscode --test
 
-# Open both test and dev profiles
-http-forge launch --both
+# Launch with your normal VS Code profile (all extensions)
+http-forge launch --vscode --dev
 
-# Open a workspace path
-http-forge launch --dev /path/to/workspace
+# Launch both VS Code profiles
+http-forge launch --vscode --both
+
+# Clone the examples workspace and serve it in the workbench
+http-forge launch --examples
+
+# Clone the examples workspace and open it in VS Code (test profile)
+http-forge launch --examples --vscode
+
+# Open a specific workspace path (viewer); VS Code with --vscode
+http-forge launch /path/to/workspace
+http-forge launch --vscode --dev /path/to/workspace
 ```
 
-Use `http-forge launch` when you want the standalone HTTP Forge UI from terminal.
+`--test`, `--dev`, `--both`, and `--examples` imply `--vscode`. Viewer options
+(`--collection`, `--env`, `--host`, `--port`, `--no-open`) mirror
+`http-forge view`.
 
-The launcher auto-detects OS/shell and picks the matching script:
+Viewer mode requires at least one collection in the workspace; otherwise it
+prints next steps (`http-forge launch --examples` or `http-forge init`).
+
+In VS Code mode, the launcher auto-detects OS/shell and picks the matching script:
 - Linux/macOS: `scripts/http-forge.sh` via `/bin/bash`
 - Windows Git Bash (MSYS/MinGW, `MSYSTEM`/`SHELL`/`BASH_VERSION`): `scripts/http-forge.sh` via `bash` (Windows path converted to `/c/...` for MSYS)
 - Windows cmd / PowerShell: `scripts/http-forge.bat` via `cmd.exe /d /s /c call`
@@ -300,6 +345,95 @@ http-forge run folder "Auth/Login" --collection "my-api" --env dev
 
 If a folder name itself contains `/`, keep folder levels separated with ` / ` in the CLI input. Example: `http-forge run folder "agl-page-composition / TRAY/EPG / AVS5-5304 - TRAY/EPG" --collection "reg-agl-sq5"`.
 
+## Local Web Workbench (`view`)
+
+`http-forge view` serves a VS Code-style QA workbench from `localhost` — no
+extension required. It is not read-only: requests and suites can be created,
+edited, saved, and run from the browser.
+
+```bash
+# Start on http://127.0.0.1:4173 (opens /runner.html with --open)
+http-forge view --open
+
+# Pick the initially selected collection and environment
+http-forge view --collection "Payments API" --env staging --port 8080
+
+# Allow another machine on the LAN to reach it (prints a security warning)
+http-forge view --host 0.0.0.0
+```
+
+**Pages**
+
+- `/` — workspace documentation index listing **every collection** with its
+  request count, linking to per-collection docs and per-request detail pages.
+- `/runner.html` — the workbench. It opens on a welcome pane; pick a request or
+  suite from the tree to start. Layout: workspace trees on the left, tabbed
+  request/editor host on the top right, HTTP Forge console on the bottom right
+  (all three panes resizable).
+- Embedded editor pages: `collection.html`, `folder.html`, `suite.html`,
+  `environment.html` (collection/folder overview, variables, authorization,
+  scripts; extension-style suite editor).
+
+**Runner**
+
+- Extension-parity request tabs: Params, Authorization, Headers, Body, Scripts,
+  Settings; response tabs: Body, Headers, Cookies, Sent Request, Tests, Raw
+  (plus **Frames** for WebSocket/Socket.IO runs). Script logs stream to the
+  HTTP Forge console pane.
+- Body tab supports `none`, `form-data`, `x-www-form-urlencoded`, `raw`
+  (JSON/Text/XML/HTML/JavaScript), `binary`, and `GraphQL` (Query/Variables),
+  with structured editors and content-type handling. GraphQL adds **Fetch
+  Schema** (introspection via core `GraphQLSchemaService`, resolving
+  `{{variables}}` in the URL/headers), an operation selector sent as
+  `operationName`, a searchable type explorer, and schema-aware completion.
+- Request-type selector for HTTP, WebSocket, and Socket.IO. WebSocket requests
+  hide the method/body panes, force `GET`, and add a Messages pane
+  (subprotocols, saved text/binary messages, Socket.IO namespace/handshake
+  path/client version/transports/auth payload/event listeners) plus connection
+  settings (handshake timeout, frame collection timeout, reconnect
+  attempts/interval, max message size). Save persists `requestType` +
+  `websocket`; Run executes unsaved configuration headlessly and renders the
+  `{protocol, frames, close}` transcript in the Frames tab. Switching back to
+  HTTP clears the stored socket configuration.
+- Monaco script editors (lazy CDN load, textarea fallback) with
+  `http-forge-globals.d.ts` IntelliSense.
+- Context-aware completion for URL, query/header names, variables, and common
+  `pm` APIs (`Ctrl/Cmd+Space`).
+- History modal per request backed by `.http-forge/.cache/histories`
+  (View/Replay), same format as the VS Code extension.
+- Import from the Collections toolbar or context menu (Postman / HTTP Forge
+  JSON, OpenAPI JSON/YAML, HAR, cURL; auto-detected) and export (Postman,
+  OpenAPI JSON/YAML, or a single REST Client `.http` file).
+
+**Suites**
+
+- Extension-style suite editor with a foldable flow-node tree, typed
+  node editors, request snapshots, and `suite` nodes that reference external
+  suites (Suite Ref autocomplete + validation).
+- Live run progress and incremental results; HTML/JUnit export; results,
+  statistics (HTTP round-trip percentiles), and history tabs; windowed result
+  rendering above 300 rows.
+- **Run selected suites** (ctrl/cmd multi-select) and **Run all suites in
+  folder** (nested folders included) build the same temporary composite plans
+  as VS Code, with folder `_setup`/`_teardown` hooks.
+
+**Options**
+
+| Option | Purpose |
+|---|---|
+| `--collection <ref>` | Initially selected collection (id, slug, or name) |
+| `--workspace <path>` | Workspace folder (default `$HTTP_FORGE_WORKSPACE` or cwd) |
+| `--env <name>` | Initial runner environment |
+| `--host <host>` | Bind host (default `127.0.0.1`) |
+| `--port, -p <port>` | Bind port (default `4173`; `0` picks a free port) |
+| `--open` | Open the runner in the default browser |
+
+The server binds to loopback with a host-header guard. Binding to a non-loopback
+host prints a warning because anyone who can reach the port can execute requests.
+For TLS-inspecting proxies, set `HTTP_FORGE_CA_CERT` (or `request.tls.caPath`) to
+append a private root CA — see
+[docs/cli-reference.md](docs/cli-reference.md#corporate-tls-inspection--private-cas-windows).
+
 ## CI/CD Example
 
 ```bash
@@ -327,6 +461,7 @@ http-forge mcp start --port 3201
 ## Detailed Docs
 
 - Full CLI reference: `docs/cli-reference.md`
+- Capture — Browser Traffic to API Tests: `docs/capture.md`
 - CI guide: `docs/ci-guide.md`
 - Example workflow: `docs/ci-example.yml`
 - HTTP Forge docs: https://github.com/hsl1230/http-forge/tree/main/docs/user-guide

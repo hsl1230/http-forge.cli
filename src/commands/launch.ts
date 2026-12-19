@@ -2,6 +2,8 @@ import { spawn, execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { parseViewArgs } from '../view/common/view-args';
+import { startViewer } from '../view/server/viewer-server';
 
 const EXAMPLES_REPO_URL = 'https://github.com/hsl1230/http-forge.examples.git';
 const EXAMPLES_ALIASES = new Set<string>([
@@ -135,40 +137,123 @@ function quoteForCmdArg(arg: string): string {
 
 export { isGitBashOnWindows, isPowerShellOnWindows, detectWindowsShell, resolveLauncherScript, toPosixForGitBash };
 
-export async function handleLaunch(args: string[]): Promise<void> {
-  const { scriptPath, platform, shell } = resolveLauncherScript() as { scriptPath: string; platform: 'win32' | 'unix'; shell?: string };
+/** Profile-mode flags that force the VS Code launcher. */
+const PROFILE_MODE_FLAGS = new Set(['--test', '--dev', '--both']);
+/** Flags understood only by `launch` (never forwarded to the launcher script). */
+const LAUNCH_ONLY_FLAGS = new Set(['--vscode', '--view', '--no-open']);
+/** View/launch flags that consume the following argument as their value. */
+const VALUE_FLAGS = new Set(['--collection', '-c', '--workspace', '--host', '--port', '-p', '--env', '--environment']);
 
-  if (args.includes('--help') || args.includes('-h')) {
-    console.log(`
-HTTP Forge Launcher (from CLI)
+/**
+ * First non-flag argument that is not the value of a known value flag.
+ * `launch [workspace-path]` historically accepted a positional path; the
+ * viewer path keeps that behaviour.
+ */
+function positionalWorkspace(args: string[]): string | undefined {
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i];
+    if (VALUE_FLAGS.has(arg)) {
+      i++;
+      continue;
+    }
+    if (arg.startsWith('-')) continue;
+    return arg;
+  }
+  return undefined;
+}
+
+function printLaunchHelp(): void {
+  console.log(`
+HTTP Forge Launcher
 
 USAGE:
   http-forge launch [options] [workspace-path]
+  http-forge launch --vscode [--test|--dev|--both|--examples]
+
+By default, \`launch\` starts the local web workbench (same as \`http-forge view\`)
+and opens it in the browser. Use --vscode for the VS Code profile launcher.
 
 OPTIONS:
-  --test   Launch HTTP Forge profile (isolated, default)
-  --dev    Launch Default profile (all VS Code extensions)
-  --both       Launch two instances: test + dev
-  --examples   Clone http-forge.examples and open it (test mode)
-               Aliases: --with-examples, --clone-examples
-  --help       Show this help
+  --vscode     Use the VS Code launcher (test/dev/both profiles)
+  --view       Force the web workbench (default)
+  --test       [VS Code] Launch HTTP Forge profile (isolated)
+  --dev        [VS Code] Launch Default profile (all VS Code extensions)
+  --both       [VS Code] Launch two instances: test + dev
+  --examples   Clone http-forge.examples and open it. With --vscode it opens
+               the test profile; otherwise it serves the cloned workspace in
+               the web workbench. Aliases: --with-examples, --clone-examples
+  --workspace <path>  Workspace folder (viewer; default $HTTP_FORGE_WORKSPACE or cwd)
+  --collection <ref>  Initially selected collection (viewer)
+  --env <name>        Initial runner environment (viewer)
+  --host <host>       Viewer bind host (default 127.0.0.1)
+  --port, -p <port>   Viewer bind port (default 4173)
+  --open              Open the viewer in the browser (default for launch)
+  --no-open           Do not open the browser (viewer)
+  --help              Show this help
 
 NOTES:
-  - Detects your shell/OS and picks the matching launcher automatically.
-  - Installs GitHub Copilot + Copilot Chat alongside HTTP Forge (idempotent).
-  - On Windows Git Bash this runs scripts/http-forge.sh via bash.
-  - On Windows cmd/powershell this runs scripts/http-forge.bat via cmd.exe.
-  - On Linux/macOS this runs scripts/http-forge.sh via bash.
+  - The VS Code launcher detects your shell/OS and picks the matching script.
+  - The VS Code launcher installs GitHub Copilot + Copilot Chat alongside
+    HTTP Forge (idempotent).
+  - Viewer options mirror \`http-forge view\`.
 `);
+}
 
-    return;
+/** Start the local web workbench (default `launch` behaviour). */
+async function launchViewer(args: string[]): Promise<void> {
+  const wantsExamples = args.some((a) => EXAMPLES_ALIASES.has(a));
+  const cleaned = args.filter((a) => !LAUNCH_ONLY_FLAGS.has(a) && !EXAMPLES_ALIASES.has(a));
+  const parsed = parseViewArgs(cleaned);
+
+  let workspace = positionalWorkspace(args);
+  if (wantsExamples) {
+    const dest = ensureExamplesCloned(defaultExamplesDir());
+    ensureDemoEnvActive(dest);
+    workspace = dest;
   }
+  if (workspace && !cleaned.includes('--workspace')) {
+    parsed.workspace = workspace;
+  }
+  parsed.open = !args.includes('--no-open');
+
+  try {
+    await startViewer(parsed);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    if (/No collections found/i.test(message)) {
+      throw new Error(
+        `${message}\nFirst run? Try "http-forge launch --examples" to clone the examples workspace, ` +
+        `or "http-forge init" to create the workspace layout.`
+      );
+    }
+    throw error;
+  }
+}
+
+/** Launch VS Code with a test/dev/both profile (legacy behaviour). */
+async function launchVscode(args: string[]): Promise<void> {
+  const { scriptPath, platform, shell } = resolveLauncherScript() as { scriptPath: string; platform: 'win32' | 'unix'; shell?: string };
 
   const wantsExamples = args.some((a) => EXAMPLES_ALIASES.has(a));
   const hasModeFlag = args.some((a) => a === '--test' || a === '--dev' || a === '--both');
 
-  // Strip the examples flag so the underlying launcher script never sees it.
-  let processedArgs = args.filter((a) => !EXAMPLES_ALIASES.has(a));
+  // Strip launcher-only and examples flags so the underlying script never sees them.
+  let processedArgs = args.filter((a) => !EXAMPLES_ALIASES.has(a) && !LAUNCH_ONLY_FLAGS.has(a));
+
+  // The launcher accepts a positional workspace path, not `--workspace`.
+  // `--examples` supplies its own path, so a mapped workspace is dropped then.
+  const wsIndex = processedArgs.indexOf('--workspace');
+  let mappedWorkspace: string | undefined;
+  if (wsIndex >= 0) {
+    mappedWorkspace = processedArgs[wsIndex + 1];
+    processedArgs.splice(wsIndex, mappedWorkspace === undefined ? 1 : 2);
+  }
+
+  const viewerOnly = ['--collection', '-c', '--env', '--environment', '--host', '--port', '-p', '--open', '--no-open'];
+  const unsupported = processedArgs.find((arg) => viewerOnly.includes(arg));
+  if (unsupported) {
+    throw new Error(`${unsupported} only applies to the web workbench; drop it or use --view instead of --vscode.`);
+  }
 
   if (wantsExamples) {
     const dest = ensureExamplesCloned(defaultExamplesDir());
@@ -177,6 +262,8 @@ NOTES:
       processedArgs = ['--test', ...processedArgs];
     }
     processedArgs = [...processedArgs, dest];
+  } else if (mappedWorkspace) {
+    processedArgs.push(mappedWorkspace);
   }
 
   const modeArgs = processedArgs.length === 0 ? ['--test'] : processedArgs;
@@ -215,4 +302,25 @@ NOTES:
       }
     });
   });
+}
+
+export async function handleLaunch(args: string[]): Promise<void> {
+  if (args.includes('--help') || args.includes('-h')) {
+    printLaunchHelp();
+    return;
+  }
+
+  const wantsVscode = args.includes('--vscode') || args.some((a) => PROFILE_MODE_FLAGS.has(a));
+  const wantsView = args.includes('--view');
+
+  if (wantsVscode && wantsView) {
+    throw new Error('--view and --vscode are mutually exclusive; omit --view or pass one of them.');
+  }
+
+  if (wantsVscode) {
+    await launchVscode(args);
+    return;
+  }
+
+  await launchViewer(args);
 }

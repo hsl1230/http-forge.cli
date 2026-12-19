@@ -1,7 +1,7 @@
 /**
  * architect command — design a complete API from a natural-language intent
  * (Phase 4 / Layer 8). One flow: intent → designed OpenAPI spec → collection →
- * test suite + flow + workflow chains + docs + round-trip OpenAPI export.
+ * test suite + legacy flow artifact + workflow chains + docs + round-trip OpenAPI export.
  *
  *   http-forge architect "I need a shopping cart"
  *   http-forge architect "a todo list" --name "Todo API" --base-url https://api.todo.dev --apply
@@ -186,7 +186,7 @@ Options:
   --base-url <url>        Base URL for the designed API (default: http://localhost:3000)
   --env <name>            Environment name to create with the server URL (optional)
   --apply                 Persist the generated suite and write byproduct files
-  --flow-out <path>       Write the generated .flow.js artifact (requires --apply)
+  --flow-out <path>       Write the legacy .flow.js artifact (requires --apply)
   --docs-out <path>       Write the generated markdown docs (requires --apply)
   --openapi-out <path>    Write the round-trip OpenAPI document (requires --apply)
   --output json|table     Output format (default: json)

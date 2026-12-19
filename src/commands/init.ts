@@ -1,15 +1,17 @@
 import * as fs from 'fs';
 import * as path from 'path';
-import { ensureAgentsMdFile, AGENTS_MD_VERSION } from '@http-forge/core';
+import { createNodeContainer, ensureAgentsMdFile } from '@http-forge/core';
+
+type WorkspaceTemplate = 'default' | 'examples' | 'openapi';
 
 export async function handleInit(args: string[]): Promise<void> {
   let workspace = process.cwd();
-  let template = 'default';
+  let template: WorkspaceTemplate = 'default';
   let examples = false;
 
   for (let i = 0; i < args.length; i++) {
     if (args[i] === '--workspace' && i + 1 < args.length) workspace = args[++i];
-    else if (args[i] === '--template' && i + 1 < args.length) template = args[++i];
+    else if (args[i] === '--template' && i + 1 < args.length) template = parseTemplate(args[++i]);
     else if (args[i] === '--examples') examples = true;
     else if (args[i] === '--help' || args[i] === '-h') {
       console.log(`
@@ -20,12 +22,15 @@ Scaffold a new HTTP Forge workspace.
 Options:
   --workspace <path>   Workspace folder (default: cwd)
   --template <name>    Template: default, examples, openapi (default: default)
-  --examples           Include example collections and suites
+  --examples           Include example collections and suites (same as --template examples)
   -h, --help           Show this help
 `);
       return;
     }
   }
+
+  // --examples is a shorthand for the examples template.
+  if (examples && template === 'default') template = 'examples';
 
   const forgeDir = path.join(workspace, '.http-forge');
   const assetsDir = path.join(workspace, '.http-forge', 'assets');
@@ -79,10 +84,123 @@ Options:
     fs.writeFileSync(skillsReadme, '# AI Agent Skills\n\nDrop markdown skill files here. Skills are reusable AI workflow templates.\nSee .http-forge/AGENTS.md for the skill format.\n', 'utf-8');
   }
 
+  if (template === 'examples') {
+    await seedExamples(workspace);
+  } else if (template === 'openapi') {
+    seedOpenApiTemplate(forgeDir);
+  }
+
   console.log(`HTTP Forge workspace initialized at: ${workspace}`);
   console.log(`  .http-forge/AGENTS.md  — AI agent guide`);
   console.log(`  assets/collections/     — collections`);
   console.log(`  assets/environments/    — environments (dev.json created)`);
   console.log(`  assets/suites/          — test suites`);
   console.log(`  .http-forge/knowledge/ — business context for AI`);
+  if (template === 'examples') {
+    console.log('  Example collection "Example API" and suite "Example Suite" created.');
+  } else if (template === 'openapi') {
+    console.log('  Starter OpenAPI spec created at .http-forge/openapi/starter.json');
+  }
+}
+
+function parseTemplate(value: string): WorkspaceTemplate {
+  const normalized = value.trim().toLowerCase();
+  if (normalized === 'examples' || normalized === 'example') return 'examples';
+  if (normalized === 'openapi') return 'openapi';
+  return 'default';
+}
+
+/**
+ * Seed a runnable example: one collection with two requests and one suite that
+ * references the list request. Idempotent — an existing example is left alone.
+ */
+async function seedExamples(workspace: string): Promise<void> {
+  const container = createNodeContainer(workspace);
+  try {
+    const collectionService = container.collection;
+
+    let collection = collectionService
+      .getAllCollections()
+      .find((candidate) => candidate.name === 'Example API');
+
+    if (!collection) {
+      collection = await collectionService.createCollection('Example API');
+      await collectionService.createRequest({
+        collectionId: collection.id,
+        name: 'List users',
+        method: 'GET',
+        url: '{{base_url}}/users',
+      });
+      await collectionService.createRequest({
+        collectionId: collection.id,
+        name: 'Create user',
+        method: 'POST',
+        url: '{{base_url}}/users',
+        headers: [{ key: 'Content-Type', value: 'application/json', enabled: true }],
+        body: { type: 'raw', format: 'json', content: JSON.stringify({ name: 'Ada' }, null, 2) },
+      });
+    }
+
+    const suites = await container.testSuite.getAllSuites();
+    if (suites.some((suite) => suite.name === 'Example Suite')) return;
+
+    const requests = collection.items.filter((item) => item.type === 'request');
+    const target =
+      requests.find((item) => item.name === 'List users') ?? requests[0];
+    if (!target) return;
+
+    const suite = await container.testSuite.createSuite('Example Suite');
+    suite.description = 'Runs the example List users request.';
+    suite.nodes = [
+      {
+        type: 'request',
+        request: {
+          collectionId: collection.id,
+          collectionName: collection.name,
+          requestId: target.id,
+          name: target.name,
+          method: target.method ?? 'GET',
+          folderPath: '',
+        },
+      },
+    ];
+    await container.testSuite.updateSuite(suite);
+  } finally {
+    container.dispose();
+  }
+}
+
+/** Write a minimal OpenAPI 3.0 starter spec for the openapi template. */
+function seedOpenApiTemplate(forgeDir: string): void {
+  const openApiDir = path.join(forgeDir, 'openapi');
+  const target = path.join(openApiDir, 'starter.json');
+  if (fs.existsSync(target)) return;
+  fs.mkdirSync(openApiDir, { recursive: true });
+  const spec = {
+    openapi: '3.0.3',
+    info: { title: 'Starter API', version: '1.0.0' },
+    servers: [{ url: 'http://localhost:3000' }],
+    paths: {
+      '/health': {
+        get: {
+          operationId: 'getHealth',
+          summary: 'Health check',
+          responses: {
+            '200': {
+              description: 'Service is healthy',
+              content: {
+                'application/json': {
+                  schema: {
+                    type: 'object',
+                    properties: { status: { type: 'string', example: 'ok' } },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+  };
+  fs.writeFileSync(target, JSON.stringify(spec, null, 2), 'utf-8');
 }

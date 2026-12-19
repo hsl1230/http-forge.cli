@@ -177,7 +177,11 @@ function mountMonacoEditor(container, id, initial, language, attachCompletionFn)
       scrollBeyondLastLine: false,
       wordWrap: 'on',
     });
-    editor.onDidChangeModelContent(() => { textarea.value = editor.getValue(); });
+    editor.onDidChangeModelContent(() => {
+      textarea.value = editor.getValue();
+      if (container.__suppressMonacoChange) return;
+      textarea.dispatchEvent(new Event('input', { bubbles: true }));
+    });
     container.__monacoEditor = editor;
     textarea.style.display = 'none';
     wrapper.style.display = '';

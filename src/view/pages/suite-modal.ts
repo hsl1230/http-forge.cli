@@ -4,23 +4,33 @@ function parseMs(value) {
   return Number.isFinite(parsed) ? parsed : 0;
 }
 
+function formatHistoryDuration(ms) {
+  if (ms < 1000) return ms + 'ms';
+  if (ms < 60000) return (ms / 1000).toFixed(1) + 's';
+  const minutes = Math.floor(ms / 60000);
+  const seconds = ((ms % 60000) / 1000).toFixed(0);
+  return minutes + 'm ' + seconds + 's';
+}
+
 function renderSummaryCards(summary) {
   const cards = $('summary-cards');
   cards.hidden = false;
   cards.innerHTML = '';
-  const add = (label, value) => {
-    const card = document.createElement('div'); card.className = 'summary-card';
+  const add = (label, value, kind, id) => {
+    const card = document.createElement('div');
+    card.className = 'summary-card' + (kind ? ' ' + kind : '');
+    if (id) card.id = id;
     const v = document.createElement('div'); v.className = 'value'; v.textContent = String(value);
     const l = document.createElement('div'); l.className = 'label'; l.textContent = label;
     card.append(v, l); cards.appendChild(card);
   };
-  add('Passed', summary.passed || 0);
-  add('Failed', summary.failed || 0);
-  add('Warned', summary.warned || 0);
-  add('Skipped', summary.skipped || 0);
-  add('Total', summary.total ?? summary.totalRequests ?? 0);
   const total = summary.total ?? summary.totalRequests ?? 0;
-  add('Pass rate', total ? Math.round((((summary.passed || 0) + (summary.warned || 0)) / total) * 100) + '%' : '0%');
+  add('Passed', summary.passed || 0, 'success', 'summary-passed');
+  add('Failed', summary.failed || 0, 'error', 'summary-failed');
+  add('Warned', summary.warned || 0, 'warned', 'summary-warned');
+  add('Skipped', summary.skipped || 0, 'warning', 'summary-skipped');
+  add('Pass Rate', total ? Math.round((((summary.passed || 0) + (summary.warned || 0)) / total) * 100) + '%' : '0%', null, 'summary-pass-rate');
+  add('Duration', summary.totalDuration !== undefined && summary.totalDuration !== null ? formatHistoryDuration(summary.totalDuration) : '', null, 'summary-duration');
 }
 
 let modalResult = null;
@@ -145,10 +155,10 @@ function renderTestSummary(counts) {
   box.innerHTML = '';
   const items = [
     ['passed', '✓', 'passed'],
-    ['warned', '⚠', 'warned'],
-    ['failed', '✗', 'failed'],
-    ['skipped', '–', 'skipped'],
   ];
+  if (counts.warned > 0) items.push(['warned', '⚠', 'warned']);
+  items.push(['failed', '✗', 'failed']);
+  if (counts.skipped > 0) items.push(['skipped', '⊘', 'skipped']);
   for (const [key, icon, label] of items) {
     const item = document.createElement('span');
     item.className = 'result-test-summary-item ' + key;
@@ -177,7 +187,7 @@ function renderTestResults(assertions) {
     item.className = 'result-test-item ' + status;
     const icon = document.createElement('span');
     icon.className = 'result-test-icon';
-    icon.textContent = status === 'failed' ? '✗' : status === 'skipped' ? '–' : status === 'warned' ? '⚠' : '✓';
+    icon.textContent = status === 'failed' ? '✗' : status === 'skipped' ? '⊘' : status === 'warned' ? '⚠' : '✓';
     const content = document.createElement('div');
     content.className = 'result-test-content';
     const name = document.createElement('div');

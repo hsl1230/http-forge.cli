@@ -118,6 +118,10 @@ function bodyCompletionProvider(detail) {
       { label: '"key": "value"', insertText: '"key": "value"', detail: 'property' },
     ];
     if (isGraphql) {
+      const schemaNames = Array.isArray(window.__graphqlSchemaNames) ? window.__graphqlSchemaNames : [];
+      for (const name of schemaNames.slice(0, 500)) {
+        snippets.push({ label: name, insertText: name, detail: 'GraphQL schema' });
+      }
       snippets.push(
         { label: 'query', insertText: "query Name {\\n  \\n}", detail: 'GraphQL query' },
         { label: 'mutation', insertText: "mutation Name {\\n  \\n}", detail: 'GraphQL mutation' },

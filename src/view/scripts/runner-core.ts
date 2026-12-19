@@ -1,7 +1,9 @@
+import { ICON_SCRIPT } from '../common/icons';
 import { MONACO_SCRIPT } from '../common/monaco';
 
 export const RUNNER_CORE_SCRIPT = `
 ${MONACO_SCRIPT}
+${ICON_SCRIPT}
 
 const state = {
   workspace: null,
@@ -15,6 +17,7 @@ const state = {
   selectedSuiteIds: [],
   selectedEnvironment: null,
   expanded: new Set(),
+  searchCollapsed: new Set(),
   tabs: [],
   activeTab: null,
   tabSeq: 0,
@@ -28,6 +31,7 @@ const state = {
   tab: 'params',
   responseTab: 'body',
   response: null,
+  graphqlOperationName: '',
   liveRunId: null,
   liveLogIndex: 0,
   liveTimer: null,
@@ -80,7 +84,10 @@ function kvRow(container, key, value, lists) {
   remove.textContent = '×';
   remove.className = 'secondary';
   remove.title = 'Remove';
-  remove.addEventListener('click', () => row.remove());
+  remove.addEventListener('click', () => {
+    row.remove();
+    if (typeof markActiveRequestDirty === 'function') markActiveRequestDirty();
+  });
   row.append(keyInput, valueInput, remove);
   container.appendChild(row);
   return row;
@@ -96,6 +103,7 @@ function kvEditor(container, rows, lists) {
   add.addEventListener('click', () => {
     const row = kvRow(container, '', '', lists);
     container.insertBefore(row, add);
+    if (typeof markActiveRequestDirty === 'function') markActiveRequestDirty();
   });
   container.appendChild(add);
 }
@@ -178,6 +186,20 @@ function collectKvEntries(container) {
   return out;
 }
 
+function requestIconInfo(node) {
+  if (node && node.requestType === 'websocket') {
+    return { name: 'radio-tower', color: 'var(--chart-blue)' };
+  }
+  switch (String((node && node.method) || 'GET').toUpperCase()) {
+    case 'GET': return { name: 'arrow-down', color: 'var(--chart-green)' };
+    case 'POST': return { name: 'arrow-up', color: 'var(--chart-yellow)' };
+    case 'PUT': return { name: 'arrow-swap', color: 'var(--chart-orange)' };
+    case 'PATCH': return { name: 'edit', color: 'var(--chart-purple)' };
+    case 'DELETE': return { name: 'trash', color: 'var(--chart-red)' };
+    default: return { name: 'circle', color: '' };
+  }
+}
+
 function nodeMatches(node, query) {
   if (!query) return true;
   if (String(node.name || '').toLowerCase().includes(query)) return true;
@@ -187,7 +209,6 @@ function nodeMatches(node, query) {
 function treeRow(label, options) {
   const row = document.createElement('div');
   row.className = 'tree-row' + (options.selected ? ' selected' : '');
-  row.style.paddingLeft = ((options.level || 0) * 12) + 'px';
   const twisty = document.createElement('span');
   twisty.className = 'tree-twisty';
   twisty.textContent = options.hasChildren ? (options.expanded ? '▾' : '▸') : '';
@@ -198,7 +219,14 @@ function treeRow(label, options) {
     });
   }
   const icon = document.createElement('span');
-  icon.textContent = options.icon || '';
+  icon.className = 'tree-icon';
+  if (options.icon) {
+    if (window.HF_CODICONS && window.HF_CODICONS[options.icon]) {
+      icon.appendChild(window.hfIcon(options.icon, { color: options.iconColor }));
+    } else {
+      icon.textContent = options.icon;
+    }
+  }
   const text = document.createElement('span');
   text.className = 'tree-label';
   text.textContent = label;

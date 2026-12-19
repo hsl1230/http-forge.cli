@@ -1,8 +1,17 @@
-import type { ServiceContainer } from '@http-forge/core';
+import type { ConsoleOutputSource, RequestType, ServiceContainer } from '@http-forge/core';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { runRequest } from '@http-forge/core';
 import { sendJson, readJsonObject, readBody } from '../../common/http-helpers';
-import { toRequestBody, toScripts, toSettings, toStringRecord, toUnknownRecord, HTTP_METHODS } from '../../common/request-mappers';
+import {
+  toRequestBody,
+  toScripts,
+  toSettings,
+  toStringRecord,
+  toUnknownRecord,
+  toWebSocketConfig,
+  HTTP_METHODS,
+} from '../../common/request-mappers';
+import { formatScriptConsoleEntry, type LiveLogEntry } from '../live-console';
 
 export interface RunRouteContext {
   container: ServiceContainer;
@@ -45,11 +54,17 @@ export async function handleRunRoutes(
     sendJson(res, 400, { error: 'Unknown requestId' });
     return true;
   }
-  const method = typeof payload.method === 'string' ? payload.method.toUpperCase() : undefined;
+  const requestType: RequestType | undefined = payload.requestType === 'websocket'
+    ? 'websocket'
+    : (payload.requestType === 'http' ? 'http' : undefined);
+  const method = requestType === 'websocket'
+    ? 'GET'
+    : (typeof payload.method === 'string' ? payload.method.toUpperCase() : undefined);
   if (method !== undefined && !(HTTP_METHODS as readonly string[]).includes(method)) {
     sendJson(res, 400, { error: `Unsupported method "${method}"` });
     return true;
   }
+  const websocket = requestType === 'websocket' ? toWebSocketConfig(payload.websocket) : undefined;
   const urlOverride = typeof payload.url === 'string' && payload.url.trim() ? payload.url.trim() : undefined;
   if (ctx.environments.length === 0) {
     sendJson(res, 400, { error: 'No environments are configured.' });
@@ -67,41 +82,30 @@ export async function handleRunRoutes(
   const bodyOverride = typeof payload.body === 'string'
     ? (payload.body.length > 0 ? payload.body : undefined)
     : toRequestBody(payload.body);
-  const result = await ctx.runWithLock
-    ? await ctx.runWithLock(() => runRequest({
-        workspaceFolder: parsed.workspace,
-        collectionId: target.id,
-        requestId: payload.requestId as string,
-        environment,
-        headers: toStringRecord(payload.headers),
-        query: toStringRecord(payload.query),
-        variables: { ...ctx.sessionVariables, ...toUnknownRecord(payload.variables) },
-        ...(bodyOverride !== undefined ? { body: bodyOverride } : {}),
-        ...(method ? { method } : {}),
-        ...(urlOverride ? { url: urlOverride } : {}),
-        ...(scriptsOverride ? { scripts: scriptsOverride as any } : {}),
-        ...(settingsOverride ? { settings: settingsOverride as any } : {}),
-        include: ['headers', 'cookies', 'tests', 'consoleOutput'],
-        cookieJar: ctx.cookieJar,
-        container: ctx.container,
-      }))
-    : await runRequest({
-        workspaceFolder: parsed.workspace,
-        collectionId: target.id,
-        requestId: payload.requestId as string,
-        environment,
-        headers: toStringRecord(payload.headers),
-        query: toStringRecord(payload.query),
-        variables: { ...ctx.sessionVariables, ...toUnknownRecord(payload.variables) },
-        ...(bodyOverride !== undefined ? { body: bodyOverride } : {}),
-        ...(method ? { method } : {}),
-        ...(urlOverride ? { url: urlOverride } : {}),
-        ...(scriptsOverride ? { scripts: scriptsOverride as any } : {}),
-        ...(settingsOverride ? { settings: settingsOverride as any } : {}),
-        include: ['headers', 'cookies', 'tests', 'consoleOutput'],
-        cookieJar: ctx.cookieJar,
-        container: ctx.container,
-      });
+  const consoleEntries: LiveLogEntry[] = [];
+  const runOptions = {
+    workspaceFolder: parsed.workspace,
+    collectionId: target.id,
+    requestId: payload.requestId as string,
+    environment,
+    headers: toStringRecord(payload.headers),
+    query: toStringRecord(payload.query),
+    variables: { ...ctx.sessionVariables, ...toUnknownRecord(payload.variables) },
+    ...(requestType === 'websocket' ? {} : (bodyOverride !== undefined ? { body: bodyOverride } : {})),
+    ...(method ? { method } : {}),
+    ...(requestType ? { requestType } : {}),
+    ...(websocket ? { websocket } : {}),
+    ...(urlOverride ? { url: urlOverride } : {}),
+    ...(scriptsOverride ? { scripts: scriptsOverride as any } : {}),
+    ...(settingsOverride ? { settings: settingsOverride as any } : {}),
+    include: ['headers', 'cookies', 'tests', 'consoleOutput'],
+    cookieJar: ctx.cookieJar,
+    container: ctx.container,
+    onConsoleOutput: liveConsoleOutputHandler(consoleEntries),
+  };
+  const result = ctx.runWithLock
+    ? await ctx.runWithLock(() => runRequest(runOptions))
+    : await runRequest(runOptions);
 
   if (result && typeof result === 'object' && (result as any).modifiedVariables && typeof (result as any).modifiedVariables === 'object') {
     ctx.setSessionVariables({ ...ctx.sessionVariables, ...(result as any).modifiedVariables });
@@ -159,6 +163,28 @@ export async function handleRunRoutes(
 
   try { await ctx.cookieJar.flush(); } catch { /* ignore */ }
 
-  sendJson(res, 200, result);
+  // `consoleLog` mirrors the extension's channel: each script line carries the
+  // severity parsed from its `[level]` marker and the `[request [phase]]`
+  // source prefix, so the Runner console renders the same entries.
+  const body = result && typeof result === 'object'
+    ? { ...(result as Record<string, unknown>), consoleLog: consoleEntries }
+    : { consoleLog: consoleEntries };
+  sendJson(res, 200, body);
   return true;
+}
+
+/**
+ * Collect script console output as channel entries.
+ *
+ * Mirrors `ConsoleService.logRawLines(output, '<requestName> [<phase>]')` in the
+ * extension: each raw `[level] message` line is unwrapped to its own severity
+ * and prefixed with the request/phase source.
+ */
+function liveConsoleOutputHandler(entries: LiveLogEntry[]): (messages: string[], source: ConsoleOutputSource) => void {
+  return (messages, source) => {
+    const sourceLabel = `${source.requestName} [${source.phase}]`;
+    for (const message of messages) {
+      entries.push(formatScriptConsoleEntry(message, sourceLabel));
+    }
+  };
 }

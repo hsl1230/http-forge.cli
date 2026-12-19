@@ -17,6 +17,7 @@ import {
   handleDiscover,
   handleDocs,
   handleDrift,
+  handleDiagnose,
   handleInventory,
   handleEnv,
   handleEnvImport,
@@ -304,6 +305,14 @@ export async function main(): Promise<void> {
         await handleReview(subArgs);
         break;
 
+      case 'diagnose':
+        if (isHelpFlag(subArgs[0])) {
+          await handleDiagnose(['--help']);
+          break;
+        }
+        await handleDiagnose(subArgs);
+        break;
+
       case 'release-notes':
         if (isHelpFlag(subArgs[0])) {
           await handleReleaseNotes(['--help']);
@@ -393,13 +402,23 @@ COMMANDS:
       --host <addr>       Host to bind to (default: 127.0.0.1)
       --workspace <path>  Workspace folder (default: $HTTP_FORGE_WORKSPACE or cwd)
 
-  launch [options] [path] Launch HTTP Forge in VS Code
+  launch [options] [path] Launch HTTP Forge (web workbench by default)
+    By default, starts the local web workbench (same as "http-forge view")
+    and opens it in the browser.
     Options:
-      --test              Launch with isolated "HTTP Forge" profile (default)
-      --dev               Launch with "Default" profile (all extensions)
-      --both              Launch both profiles side by side
-      --examples          Clone http-forge.examples and open it (test mode)
+      --vscode            Use the VS Code launcher instead of the web workbench
+      --test              [VS Code] Isolated "HTTP Forge" profile
+      --dev               [VS Code] "Default" profile (all extensions)
+      --both              [VS Code] Launch both profiles side by side
+      --examples          Clone http-forge.examples and open it (viewer by
+                          default; VS Code test profile with --vscode)
                           Aliases: --with-examples, --clone-examples
+      --collection <ref>  Initially selected collection (viewer)
+      --workspace <path>  Workspace folder (viewer)
+      --env <name>        Initial runner environment (viewer)
+      --host <host>       Viewer bind host (default 127.0.0.1)
+      --port, -p <port>   Viewer bind port (default 4173)
+      --no-open           Do not open the browser (viewer)
       --help              Show launcher help
 
   copy-as                 Print a request as a code snippet
@@ -495,7 +514,7 @@ COMMANDS:
       --base-url <url>    Base URL for the designed API (default: http://localhost:3000)
       --env <name>        Environment name to create with the server URL (optional)
       --apply             Persist the suite and write byproduct files
-      --flow-out <path>   Write the generated .flow.js artifact (requires --apply)
+      --flow-out <path>   Write the legacy .flow.js artifact (requires --apply)
       --docs-out <path>   Write the generated markdown docs (requires --apply)
       --openapi-out <path> Write the round-trip OpenAPI document (requires --apply)
       --output <fmt>      Output format: json or table (default: json)
@@ -535,6 +554,11 @@ COMMANDS:
       --interactive        Keep the browser open until Enter is pressed
       --wait <ms>          Wait after page load (default: 1000)
       --timeout <ms>       Navigation timeout (default: 30000)
+      --all                Keep all requests (default: API requests only)
+      --filter <text>      Keep only requests whose URL contains <text>
+      --generate           Also import the capture as a collection with assertions
+      --run                Run the generated collection after import (implies --generate)
+      --name, -n <name>    Collection name for --generate (default: "Captured API")
       --playwright-path <dir> Explicit node_modules directory containing Playwright
       --executable-path <file> Explicit Chromium executable (advanced)
       --workspace <path>   Workspace folder (default: $HTTP_FORGE_WORKSPACE or cwd)
@@ -565,7 +589,7 @@ COMMANDS:
       --dry-run           Preview without creating requests or saving
       --assert-body-schema Also assert JSON array response bodies
       --run               Execute the generated suite after saving
-      --flow-out <path>   Write the generated .flow.js artifact to this file
+      --flow-out <path>   Write the legacy .flow.js artifact to this file
       --output <fmt>      Output format: json or table (default: json)
 
   generate-workflow       Generate a workflow-chain test suite from discovered endpoints
@@ -631,6 +655,17 @@ COMMANDS:
       --slow-response-ms <n>   Slow-response threshold in ms (default: 2000)
       --output <fmt>           Output format: json | table | markdown (default: json)
 
+  diagnose                Classify failures from a persisted suite run
+    Options:
+      --run-id <id>            Saved run ID (required)
+      --suite <id|name>        Restrict run lookup to one suite
+      --workspace <path>       Workspace folder (default: $HTTP_FORGE_WORKSPACE or cwd)
+      --offset <n>             Skip failed requests (default: 0)
+      --limit <n>              Failures per page, capped at 50 (default: 50)
+      --agent                  Emit structured JSON for agent/CI consumption
+      --output <fmt>           Output format: json or table (default: table)
+    Exit codes: 0 no failed requests, 1 failures diagnosed, 2 invalid args or missing run
+
   release-notes            Layer 6 docs byproduct: derive release notes from git history
     Options:
       --path <root>       Project root (default: cwd)
@@ -650,6 +685,33 @@ COMMANDS:
       --format <type>     github-actions | cron | both (default: github-actions)
       --print-cron        Print cron entry to stdout (alias for --format cron)
       --workspace <path>  Workspace folder (default: $HTTP_FORGE_WORKSPACE or cwd)
+
+  init                    Scaffold a new HTTP Forge workspace
+    Options:
+      --workspace <path>  Workspace folder (default: cwd)
+      --template <name>   Template: default | examples | openapi (default: default)
+      --examples          Include example collection + suite (same as --template examples)
+
+  mock                    Start a local mock server (collection, OpenAPI, or intent)
+    Options:
+      --collection <ref>  Collection name or ID to mock
+      --spec <file>       OpenAPI spec file (JSON/YAML) to mock (via AI)
+      --intent <text>     Describe the API to mock (via AI)
+      --ai                Use AI to generate realistic bodies for --collection
+      --port <number>     Port to listen on (default: 3001)
+      --workspace <path>  Workspace folder (default: cwd)
+      --json              Print resolved routes as JSON and exit
+
+  skills [list|run <name>]  List or print workspace skills from .http-forge/skills/
+
+  generate-from-har       Generate a collection from a HAR archive
+    Captures matching existing requests are recorded as history; unmatched
+    captures are created in the new collection.
+    Options:
+      --har <path>        Path to the HAR file (required)
+      --collection <name> Collection name (default: "Generated from HAR")
+      --assertions        Derive post-response assertions from observed responses
+      --workspace <path>  Workspace folder (default: cwd)
 
 EXAMPLES:
   http-forge mcp start --port 3100

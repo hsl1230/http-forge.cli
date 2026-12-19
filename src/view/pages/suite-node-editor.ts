@@ -179,7 +179,7 @@ function addExternalRefRow(box, options) {
 
 async function openNodeEditor(node, nodePath) {
   editing = { node, path: nodePath };
-  $('node-modal-title').textContent = nodePath ? 'Edit ' + node.type + ' node' : 'Add ' + node.type + ' node';
+  $('node-modal-title').textContent = 'Edit node';
   const body = $('node-modal-body');
   body.innerHTML = '';
 

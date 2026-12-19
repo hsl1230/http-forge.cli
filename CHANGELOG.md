@@ -5,7 +5,73 @@ All notable changes to @http-forge/cli will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 1.2.3 - 2026-12-16
+
+### Added
+
+- Runner page WebSocket / Socket.IO parity with the VS Code Request Tester: request-type selector (HTTP / WebSocket / Socket.IO), Messages pane (subprotocols, saved text/binary messages with format and base64/hex encoding, Socket.IO namespace/handshake path/client version/transports/auth payload/event listeners), and connection settings (handshake timeout, frame collection timeout, reconnect attempts/interval, max message size). Save persists `requestType` + `websocket`; Run executes unsaved WebSocket configuration headlessly through core and renders the transcript in a new **Frames** response tab. Switching a request back to HTTP clears the stored WebSocket configuration.
+- Runner page GraphQL parity: **Fetch Schema** (`/api/graphql/schema` backed by core `GraphQLSchemaService`, resolving `{{variables}}` with a stale-environment fallback), an operation selector that sends `operationName`, a searchable type explorer, and schema-aware completion in the query editor.
+- `http-forge capture` now filters browser captures to API requests (`xhr`/`fetch`) by default; `--all` keeps all requests, and `--filter <text>` keeps only requests whose URL contains the text (case-insensitive, Chrome DevTools style). Filtering streams the HAR in place so large captures with embedded static assets can be pruned safely.
+- HAR imports (`http-forge import collection --har`, `capture --generate`/`--run`, `generate-from-har`, and `http-forge view` collection upload) now match captured requests against existing defined requests and record matched captures as request history under the environment whose host matches the captured host. If no environment matches the host, a new environment named after the host is created with `baseUrl` set to the captured origin. Unmatched captures are still created in a new collection; if every capture matched, no new collection is created.
+- `http-forge view` collection upload reports matched capture count and any newly created environments, and handles HAR imports that only add history without creating a collection.
+- Runner and editor pages now track unsaved changes: embedded editors post dirty state to the runner, dirty tabs show an indicator, and closing/reloading with unsaved changes warns the user. Editor tabs preserve per-tab state (request snapshot, response, active tab) and use multiple embedded frames, and in-flight requests show a loading overlay. Suite progress bars render passed/warned/failed segments, summary cards show pass rate and duration, and history runs restore warned and group metadata.
+- Shared viewer iconography (`src/view/common/icons.ts`): inline Codicons, the brand SVG, and `/favicon.svg` served and linked across the index, runner, and editor pages. Tree rows show method/transport icons with `WS`/`SIO` badges, suite node-type pickers render icon cards, result group headers show block/folder icons, and the environment editor gains a Duplicate action.
+
+### Changed
+
+- `http-forge view` request detail/run payloads carry `requestType` and `websocket`, so the runner can round-trip WebSocket requests instead of dropping them.
+- Added dependency overrides so `@http-forge/codegen` resolves patched `glob` 14.0.9 and `minimatch` 11.0.15, clearing the `npm audit` advisories for the CLI install.
+
+### Fixed
+
+- Runner tree row indentation now comes solely from nested list padding, removing the extra inline left padding that doubled each level's indent.
+- Runner tree filtering expands matching branches and lets each twisty collapse/expand within the filtered view; changing the search clears the filtered collapse state so matching branches reset to expanded.
+
+## 1.2.2 - 2026-12-14
+
+### Added
+
+- `http-forge init --template default|examples|openapi` now scaffolds the requested template: `examples` (or `--examples`) seeds an idempotent "Example API" collection with two requests plus an "Example Suite" referencing the list request, and `openapi` writes `.http-forge/openapi/starter.json`.
+- `--agent` output now works for every run mode — `run request`, `run collection`, and `run folder` in addition to `run suite`. `formatAgentOutput` normalizes single-request results and emits target-aware re-run hints (`suite` / `collection` / `request`).
+- `http-forge capture --generate` turns a capture into a collection immediately, deriving post-response assertions from each observed response; `--run` also executes the generated collection, and `--name` sets the collection name.
+- `http-forge import collection --har <file> --assertions` and `http-forge generate-from-har --assertions` derive post-response assertions from the HAR's observed responses (status, content type, JSON body shape via the shared core assertion generator). HAR collection hydration now persists generated post-response scripts.
+- `http-forge mock` now uses the shared core mock server module and supports `--spec <file>` (OpenAPI, via AI), `--intent <text>` (natural-language description, via AI), `--json` (print the resolved route table and exit), plus `--collection` with optional `--ai` response bodies. Route matching supports `{{base_url}}` template stripping, `:param` / `{param}` path segments, CORS preflight, and 404 JSON.
+- `http-forge skills list` / `run <name>` now read workspace skills through the shared core helpers and accept `--workspace <path>`.
+- Runner page console now shows host diagnostics (ModuleLoader module loads/cache hits) at `debug` through `/api/console/logs`, matching the VS Code `HTTP Forge` output channel instead of writing them to the terminal.
+- Console entries render the VS Code channel format (`YYYY-MM-DD HH:mm:ss.SSS [level] message`), and a new Level selector (Debug / Info / Warning / Error / Off) filters the console like the VS Code output-channel picker. The selection is persisted per browser and re-applies to buffered history; Clear empties the buffer.
+
+### Changed
+
+- Command help (`http-forge --help` and per-command usage) documents `init`, `mock`, `skills`, `generate-from-har`, `capture --generate/--run`, and the `--agent` flag for all run modes.
+
+### Fixed
+
+- Suite progress bar matches VS Code: it is seeded from the run estimate, the denominator never falls behind the executed count, and the bar reconciles to the requests that actually ran (100%) when the run finishes or is aborted.
+
+## 1.2.1 - 2026-12-12
+
+### Added
+
+- Local vendoring of the Monaco Editor for offline support and improved performance.
+- Viewer index page for displaying collections with details.
+- Launch command now starts the local web workbench by default, with enhanced VS Code integration.
+
+### Changed
+
+- Refactored Monaco editor integration into a shared module for improved maintainability and consistency.
+- Refactored the completion engine and integrated Monaco Editor for enhanced code completion.
+- Updated Monaco asset copy behavior to always treat assets as optional.
+- Updated header styles for improved layout and spacing.
+
+### Fixed
+
+- Runner Page console now mirrors the VS Code `HTTP Forge` output channel entry for entry: script output keeps its `log`/`info`/`warn`/`error` severity and its `<request name> [<phase>]` source prefix, suite runs emit the channel's `Starting run: …`, `Run error: …`, `Run stopped by user` and `Run complete: …` lines at the same severities and in the same order, and CLI-only status lines (`Run started: …`, per-request `METHOD url → status`, `Started …`) were dropped.
+
 ## 1.2.0 - 2026-12-11
+
+### Changed
+
+- `http-forge launch` now starts the local web workbench by default (same server as `http-forge view`) and opens `/runner.html` in the browser. The VS Code profile launcher moved behind `--vscode`; `--test`, `--dev`, `--both`, and `--examples` imply it for backward compatibility. Viewer options (`--collection`, `--workspace`, `--env`, `--host`, `--port`, `--no-open`) are accepted, and `--examples` without `--vscode` clones the examples workspace and serves it in the workbench. Running the viewer in an empty workspace now prints next steps (`http-forge launch --examples` or `http-forge init`).
 
 ### Added
 

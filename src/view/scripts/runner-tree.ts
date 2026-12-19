@@ -1,25 +1,43 @@
 export const RUNNER_TREE_SCRIPT = `
+function treeNodeExpanded(key, query) {
+  if (query) return !state.searchCollapsed.has(key);
+  return state.expanded.has(key);
+}
+
+function toggleTreeNodeExpanded(key, query) {
+  if (query) {
+    if (state.searchCollapsed.has(key)) state.searchCollapsed.delete(key);
+    else state.searchCollapsed.add(key);
+    return;
+  }
+  if (state.expanded.has(key)) state.expanded.delete(key);
+  else state.expanded.add(key);
+}
+
 function renderCollectionNodes(nodes, parent, collectionId, level, query) {
   for (const node of nodes || []) {
     if (!nodeMatches(node, query)) continue;
     const li = document.createElement('li');
     const children = Array.isArray(node.children) ? node.children : [];
     const key = 'col:' + collectionId + ':' + node.type + ':' + (node.id || node.name);
-    const expanded = state.expanded.has(key) || Boolean(query);
+    const expanded = treeNodeExpanded(key, query);
     const selected = state.selectedNode
       && state.selectedNode.type === node.type
       && state.selectedNode.id === node.id
       && state.selectedNode.collectionId === collectionId;
+    const requestIcon = node.type === 'request' ? requestIconInfo(node) : null;
     const row = treeRow(node.name, {
       level,
       hasChildren: children.length > 0,
       expanded,
-      icon: node.type === 'collection' ? '🗂' : node.type === 'folder' ? '📁' : '',
-      badge: node.type === 'request' ? node.method : (children.length ? String(children.length) : ''),
+      icon: node.type === 'request' ? requestIcon.name : (node.type === 'collection' ? 'archive' : 'folder'),
+      iconColor: requestIcon ? requestIcon.color : '',
+      badge: node.type === 'request'
+        ? (node.requestType === 'websocket' ? (node.websocketProtocol === 'socketio' ? 'SIO' : 'WS') : node.method)
+        : (children.length ? String(children.length) : ''),
       selected,
       onToggle: () => {
-        if (state.expanded.has(key)) state.expanded.delete(key);
-        else state.expanded.add(key);
+        toggleTreeNodeExpanded(key, query);
         renderCollectionTree();
       },
       onClick: () => { selectTreeNode(node, collectionId).catch(showError); },
@@ -48,7 +66,7 @@ function renderCollectionTree() {
     if (!nodeMatches(collection, query)) continue;
     const li = document.createElement('li');
     const key = 'col-root:' + collection.id;
-    const expanded = state.expanded.has(key) || Boolean(query);
+    const expanded = treeNodeExpanded(key, query);
     const selected = state.selectedNode
       && state.selectedNode.collectionId === collection.id
       && state.selectedNode.type === 'collection';
@@ -56,12 +74,11 @@ function renderCollectionTree() {
       level: 0,
       hasChildren: collection.children.length > 0,
       expanded,
-      icon: '🗂',
+      icon: 'archive',
       badge: String(collection.children.length),
       selected,
       onToggle: () => {
-        if (state.expanded.has(key)) state.expanded.delete(key);
-        else state.expanded.add(key);
+        toggleTreeNodeExpanded(key, query);
         renderCollectionTree();
       },
       onClick: () => { selectTreeNode({ type: 'collection', id: collection.id, name: collection.name }, collection.id).catch(showError); },
@@ -97,7 +114,7 @@ function renderSuiteNodes(nodes, parent, level, query) {
     const li = document.createElement('li');
     const children = Array.isArray(node.children) ? node.children : [];
     const key = 'suite:' + node.type + ':' + (node.path || node.id || node.name);
-    const expanded = state.expanded.has(key) || Boolean(query);
+    const expanded = treeNodeExpanded(key, query);
     const selected = node.type === 'suite'
       ? state.selectedSuiteIds.includes(node.id)
       : state.selectedNode
@@ -107,12 +124,12 @@ function renderSuiteNodes(nodes, parent, level, query) {
       level,
       hasChildren: children.length > 0,
       expanded,
-      icon: node.type === 'suite-folder' ? '📁' : '🧪',
+      icon: node.type === 'suite-folder' ? 'folder' : 'beaker',
+      iconColor: node.type === 'suite' ? 'var(--chart-blue)' : '',
       badge: node.type === 'suite' ? String(node.nodeCount ?? '') : (children.length ? String(children.length) : ''),
       selected,
       onToggle: () => {
-        if (state.expanded.has(key)) state.expanded.delete(key);
-        else state.expanded.add(key);
+        toggleTreeNodeExpanded(key, query);
         renderSuiteTree();
       },
       onClick: (event) => {
@@ -125,7 +142,7 @@ function renderSuiteNodes(nodes, parent, level, query) {
         state.selectedSuiteId = node.id;
         state.selectedNode = null;
         renderSuiteTree();
-        openEditorTab({ key: 'suite:' + node.id, title: 'Suite: ' + node.name, type: 'iframe', url: '/suite.html?id=' + encodeURIComponent(node.id) + '&embedded=1' });
+        openEditorTab({ key: 'suite:' + node.id, title: 'Suite: ' + node.name, icon: 'beaker', iconColor: 'var(--chart-blue)', type: 'iframe', url: '/suite.html?id=' + encodeURIComponent(node.id) + '&embedded=1' });
       },
       onContextMenu: (event) => suiteContextMenu(event, node),
     }));
@@ -165,11 +182,12 @@ function renderEnvironmentTree() {
       level: 0,
       hasChildren: false,
       expanded: false,
-      icon: '🌐',
+      icon: environment.active ? 'check' : 'circle',
+      iconColor: environment.active ? 'var(--chart-green)' : '',
       badge: environment.active ? 'active' : '',
       selected: state.selectedEnvironment === environment.name,
       onToggle: () => undefined,
-      onClick: () => { openEditorTab({ key: 'environment:' + environment.name, title: 'Env: ' + environment.name, type: 'iframe', url: '/environment.html?name=' + encodeURIComponent(environment.name) + '&embedded=1' }); },
+      onClick: () => { openEditorTab({ key: 'environment:' + environment.name, title: 'Env: ' + environment.name, icon: 'server-environment', type: 'iframe', url: '/environment.html?name=' + encodeURIComponent(environment.name) + '&embedded=1' }); },
       onContextMenu: (event) => environmentContextMenu(event, environment),
     }));
     root.appendChild(li);
@@ -234,13 +252,14 @@ async function selectTreeNode(node, collectionId) {
   const current = state.tree.collections.find((collection) => collection.id === collectionId);
 
   if (node.type === 'collection') {
-    openEditorTab({ key: 'collection:' + collectionId, title: 'Collection: ' + node.name, type: 'iframe', url: '/collection.html?id=' + encodeURIComponent(collectionId) + '&embedded=1' });
+    openEditorTab({ key: 'collection:' + collectionId, title: 'Collection: ' + node.name, icon: 'archive', type: 'iframe', url: '/collection.html?id=' + encodeURIComponent(collectionId) + '&embedded=1' });
     return;
   } else if (node.type === 'folder') {
-    openEditorTab({ key: 'folder:' + collectionId + ':' + node.id, title: 'Folder: ' + node.name, type: 'iframe', url: '/folder.html?collectionId=' + encodeURIComponent(collectionId) + '&id=' + encodeURIComponent(node.id) + '&embedded=1' });
+    openEditorTab({ key: 'folder:' + collectionId + ':' + node.id, title: 'Folder: ' + node.name, icon: 'folder', type: 'iframe', url: '/folder.html?collectionId=' + encodeURIComponent(collectionId) + '&id=' + encodeURIComponent(node.id) + '&embedded=1' });
     return;
   } else if (node.type === 'request') {
-    openEditorTab({ key: 'request:' + collectionId + ':' + node.id, title: node.method + ' ' + node.name, type: 'request', requestId: node.id });
+    const requestTabIcon = requestIconInfo(node);
+    openEditorTab({ key: 'request:' + collectionId + ':' + node.id, title: node.method + ' ' + node.name, icon: requestTabIcon.name, iconColor: requestTabIcon.color, type: 'request', requestId: node.id, collectionId });
   }
 
   renderCollectionTree();
@@ -259,7 +278,7 @@ async function selectEnvironment(name) {
   $('environment').value = name;
   renderEnvironmentTree();
   syncEnvironmentSelect();
-  document.querySelectorAll('#editor-frame').forEach((frame) => {
+  document.querySelectorAll('#editor-frames .editor-frame').forEach((frame) => {
     try { frame.contentWindow?.postMessage({ type: 'http-forge-environment-activated', name }, '*'); } catch (e) { /* ignore */ }
   });
 }

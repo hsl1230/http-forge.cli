@@ -26,23 +26,39 @@ async function init() {
     await openRequestTarget({ collectionId: state.collectionId, requestId: initialRequestId });
   }
 
-  $('clear-console').addEventListener('click', () => { $('console-output').innerHTML = ''; });
+  $('clear-console').addEventListener('click', () => clearConsole());
   window.addEventListener('message', (event) => {
     const data = event.data || {};
-    if (data.type === 'http-forge-log') setRunOutput(data.line);
+    if (data.type === 'http-forge-log') setRunOutput(data.line, data.level, data.timestamp);
     if (data.type === 'http-forge-open-request') openRequestTarget(data).catch(showError);
     if (data.type === 'http-forge-environment-activated' && data.name) selectEnvironment(data.name).catch(showError);
+    if (data.type === 'http-forge-dirty') {
+      const tab = state.tabs.find((entry) => entry.frame && entry.frame.contentWindow === event.source);
+      if (tab) {
+        tab.dirty = Boolean(data.dirty);
+        syncTabDirtyIndicators();
+      }
+    }
   });
+  const requestPane = $('request-pane');
+  if (requestPane) {
+    requestPane.addEventListener('input', () => markActiveRequestDirty());
+    requestPane.addEventListener('change', () => markActiveRequestDirty());
+  }
   $('search').addEventListener('input', () => {
+    state.searchCollapsed.clear();
     renderCollectionTree();
     renderSuiteTree();
   });
   $('environment').addEventListener('change', () => { selectEnvironment($('environment').value).catch(showError); });
+  $('request-type-select').addEventListener('change', onRequestTypeChange);
   $('run').addEventListener('click', runSelected);
   $('save').addEventListener('click', saveSelected);
   $('reset').addEventListener('click', () => {
-    if (state.suiteRequest) openSuiteRequest(state.suiteRequest.suiteId, state.suiteRequest.slug).catch(showError);
-    else if (state.selectedId) selectRequest(state.selectedId).catch(showError);
+    const reset = state.suiteRequest
+      ? openSuiteRequest(state.suiteRequest.suiteId, state.suiteRequest.slug)
+      : (state.selectedId ? selectRequest(state.selectedId) : Promise.resolve());
+    reset.then(() => clearActiveRequestDirty()).catch(showError);
   });
   $('history').addEventListener('click', () => showRequestHistory().catch(showError));
   $('history-close').addEventListener('click', () => { $('history-modal').hidden = true; });
@@ -60,6 +76,7 @@ async function init() {
   $('rename-item').addEventListener('click', renameItem);
   $('delete-item').addEventListener('click', deleteItem);
   $('new-suite').addEventListener('click', createSuite);
+  $('new-suite-folder').addEventListener('click', () => createSuiteFolder(''));
   $('rename-suite').addEventListener('click', renameSuite);
   $('delete-suite').addEventListener('click', deleteSuite);
   $('new-environment').addEventListener('click', createEnvironment);
@@ -78,17 +95,8 @@ async function init() {
   $('run-collection').addEventListener('click', runSelectedCollection);
   document.querySelectorAll('#request-tabs button').forEach((button) => {
     button.addEventListener('click', () => {
-      state.tab = button.dataset.tab;
-      document.querySelectorAll('#request-tabs button').forEach((candidate) => {
-        candidate.classList.toggle('active', candidate.dataset.tab === state.tab);
-      });
-      document.querySelectorAll('#editor .pane').forEach((pane) => {
-        pane.style.display = pane.dataset.pane === state.tab ? 'block' : 'none';
-      });
-      if (state.tab === 'scripts') {
-        const box = document.querySelector('#editor .pane[data-pane="scripts"]');
-        if (box && box.dataset.built !== '1' && typeof box._buildScriptsPane === 'function') box._buildScriptsPane();
-      }
+      if (button.hidden) return;
+      activateRequestTab(button.dataset.tab);
     });
   });
   document.querySelectorAll('#response-tabs button').forEach((button) => {

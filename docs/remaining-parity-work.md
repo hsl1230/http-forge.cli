@@ -26,9 +26,32 @@ what is still open.
   GraphQL Query/Variables editors. Save and Run use the canonical `RequestBody`
   shape; core `runRequest` accepts structured body overrides and the Node HTTP
   client sends form-data as multipart.
+- **WebSocket / Socket.IO requests**: the runner has the extension's request-type
+  selector (HTTP / WebSocket / Socket.IO). WebSocket requests hide the method
+  and body panes, force `GET`, and expose a Messages pane with subprotocols,
+  saved text/binary messages (format + base64/hex encoding), Socket.IO
+  namespace/handshake path/client version/transports/auth payload, event
+  listeners, and connection settings (handshake timeout, frame collection
+  timeout, reconnect attempts/interval, max message size). Save persists
+  `requestType` + `websocket` on the request; Run executes unsaved configuration
+  headlessly through core `CollectionRequestExecutor`, and the new **Frames**
+  response tab renders the `{protocol, frames, close}` transcript (direction,
+  type, event, size, payload). Switching back to HTTP clears the stored
+  WebSocket configuration.
+- **GraphQL schema + operations**: the GraphQL body pane now has a
+  **Fetch Schema** button backed by `/api/graphql/schema` (core
+  `GraphQLSchemaService`; `{{variables}}` in the URL/headers resolve against the
+  selected environment with a stale-selection fallback), an operation selector
+  derived from the query text (sent as `operationName`), a searchable type
+  explorer, and schema-aware completion in the query editor.
 
 ## Still open
-None.
+- Interactive live-socket and frame-inspector parity (connect/disconnect,
+  manual send, live frame feed, frame diff/save) is intentionally out of scope
+  for the CLI runner: the workbench targets edit/save/headless-run parity, so
+  frames come from the run transcript instead of a persistent live connection.
+- Socket.IO `auth` payloads are editable and persisted, but core's headless
+  Socket.IO transport ignores them at run time.
 
 ## Notes
 - Keep edits surgical and consistent with the SOLID module layout.

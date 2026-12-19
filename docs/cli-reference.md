@@ -9,11 +9,15 @@ Command-line interface for executing HTTP Forge collections, test suites, and MC
   - [import](#import)
   - [launch](#launch-command)
   - [run](#run-command)
+  - [init](#init-command)
+  - [mock](#mock-command)
+  - [skills](#skills-command)
   - [generate](#generate)
   - [suggest-env](#suggest-env)
   - [discover](#discover)
   - [inventory](#inventory)
   - [capture](#capture)
+  - [generate-from-har](#generate-from-har)
   - [docs](#docs)
   - [view](#view)
   - [architect](#architect)
@@ -78,6 +82,7 @@ Import collections and Postman environment files.
 # Import a collection
 http-forge import collection --postman ./MyApi.postman_collection.json
 http-forge import collection --openapi ./openapi.yaml --name "Payments API" --create-envs --env staging
+http-forge import collection --har ./capture.har --name "Session Traces" --assertions
 
 # Import a Postman environment file
 http-forge import env --postman ./MyEnv.postman_environment.json
@@ -85,7 +90,7 @@ http-forge import env --postman ./MyEnv.postman_environment.json --env staging -
 ```
 
 **Targets:**
-- `collection` — Import from curl command, Postman collection export, or OpenAPI spec
+- `collection` — Import from curl command, Postman collection export, OpenAPI spec, or HAR archive
 - `env` — Import Postman environment JSON file
 
 ---
@@ -126,29 +131,53 @@ http-forge generate --input ./collections --output ./api-clients --request forge
 
 ### `launch` command
 
-Launch HTTP Forge in VS Code using a test profile, default profile, or both.
+Launch HTTP Forge. By default `launch` starts the **local web workbench** (the
+same server as `http-forge view`) and opens `/runner.html` in the browser. Use
+`--vscode` for the VS Code profile launcher.
 
 ```bash
-# Default: isolated "HTTP Forge" profile
+# Default: local web workbench (browser opened)
 http-forge launch
 
-# Launch with your normal VS Code profile (all extensions)
-http-forge launch --dev
+# Web workbench with an initial collection/environment and a fixed port
+http-forge launch --collection "Payments API" --env staging --port 8080
 
-# Launch both profiles side by side
-http-forge launch --both
+# Start the workbench without opening a browser (e.g. SSH / headless)
+http-forge launch --no-open
 
-# Launch and open a specific workspace/folder
-http-forge launch --dev /path/to/workspace
+# VS Code launcher: isolated "HTTP Forge" profile
+http-forge launch --vscode
+
+# VS Code launcher: normal profile / both profiles
+http-forge launch --vscode --dev
+http-forge launch --vscode --both
+
+# Examples workspace: served by the workbench, or opened in VS Code
+http-forge launch --examples
+http-forge launch --examples --vscode
 ```
 
-**Options:**
+**Options (viewer, default mode):**
+- `--collection <ref>` — Initially selected collection (id, slug, or name)
+- `--workspace <path>` — Workspace folder (default `$HTTP_FORGE_WORKSPACE` or cwd; a trailing positional path is also accepted)
+- `--env <name>` — Initial runner environment
+- `--host <host>` — Bind host (default `127.0.0.1`)
+- `--port, -p <port>` — Bind port (default `4173`; `0` picks a free port)
+- `--no-open` — Do not open the browser
+
+**Options (VS Code launcher, `--vscode`):**
 - `--test` — Launch with isolated `HTTP Forge` profile (default)
 - `--dev` — Launch with `Default` profile (all your extensions)
 - `--both` — Launch two instances: test + dev
+
+**Options (both):**
+- `--examples` — Clone `http-forge.examples` and open it. Without `--vscode` it is served by the workbench; with `--vscode` it opens the test profile. Aliases: `--with-examples`, `--clone-examples`
 - `--help` — Show launcher help
 
+`--test`, `--dev`, `--both`, and `--examples` imply `--vscode`.
+
 **Notes:**
+- The viewer mode requires at least one collection in the workspace; otherwise it prints next steps (`http-forge launch --examples` or `http-forge init`).
 - Shell/OS is detected automatically and the matching launcher is used:
   - Linux/macOS: `http-forge.sh` via `/bin/bash`
   - Windows Git Bash (detected via `MSYSTEM`/`MSYS`/`SHELL` contains `bash`/`BASH_VERSION`/`OSTYPE` `msys`/`TERM_PROGRAM` `mintty`): `http-forge.sh` via `bash` (Windows `C:\` path converted to `/c/` for MSYS)
@@ -189,6 +218,20 @@ If a folder name itself contains `/`, separate folder levels with ` / ` in the u
 
 `--env` is a short form of `--environment`. Both default to `$HTTP_FORGE_ENV` when not set.
 
+`--agent` works in every run mode (`request`, `collection`, `folder`, `suite`, and `run suite --suites/--all-suites/--suite-folder`). It implies `--output json` and prints a compact JSON object for LLM consumption:
+
+```json
+{
+  "status": "failed",
+  "summary": "0/2 passed, 0 warned, 2 failed",
+  "warnedCount": 0,
+  "failedRequests": [{ "name": "Get user", "method": "GET", "url": "…", "status": 404, "error": "HTTP 404", "suggestion": "" }],
+  "nextSteps": ["Fix 2 failed request(s): Get user", "Re-run with: http-forge run collection \"Users API\" --env <env> --agent"]
+}
+```
+
+Single-request results are normalized to the same shape (`0/1 passed` or `1/1 passed`), and the `nextSteps` re-run hint matches the executed target.
+
 #### Suite storage and external content
 
 Suites live in `{suite-id}/suite.json` (legacy flat `{suite-id}.suite.json` files
@@ -207,36 +250,88 @@ all resolve external `scripts/*.js` and `blocks/*.block.json` at execution time.
 Nested external blocks inside an external block are resolved too, and each suite
 in a multi-suite run resolves content relative to its own directory.
 
+### `diagnose` command
+
+Classify failures in a persisted suite run and emit the same deterministic
+clusters and value-safe evidence used by MCP and the VS Code suite results view.
+
+```bash
+# Human-readable diagnosis
+http-forge diagnose --run-id <run-id>
+
+# Agent/CI JSON output
+http-forge diagnose --run-id <run-id> --agent
+
+# Restrict the lookup and page through large runs
+http-forge diagnose --run-id <run-id> --suite "Payments Regression" --offset 50 --limit 50 --agent
+```
+
+The command searches saved suite runs in the workspace. `--limit` is capped at
+50, and truncated responses include a next-page command. Exit code `0` means no
+failed requests, `1` means failures were diagnosed, and `2` means arguments or
+saved-run lookup failed.
+
 ### `mock` command
 
-Start a local mock server from a collection:
+Serve a local mock API from a collection, an OpenAPI spec, or a natural-language description:
 
 ```bash
 http-forge mock --collection "Payments API" --port 3001
+http-forge mock --collection "Payments API" --ai --port 4000
+http-forge mock --spec ./openapi.yaml
+http-forge mock --intent "A todo list API with list, create and delete"
+http-forge mock --collection "Payments API" --json
 ```
 
-Serves mock JSON responses for each request in the collection. Useful for frontend development and testing before the backend is ready.
+**Options:**
+- `--collection <ref>` — Collection name or ID; one route per request (JSON request bodies become example responses; `{{base_url}}` template prefixes and query strings are stripped)
+- `--spec <file>` — OpenAPI spec (JSON/YAML) to generate routes + responses from (via AI)
+- `--intent <text>` — Describe the API to mock; routes and responses are generated via AI
+- `--ai` — With `--collection`, ask the AI for realistic response bodies (falls back to deterministic placeholders)
+- `--port <number>` — Port to listen on (default: `3001`)
+- `--workspace <path>` — Workspace folder (default: cwd)
+- `--json` — Print the resolved route table as JSON and exit
+
+`--collection`, `--spec`, and `--intent` are mutually exclusive. `--spec`/`--intent` (and `--collection --ai`) require `OPENAI_API_KEY` or `ANTHROPIC_API_KEY`. Routes match by method + path, `:param` / `{param}` segments match any non-empty value, `OPTIONS` returns `204` with CORS headers, and unknown paths return 404 JSON.
 
 ### `init` command
 
 Scaffold a new HTTP Forge workspace:
 
 ```bash
-http-forge init [--template default|examples|openapi] [--examples]
+http-forge init
+http-forge init --template examples
+http-forge init --template openapi
+http-forge init --examples
 ```
 
-Creates `.http-forge/` directory structure with AGENTS.md, environments, collections, suites, and knowledge folders.
+**Options:**
+- `--workspace <path>` — Workspace folder (default: cwd)
+- `--template <name>` — `default`, `examples`, or `openapi` (default: `default`)
+- `--examples` — Shorthand for `--template examples`
+
+Every template creates `.http-forge/` with `AGENTS.md`, `assets/collections`, `assets/environments` (`dev.json`, `_global.json`), `assets/suites`, `.http-forge/knowledge/README.md`, and `.http-forge/skills/README.md`. `examples` additionally seeds an idempotent **Example API** collection (List users / Create user requests) and an **Example Suite** referencing the list request. `openapi` writes a minimal OpenAPI 3.0 starter spec to `.http-forge/openapi/starter.json`.
 
 ### `skills` command
 
-List and run AI agent skills:
+List and print AI agent skills stored in `.http-forge/skills/**/*.md` (README files are ignored):
 
 ```bash
 http-forge skills list
-http-forge skills run <name>
+http-forge skills run generate-tests
+http-forge skills run auth/login
+http-forge skills list --workspace ./my-project
 ```
 
-Skills are reusable AI workflow templates stored in `.http-forge/skills/`.
+**Subcommands:**
+- `list` (default) — Print each skill's name, description, and relative path
+- `run <name>` — Print a skill's content by display name or relative path (case-insensitive name fallback)
+
+**Options:**
+- `--workspace <path>` — Workspace folder (default: `$HTTP_FORGE_WORKSPACE` or cwd)
+- `-h, --help` — Show help
+
+Skills are parsed from optional `name:` / `description:` frontmatter (falling back to the file name). The same helpers back the MCP `list_skills` / `get_skill` tools and the VS Code `HTTP Forge: Skills (AI Agent)` command.
 
 #### Path-based dispatch
 
@@ -296,6 +391,7 @@ http-forge run request "get-users" \
 - `--include <field>` — Extra response fields: `headers`, `cookies`, `tests`, `consoleOutput`
 - `--reporter <spec>` — Generate a report (see [Reporters](#reporters))
 - `--exit-code` — Exit 1 when any assertion fails
+- `--agent` — LLM-friendly JSON output (`status`, `summary`, `failedRequests`, `nextSteps`); implies `--output json`
 - `--output <fmt>` — `json` (default) or `table`
 
 ### 2. `run collection`
@@ -321,6 +417,7 @@ http-forge run collection my-api \
 - `--include <field>` — Extra fields: `perRequest`, `failedOnly`, `consoleOutput`
 - `--reporter <spec>` — Generate a report (see [Reporters](#reporters))
 - `--exit-code` — Exit 1 when any assertion fails
+- `--agent` — LLM-friendly JSON output (`status`, `summary`, `failedRequests`, `nextSteps`); implies `--output json`
 - `--output <fmt>` — `json` or `table`
 
 ### 3. `run folder`
@@ -350,6 +447,7 @@ http-forge run folder "Auth/Login" \
 - `--include <field>` — Extra fields: `perRequest`, `failedOnly`, `consoleOutput`
 - `--reporter <spec>` — Generate a report (see [Reporters](#reporters))
 - `--exit-code` — Exit 1 when any assertion fails
+- `--agent` — LLM-friendly JSON output (`status`, `summary`, `failedRequests`, `nextSteps`); implies `--output json`
 - `--output <fmt>` — `json` or `table`
 
 ```bash
@@ -374,6 +472,7 @@ http-forge run suite smoke-tests \
 - `--include <field>` — Extra fields: `perRequest`, `failedOnly`, `consoleOutput`
 - `--reporter <spec>` — Generate a report (see [Reporters](#reporters))
 - `--exit-code` — Exit 1 when any assertion fails
+- `--agent` — LLM-friendly JSON output (`status`, `summary`, `failedRequests`, `nextSteps`); implies `--output json`
 - `--output <fmt>` — `json` or `table`
 
 > **Suite flow notes:** `if`/`switch`/`for`/`while` condition expressions and script nodes all accept `pm`/`ctx`/`hf` interchangeably (`hf.variables.get('x')` ≡ `pm.variables.get('x')` ≡ `ctx.variables.get('x')`). The performance helper `http-forge run` respects the same alias parity – e.g. a `for` loop with `hf.variables.get("__i") < 100` behaves identically to `pm`/`ctx`.
@@ -382,7 +481,7 @@ http-forge run suite smoke-tests \
 
 ### `collection` import target
 
-Create an HTTP Forge collection from a **curl command**, a **Postman Collection** export, or an **OpenAPI spec**. Optionally enhance the resulting collection with AI.
+Create an HTTP Forge collection from a **curl command**, a **Postman Collection** export, an **OpenAPI spec**, or a **HAR archive**. Optionally enhance the resulting collection with AI or derive assertions from captured responses.
 
 ```bash
 # From a curl command
@@ -398,6 +497,10 @@ http-forge import collection --postman ./MyApi.postman_collection.json
 http-forge import collection --openapi ./openapi.yaml \
   --name "Payments API" --create-envs --env staging
 
+# From a HAR archive — matched captures become request history; unmatched captures
+# are imported as a new collection. Derive assertions for unmatched requests too.
+http-forge import collection --har ./capture.har --name "Session Traces" --assertions
+
 # Any source + AI enhancement (requires OPENAI_API_KEY or ANTHROPIC_API_KEY)
 http-forge import collection --postman ./MyApi.postman_collection.json --ai
 http-forge import collection --openapi ./openapi.yaml --create-envs --ai
@@ -407,9 +510,11 @@ http-forge import collection --openapi ./openapi.yaml --create-envs --ai
 - `--curl <cmd>` — curl command string (quote the whole thing)
 - `--postman <file>` — Postman Collection v2.x JSON file
 - `--openapi <file>` — OpenAPI 3.0 spec (`.json`, `.yaml`, `.yml`)
+- `--har <file>` — HAR 1.2 archive file
 
 **Options:**
-- `--name <name>` — Collection name (default: derived from source)
+- `--assertions` — HAR: derive a post-response script per request from the observed status, content type, and JSON body shape
+- `--name <name>` — Collection name (default: derived from source). HAR: name of the new collection for unmatched captures (matched captures are recorded as history on existing requests under the host-matching environment; a new environment is created if none matches)
 - `--env <name>` — `curl`: write detected vars to this env · `openapi`: create env from server URLs
 - `--create-envs` — `openapi`: create environments from all server URLs
 - `--ai` — Enhance the collection with AI after import (writes realistic example bodies and `pm.test()` assertions).  
@@ -533,13 +638,24 @@ http-forge inventory list --inventory .http-forge/inventory.json --output table
 
 Record browser traffic into a **HAR 1.2** file using Playwright. Playwright is an
 optional peer dependency; install it with `npm install --save-dev playwright`.
-The command only captures traffic — use `inventory build --har` or
-`import collection --har` to consume it.
+Pass `--generate` to also turn the capture into a collection (with assertions derived
+from the observed responses), or `--run` to generate and immediately execute it.
+For a full setup guide (Playwright install, browser/system dependencies,
+troubleshooting), see [docs/capture.md](capture.md).
 
 ```bash
 http-forge capture --url https://app.example.com --out capture.har
+http-forge capture --url https://app.example.com --filter "api.example.com" --out api.har
+http-forge capture --url https://app.example.com --all --out everything.har
 http-forge capture --url https://app.example.com --interactive --out login.har
+http-forge capture --url https://app.example.com --generate --name "Checkout API"
+http-forge capture --url https://app.example.com --run
 ```
+
+Captures are API-only by default (`xhr`/`fetch`); static resources such as images,
+scripts, CSS, fonts, and documents are pruned. HAR imports match existing defined
+requests first and record matched captures as history under the host-matching
+environment (creating one if needed); only unmatched captures create a new collection.
 
 **Options:**
 - `--url, -u <url>` — Page URL to open (required)
@@ -551,6 +667,33 @@ http-forge capture --url https://app.example.com --interactive --out login.har
 - `--interactive` — Keep the browser open until Enter is pressed (implies headed)
 - `--wait <ms>` — Wait after page load before closing (default: `1000`)
 - `--timeout <ms>` — Navigation timeout (default: `30000`)
+- `--all` — Keep all requests instead of only API requests
+- `--filter <text>` — Keep only requests whose URL contains `<text>` (case-insensitive)
+- `--generate` — Import the capture (matched requests become history; unmatched become a collection) and derive post-response assertions from observed responses
+- `--run` — Run the generated collection after import (implies `--generate`)
+- `--name, -n <name>` — Collection name for `--generate` (default: `Captured API`)
+
+---
+
+### `generate-from-har`
+
+Generate a collection from a HAR archive without browser capture (legacy/scripted path):
+
+```bash
+http-forge generate-from-har --har ./capture.har --collection "Session Traces"
+http-forge generate-from-har --har ./capture.har --collection "Session Traces" --assertions
+```
+
+**Options:**
+- `--har <path>` — HAR file to import (required)
+- `--collection <name>` — Collection name (default: `Generated from HAR`)
+- `--assertions` — Derive post-response assertions from observed responses
+- `--workspace <path>` — Workspace folder (default: cwd)
+
+Duplicate `method + URL` entries are deduplicated; queries and headers are preserved.
+Captures matching existing requests are recorded as request history (under the
+host-matching environment, creating one when needed); only unmatched captures are added
+to the new collection.
 
 ---
 
@@ -587,7 +730,7 @@ same static bundle as `docs`; `/runner.html` adds:
 - live run polling for suite/collection/folder runs, with logs and per-request results appearing incrementally;
 - editor tabs that embed the separate collection/folder/suite/environment pages inside the top-right pane;
 - extension-style collapsible trees for Collections, Test Suites, and Environments;
-- collection import from the Collections toolbar `⇩` button or the collection context menu (Postman / HTTP Forge JSON, OpenAPI JSON/YAML, HAR, or cURL text; format auto-detected with an optional name override) and export from the collection context menu (Postman JSON, OpenAPI JSON/YAML, or a single REST Client `.http` download);
+- collection import from the Collections toolbar `⇩` button or the collection context menu (Postman / HTTP Forge JSON, OpenAPI JSON/YAML, HAR, or cURL text; format auto-detected with an optional name override) and export from the collection context menu (Postman JSON, OpenAPI JSON/YAML, or a single REST Client `.http` download). HAR imports match existing defined requests as request history under the host-matching environment (creating one if needed) and only create a collection for unmatched captures;
 - right-click context menus per tree node (collection, folder, request, suite, suite folder, environment), including new request/folder on collections, Run collection / Run folder (opens a suite editor for the temporary suite), Run selected suites (ctrl/cmd-click multi-select) and Run all suites in folder (nested folders included) as temporary composite plans, Duplicate collection/folder/environment, Rename environment, and suite-folder create/rename/delete;
 - multi-collection switching and environment selection (loaded from the workspace); Set active updates the tree badge and the runner dropdown from the context menu, the runner dropdown, or the environment editor;
 - collection/folder/request create, rename, and delete actions;
@@ -603,7 +746,16 @@ same static bundle as `docs`; `/runner.html` adds:
   and post-response scripts, and request settings; the Body tab mirrors the
   extension with `none` / `form-data` / `x-www-form-urlencoded` / `raw` /
   `binary` / `GraphQL` types, a raw format selector, structured field editors,
-  and GraphQL Query/Variables editors;
+  and GraphQL Query/Variables editors plus **Fetch Schema** (introspection via
+  core `GraphQLSchemaService`, resolving `{{variables}}` in the URL/headers), an
+  operation selector that sends `operationName`, and a searchable type explorer;
+- WebSocket / Socket.IO requests through the request-type selector, which hides
+  the method/body panes, forces `GET`, and adds a Messages pane (subprotocols,
+  saved text/binary messages, Socket.IO namespace/handshake path/client
+  version/transports/auth payload/event listeners) and connection settings
+  (handshake timeout, frame collection timeout, reconnect attempts/interval,
+  max message size). Save persists `requestType` + `websocket`; switching back
+  to HTTP clears the stored configuration;
 - completion for header names/values, query names, environment variable names
   (including environment editor value fields), JSON body keys, and common `pm`
   script APIs (`Ctrl/Cmd+Space`);
@@ -615,14 +767,17 @@ same static bundle as `docs`; `/runner.html` adds:
 - test-suite and collection runs with JSON run output;
 - structured response views for status/timing/assertions, response headers,
   body, console output, raw JSON, and a Sent Request tab showing the executed
-  request (method, URL, headers, body). Timings shown in the console, result
+  request (method, URL, headers, body); WebSocket/Socket.IO runs add a **Frames**
+  tab rendering the `{protocol, frames, close}` transcript (direction, type,
+  event, size, payload). Timings shown in the console, result
   modal, statistics, and reports are HTTP round-trip time, excluding script
   execution;
 - a History modal per request backed by `.http-forge/.cache/histories`, with
   View and Replay, written in the same format as the VS Code extension.
 
-Edits are in-memory overrides for the current run only. Nothing is written back
-to the collection, and the server binds to loopback by default.
+Request edits are in-memory overrides for the next run; use **Save** to persist
+them back to the collection, or to the suite request snapshot when the request
+was opened from a suite. The server binds to loopback by default.
 
 ```bash
 http-forge view
@@ -639,7 +794,10 @@ http-forge view --collection "Payments API"
 - `--open` — Open the viewer in the default browser
 
 The viewer exposes `/`, `/runner.html`, `/health`, `/api/workspace`,
-`/api/requests`, `/api/request?id=<requestId>`, and `POST /api/run`. Collection
+`/api/requests`, `/api/request?id=<requestId>` (detail includes `requestType`
+and `websocket`), `POST /api/run` (accepts `requestType` and `websocket`
+overrides for unsaved socket edits), and `POST /api/graphql/schema`
+(introspection for the runner's Fetch Schema). Collection
 transfer is exposed as `POST /api/collections/import` (JSON body with
 `content`, optional `filename`, `type` (`auto`/`postman`/`openapi`/`har`/`curl`),
 and `name`) and `GET /api/collections/:id/export?format=json|openapi|rest-client`
@@ -676,9 +834,11 @@ change. Do not disable `strictSSL` as a workaround.
 
 ### `architect`
 
-Design a complete REST API **from a natural-language intent** (Phase 4 / Layer 8). One flow produces a reviewable package: the AI designs an OpenAPI 3.0 spec (endpoints + DTO schemas + auth), it is imported as a new collection, and the byproducts are generated — a test suite (one node per endpoint asserting the designed status code), a runnable `.flow.js`, discovered workflow chains (auth/CRUD), markdown docs, and a round-trip OpenAPI export. Everything is tagged `ai_generated: true`.
+Design a complete REST API **from a natural-language intent** (Phase 4 / Layer 8). One flow produces a reviewable package: the AI designs an OpenAPI 3.0 spec (endpoints + DTO schemas + auth), it is imported as a new collection, and the byproducts are generated — a test suite (one node per endpoint asserting the designed status code), a legacy `.flow.js` artifact, discovered workflow chains (auth/CRUD), markdown docs, and a round-trip OpenAPI export. Everything is tagged `ai_generated: true`.
 
 By default only the collection is persisted (the design artifact); the suite/flow/docs/OpenAPI are returned for review. Pass `--apply` to also persist the suite and write the byproduct files. Requires an AI provider (`OPENAI_API_KEY` or `ANTHROPIC_API_KEY`).
+
+> The standalone `http-forge.flow` runner is **archived**. `--flow-out` still writes the legacy `.flow.js` artifact, but no maintained package executes it — use the persisted suite with `http-forge run`.
 
 ```bash
 # Design an API, print the reviewable package (persists the collection only)
@@ -695,7 +855,7 @@ http-forge architect "a todo list" --name "Todo API" \
 - `--base-url <url>` — Base URL for the designed API (default: `http://localhost:3000`)
 - `--env <name>` — Environment name to create with the server URL (optional)
 - `--apply` — Approve: persist the generated suite and write byproduct files
-- `--flow-out <path>` — Write the `.flow.js` artifact (requires `--apply`)
+- `--flow-out <path>` — Write the legacy `.flow.js` artifact (requires `--apply`; no maintained runner)
 - `--docs-out <path>` — Write the markdown docs (requires `--apply`)
 - `--openapi-out <path>` — Write the round-trip OpenAPI document (requires `--apply`)
 - `--output json|table` — Output format (default: `json`)
@@ -739,7 +899,7 @@ http-forge generate-suite --path ./backend --collection "My API"
 http-forge generate-suite --path ./backend --collection "My API" \
   --base-url https://api.example.com --run
 
-# Also write the .flow.js artifact (http-forge.flow runtime)
+# Also write the legacy .flow.js artifact (archived http-forge.flow runner; not executable here)
 http-forge generate-suite --path ./backend --collection "My API" --flow-out ./flows/backend.flow.js
 ```
 
@@ -750,7 +910,7 @@ http-forge generate-suite --path ./backend --collection "My API" --flow-out ./fl
 - `--dry-run` — Preview the generated suite without creating requests or saving
 - `--assert-body-schema` — Also assert JSON array response bodies
 - `--run` — Execute the generated suite against the configured environment after saving
-- `--flow-out <path>` — Write the generated `.flow.js` artifact to this file
+- `--flow-out <path>` — Write the legacy `.flow.js` artifact to this file (the standalone `http-forge.flow` runner is archived)
 - `--output json|table` — Output format (default: `json`)
 - `--workspace <path>` — Workspace folder (default: `$HTTP_FORGE_WORKSPACE` or cwd)
 
