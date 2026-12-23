@@ -666,6 +666,9 @@ Usage: http-forge env get <name> [options]
 
 Show all variables for an environment.
 
+Arguments:
+  <name>                Environment name (case-insensitive)
+
 Options:
   --workspace <path>    Workspace folder (default: $HTTP_FORGE_WORKSPACE or cwd)
   --output json|table   Output format (default: json)
@@ -680,10 +683,19 @@ Options:
       ? `Usage: http-forge env set <env> <key> <value>
    or: http-forge env set <env> <key>=<value>
 
-Permanently write a variable to the env JSON file.`
+Permanently write a variable to the env JSON file.
+
+Arguments:
+  <env>                 Target environment name
+  <key>                 Variable name
+  <value>               New value (or <key>=<value> as one argument)`
       : `Usage: http-forge env unset <env> <key>
 
-Remove a variable from the env JSON file.`;
+Remove a variable from the env JSON file.
+
+Arguments:
+  <env>                 Target environment name
+  <key>                 Variable name to remove`;
     console.log(`
 ${setHelp}
 
@@ -782,6 +794,9 @@ function printSkillsSubcommandHelp(sub: string): void {
 Usage: http-forge skills run <name> [options]
 
 Print a skill's content (by name or relative path) from .http-forge/skills/.
+
+Arguments:
+  <name>                Skill name or relative path (e.g. "generate-tests")
 
 Options:
   --workspace <path>  Workspace folder (default: $HTTP_FORGE_WORKSPACE or cwd)

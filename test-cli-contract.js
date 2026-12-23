@@ -82,9 +82,10 @@ try {
     result.status === 0 && result.stdout.includes('Usage: http-forge list environments'));
 
   result = run(['help', 'env', 'get']);
-  check('help env get shows only get options',
+  check('help env get shows only get options and explains its argument',
     result.status === 0
     && result.stdout.includes('Usage: http-forge env get <name>')
+    && result.stdout.includes('<name>') && result.stdout.includes('Environment name')
     && result.stdout.includes('--no-values')
     && !result.stdout.includes('--dry-run'));
 
