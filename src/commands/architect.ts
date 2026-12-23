@@ -23,6 +23,9 @@ import {
   createEnvAiProvider,
   createNodeContainer,
 } from '@http-forge/core';
+import * as fs from 'node:fs';
+import * as path from 'node:path';
+import { previewHashOf } from '../output/preview-hash';
 
 export async function handleArchitect(args: string[]): Promise<void> {
   if (args[0] === '--help' || args[0] === '-h') {
@@ -45,6 +48,7 @@ export async function handleArchitect(args: string[]): Promise<void> {
   let openapiOut: string | undefined;
   let outputFormat: 'json' | 'table' = 'json';
   let workspace = process.env.HTTP_FORGE_WORKSPACE ?? process.cwd();
+  let expectedPreviewHash: string | undefined;
 
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
@@ -52,6 +56,7 @@ export async function handleArchitect(args: string[]): Promise<void> {
     else if (arg === '--base-url' && i + 1 < args.length) baseUrl = args[++i].replace(/\/+$/, '');
     else if ((arg === '--env' || arg === '-e') && i + 1 < args.length) environmentName = args[++i];
     else if (arg === '--apply') apply = true;
+    else if (arg === '--preview-hash' && i + 1 < args.length) expectedPreviewHash = args[++i];
     else if (arg === '--flow-out' && i + 1 < args.length) flowOut = args[++i];
     else if (arg === '--docs-out' && i + 1 < args.length) docsOut = args[++i];
     else if (arg === '--openapi-out' && i + 1 < args.length) openapiOut = args[++i];
@@ -60,44 +65,72 @@ export async function handleArchitect(args: string[]): Promise<void> {
     else if (arg === '--workspace' && i + 1 < args.length) workspace = args[++i];
   }
 
-  const provider = createEnvAiProvider();
-  if (!provider) {
-    console.error(
-      'Error: the architect needs an AI provider. Set OPENAI_API_KEY or ANTHROPIC_API_KEY (and optionally HTTP_FORGE_AI_PROVIDER).'
-    );
+  if (expectedPreviewHash && !apply) {
+    console.error('Error: --preview-hash requires --apply; run a preview first, then apply the reviewed package.');
     process.exit(2);
   }
 
+  const previewDir = path.join(workspace, '.http-forge', '.cache', 'architect-previews');
+  let previewHash: string | undefined = expectedPreviewHash;
+
   const container = createNodeContainer(workspace);
   try {
-    const architect = new ApiArchitectService(
-      new OpenApiImporter(container.collection, container.environmentConfig),
-      new OpenApiExporter(
-        container.collection,
-        container.environmentConfig,
-        new SchemaInferenceService(
-          {} as any,
-          {} as any,
-          {} as any
-        )
-      ),
-      provider,
-      container.collection
-    );
+    let result: Awaited<ReturnType<ApiArchitectService['designFromIntent']>>;
 
-    if (outputFormat === 'table') process.stderr.write('Designing API from intent...\n');
-    const result = await architect.designFromIntent(intent, {
-      collectionName,
-      baseUrl,
-      environmentName,
-      workspaceFolder: workspace,
-    });
+    if (apply && expectedPreviewHash) {
+      const previewFile = path.join(previewDir, `${expectedPreviewHash}.json`);
+      if (!fs.existsSync(previewFile)) {
+        console.error('Error: preview package not found. Run the same architect command without --apply to create a previewHash.');
+        process.exit(3);
+      }
+      const cached = JSON.parse(fs.readFileSync(previewFile, 'utf-8')) as Awaited<ReturnType<ApiArchitectService['designFromIntent']>>;
+      if (previewHashOf(cached) !== expectedPreviewHash) {
+        console.error('Error: preview package hash is stale or corrupted. Request a new preview.');
+        process.exit(3);
+      }
+      result = cached;
+    } else {
+      const provider = createEnvAiProvider();
+      if (!provider) {
+        console.error(
+          'Error: the architect needs an AI provider. Set OPENAI_API_KEY or ANTHROPIC_API_KEY (and optionally HTTP_FORGE_AI_PROVIDER).'
+        );
+        process.exit(2);
+      }
+
+      const architect = new ApiArchitectService(
+        new OpenApiImporter(container.collection, container.environmentConfig),
+        new OpenApiExporter(
+          container.collection,
+          container.environmentConfig,
+          new SchemaInferenceService(
+            {} as any,
+            {} as any,
+            {} as any
+          )
+        ),
+        provider,
+        container.collection
+      );
+
+      if (outputFormat === 'table') process.stderr.write('Designing API from intent...\n');
+      result = await architect.designFromIntent(intent, {
+        collectionName,
+        baseUrl,
+        environmentName,
+        workspaceFolder: workspace,
+      });
+
+      if (!apply) {
+        previewHash = previewHashOf(result);
+        fs.mkdirSync(previewDir, { recursive: true });
+        fs.writeFileSync(path.join(previewDir, `${previewHash}.json`), JSON.stringify(result, null, 2), 'utf-8');
+      }
+    }
 
     if (apply) {
       await container.testSuite.updateSuite(result.suite);
 
-      const fs = require('fs');
-      const path = require('path');
       const mkdir = (file: string) => fs.mkdirSync(path.dirname(file), { recursive: true });
       if (flowOut) {
         mkdir(flowOut);
@@ -134,6 +167,7 @@ export async function handleArchitect(args: string[]): Promise<void> {
             openapi: result.openapi,
             docs: result.docs,
             applied: apply,
+            ...(previewHash ? { previewHash } : {}),
           },
           null,
           2
@@ -158,13 +192,14 @@ export async function handleArchitect(args: string[]): Promise<void> {
       }
       console.log('');
       console.log(`  suite: ${result.suite.name} (${result.suite.nodes.length} nodes) — ${result.suite.id}`);
+      if (previewHash) console.log(`  previewHash: ${previewHash}`);
       if (apply) {
         console.log(`  applied: suite saved to ${workspace}/.http-forge/suites/`);
         if (flowOut) console.log(`  flow written to: ${flowOut}`);
         if (docsOut) console.log(`  docs written to: ${docsOut}`);
         if (openapiOut) console.log(`  openapi written to: ${openapiOut}`);
       } else {
-        console.log('  dry-run of the reviewable package — re-run with --apply to persist the suite and byproducts.');
+        console.log('  dry-run of the reviewable package — re-run with --apply --preview-hash <hash> to persist the suite and byproducts.');
       }
     }
   } finally {
@@ -189,6 +224,7 @@ Options:
   --base-url <url>        Base URL for the designed API (default: http://localhost:3000)
   -e, --env <name>        Environment name to create with the server URL (optional)
   --apply                 Persist the generated suite and write byproduct files
+  --preview-hash <hash>   Apply the reviewed package from a prior preview (requires --apply)
   --flow-out <path>       Write the legacy .flow.js artifact (requires --apply)
   --docs-out <path>       Write the generated markdown docs (requires --apply)
   --openapi-out <path>    Write the round-trip OpenAPI document (requires --apply)

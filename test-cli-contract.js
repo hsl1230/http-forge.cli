@@ -231,6 +231,55 @@ try {
 
   result = run(['generate', 'ai-agent', '--help']);
   check('generate ai-agent help works', result.status === 0 && result.stdout.includes('refresh-agents-md'));
+
+  result = run(['list', 'environments', '--agent', '--workspace', tmp]);
+  const agentEnvelope = json(result);
+  check('--agent wraps machine-readable command output in the shared envelope',
+    result.status === 0
+    && agentEnvelope?.status === 'success'
+    && Array.isArray(agentEnvelope?.data)
+    && Array.isArray(agentEnvelope?.warnings)
+    && agentEnvelope?.truncated === false,
+    result.stdout + result.stderr);
+
+  const resultsFile = path.join(tmp, 'review-results.json');
+  fs.writeFileSync(resultsFile, '[]', 'utf-8');
+  result = run(['check', 'review', '--run-results', resultsFile, '--agent']);
+  const reviewEnvelope = json(result);
+  check('check commands use the agent envelope',
+    result.status === 0
+    && reviewEnvelope?.status === 'success'
+    && Array.isArray(reviewEnvelope?.data?.findings),
+    result.stdout + result.stderr);
+
+  result = run(['import', 'collection', '--curl', 'curl https://example.com/users', '--name', 'Demo', '--workspace', tmp]);
+  const fixture = path.resolve(__dirname, '..', 'http-forge.core', 'test-fixtures', 'express-app');
+  if (result.status === 0 && fs.existsSync(fixture)) {
+    const dry = run(['generate', 'collection', '--path', fixture, '--collection', 'Demo', '--dry-run', '--workspace', tmp]);
+    const dryBody = json(dry);
+    check('generate collection preview returns a previewHash',
+      dry.status === 0 && /^[a-f0-9]{64}$/.test(dryBody?.previewHash ?? ''),
+      dry.stdout + dry.stderr);
+    const applied = run([
+      'generate', 'collection', '--path', fixture, '--collection', 'Demo',
+      '--preview-hash', dryBody.previewHash, '--workspace', tmp,
+    ]);
+    check('generate collection applies with a matching previewHash',
+      applied.status === 0 && json(applied)?.previewHash === dryBody.previewHash,
+      applied.stderr);
+    const stale = run([
+      'generate', 'collection', '--path', fixture, '--collection', 'Demo',
+      '--preview-hash', 'deadbeef', '--workspace', tmp,
+    ]);
+    check('generate collection rejects a stale previewHash',
+      stale.status === 3 && stale.stderr.includes('preview hash is stale'),
+      stale.stderr);
+  }
+
+  result = run(['architect', 'a todo app', '--preview-hash', 'deadbeef']);
+  check('architect --preview-hash requires --apply before calling the AI provider',
+    result.status === 2 && result.stderr.includes('--preview-hash requires --apply'),
+    result.stderr);
 } finally {
   fs.rmSync(tmp, { recursive: true, force: true });
 }

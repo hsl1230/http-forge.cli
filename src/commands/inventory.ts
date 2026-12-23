@@ -109,7 +109,7 @@ function writeInventory(filePath: string, inventory: ApiInventory): void {
   const absolute = path.resolve(process.cwd(), filePath);
   fs.mkdirSync(path.dirname(absolute), { recursive: true });
   fs.writeFileSync(absolute, JSON.stringify(inventory, null, 2) + '\n', 'utf-8');
-  console.log(`Inventory written to ${absolute}`);
+  console.error(`Inventory written to ${absolute}`);
 }
 
 function printInventory(inventory: ApiInventory, output: 'json' | 'table'): void {

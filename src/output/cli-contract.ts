@@ -17,7 +17,7 @@ const GLOBAL_FLAGS = ['--help', '--version'];
  * commands (generate/check/import/env) so subcommand dispatch stays simple.
  */
 const COMMAND_FLAGS: Record<string, readonly string[]> = {
-  architect: ['--apply', '--base-url', '--docs-out', '--env', '--flow-out', '--json', '--name', '--openapi-out', '--output', '--workspace'],
+  architect: ['--apply', '--base-url', '--docs-out', '--env', '--flow-out', '--json', '--name', '--openapi-out', '--output', '--preview-hash', '--workspace'],
   capture: ['--all', '--executable-path', '--filter', '--generate', '--headed', '--headless', '--interactive', '--json', '--name', '--out', '--playwright-path', '--run', '--timeout', '--url', '--wait', '--workspace'],
   'copy-as': ['--collection', '--env', '--environment', '--folder', '--lang', '--request', '--workspace'],
   diagnose: ['--agent', '--json', '--limit', '--offset', '--output', '--run-id', '--suite', '--workspace'],
@@ -33,8 +33,8 @@ const COMMAND_FLAGS: Record<string, readonly string[]> = {
   'generate-ai-config': ['--apply', '--json', '--output', '--preview-hash', '--template', '--tool', '--workspace'],
   'generate-collection': ['--ai', '--assertions', '--base-url', '--collection', '--create-envs', '--curl', '--dry-run', '--env', '--environment', '--from-discovery', '--har', '--json', '--name', '--openapi', '--openapi-spec', '--output', '--path', '--postman', '--workspace'],
   'generate-from-har': ['--assertions', '--collection', '--har', '--name', '--workspace'],
-  'generate-suite': ['--assert-body-schema', '--base-url', '--collection', '--dry-run', '--flow-out', '--json', '--output', '--path', '--run', '--workspace'],
-  'generate-workflow': ['--collection', '--dry-run', '--json', '--output', '--path', '--workspace'],
+  'generate-suite': ['--assert-body-schema', '--base-url', '--collection', '--dry-run', '--flow-out', '--json', '--output', '--path', '--preview-hash', '--run', '--workspace'],
+  'generate-workflow': ['--collection', '--dry-run', '--json', '--output', '--path', '--preview-hash', '--workspace'],
   generate: [
     '--collection', '--input', '--json', '--no-barrel', '--output', '--overwrite',
     '--request', '--types-only',
@@ -78,7 +78,7 @@ COMMAND_FLAGS.import = Array.from(new Set([
 
 const GENERATE_COLLECTION_DISCOVERY_FLAGS = [
   '--base-url', '--collection', '--dry-run', '--from-discovery', '--json',
-  '--output', '--path', '--workspace',
+  '--output', '--path', '--preview-hash', '--workspace',
 ];
 COMMAND_FLAGS['generate collection'] = GENERATE_COLLECTION_DISCOVERY_FLAGS;
 COMMAND_FLAGS['generate-collection'] = GENERATE_COLLECTION_DISCOVERY_FLAGS;
@@ -237,11 +237,12 @@ export function normalizeCliArgs(command: string, args: string[]): string[] {
       }
     } else if (
       arg === '--agent'
-      && formatOutput
       && command !== 'run'
       && command !== 'diagnose'
       && !(command === 'check' && args[0] === 'diagnose')
     ) {
+      // Handlers receive --json; the entry point wraps the JSON output in the
+      // shared agent envelope before it reaches stdout.
       out.push('--json');
     } else {
       out.push(arg);

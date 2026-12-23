@@ -91,10 +91,14 @@ stderr (`generate-suite` → `generate suite`, `qa` → `check qa`,
 
 `http-forge completion <bash|zsh|fish>` prints a completion script. Preview-first
 writers (`env set`/`unset`, `generate ai-agent`, `generate ai-config`,
-`suggest-env`/`env suggest`) return a SHA-256 `previewHash`; pass it back with
-`--preview-hash` to reject stale changes. Machine-readable commands default to
-`table` on a TTY and `json` when piped; pass `--json`/`--format` explicitly to
-override.
+`suggest-env`/`env suggest`, `architect`, `generate collection|suite|workflow`)
+return a SHA-256 `previewHash`; pass it back with `--preview-hash` to reject
+stale plans/changes. `architect --preview-hash <hash> --apply` applies the exact
+previewed design package without calling the AI provider again. Machine-readable
+commands default to `table` on a TTY and `json` when piped; pass
+`--json`/`--format` explicitly to override. `--agent` wraps the JSON output of
+read/check/write commands in the shared agent envelope (except `run`/`diagnose`,
+which already emit their own agent output).
 
 Global conventions:
 
@@ -102,8 +106,7 @@ Global conventions:
 - `--format json|table|markdown` is the canonical output-format flag; `--output`
   remains accepted for compatibility.
 - `--out <path>` is the canonical file/directory output flag where supported.
-- `--agent` is the shared redacted/bounded agent envelope on `run`/`diagnose`, and
-  an alias for `--json` on other machine-readable commands.
+- `--agent` emits the shared `{status, summary, data, artifacts, warnings, truncated, nextActions}` envelope on machine-readable commands; `run`/`diagnose` keep their native agent output. Non-JSON/interactive commands leave output unchanged.
 - Unknown long flags are rejected with exit code `2` and a "did you mean" hint.
 - `http-forge help <command>` (and `<group> <subcommand>`) shows help anywhere.
 

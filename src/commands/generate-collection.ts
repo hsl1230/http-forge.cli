@@ -27,6 +27,7 @@ import {
 } from '@http-forge/core';
 import * as path from 'path';
 import { outputResult } from '../output/format';
+import { previewHashOf } from '../output/preview-hash';
 import { importHarContent } from '../services/collection-import-service';
 
 export async function handleGenerateCollection(args: string[]): Promise<void> {
@@ -357,6 +358,7 @@ Options:
   -p, --path <path>      Project root to scan (default: \$HTTP_FORGE_WORKSPACE or cwd)
   --base-url <url>      Base URL to prefix discovered paths
   --dry-run             Preview without creating requests
+  --preview-hash <hash> Apply only if the discovered plan still matches the preview
   --from-discovery      Legacy compatibility flag (no-op; discovery is the default)
   --workspace <path>    Workspace folder (default: \$HTTP_FORGE_WORKSPACE or cwd)
   --format json|table   Output format (default: json)
@@ -401,6 +403,7 @@ export async function handleGenerateCollectionFromDiscovery(args: string[]): Pro
   let dryRun = false;
   let outputFormat: 'json' | 'table' = 'json';
   let workspace = process.env.HTTP_FORGE_WORKSPACE ?? process.cwd();
+  let expectedPreviewHash: string | undefined;
 
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
@@ -408,6 +411,7 @@ export async function handleGenerateCollectionFromDiscovery(args: string[]): Pro
     else if ((arg === '--path' || arg === '-p') && i + 1 < args.length) projectPath = args[++i];
     else if (arg === '--base-url' && i + 1 < args.length) baseUrl = args[++i].replace(/\/+$/, '');
     else if (arg === '--dry-run') dryRun = true;
+    else if (arg === '--preview-hash' && i + 1 < args.length) expectedPreviewHash = args[++i];
     else if (arg === '--json') outputFormat = 'json';
     else if (arg === '--output' && i + 1 < args.length) outputFormat = args[++i] === 'table' ? 'table' : 'json';
     else if (arg === '--workspace' && i + 1 < args.length) workspace = args[++i];
@@ -442,6 +446,18 @@ export async function handleGenerateCollectionFromDiscovery(args: string[]): Pro
           if (result.endpoints.length === 0) {
             console.log(`No endpoints discovered in ${root}.`);
             return;
+          }
+
+          const previewHash = previewHashOf({
+            command: 'generate collection',
+            collectionId: col.id,
+            collectionName: col.name,
+            baseUrl,
+            endpoints: result.endpoints,
+          });
+          if (expectedPreviewHash && expectedPreviewHash !== previewHash) {
+            console.error('Error: preview hash is stale; the discovered plan changed since the preview. Request a new preview.');
+            process.exit(3);
           }
 
           const created: Array<{ name: string; id: string }> = [];
@@ -491,11 +507,13 @@ export async function handleGenerateCollectionFromDiscovery(args: string[]): Pro
               dryRun,
               endpointCount: result.endpoints.length,
               requestsCreated: dryRun ? undefined : created,
+              previewHash,
             }, null, 2) + '\n');
           } else {
             console.log(`\n${dryRun ? '[dry-run] ' : ''}Created ${dryRun ? 0 : created.length} request(s) in collection "${col.name}" from ${result.endpoints.length} discovered endpoint(s).`);
             if (dryRun) {
-              console.log('  dry-run — no requests were created. Re-run without --dry-run to persist.');
+              console.log(`  previewHash: ${previewHash}`);
+              console.log('  dry-run — no requests were created. Re-run with --preview-hash <hash> to persist.');
             }
           }
 

@@ -49,6 +49,7 @@ import {
 } from './commands';
 
 import { normalizeCliArgs, validateCliArgs, warnDeprecated } from './output/cli-contract';
+import { shouldWrapAgentOutput, startAgentCapture } from './output/cli-agent-envelope';
 import * as fs from 'fs';
 import * as path from 'path';
 
@@ -96,6 +97,10 @@ export async function main(): Promise<void> {
     await handleHelp([command, ...subArgs.filter((arg) => !isHelpFlag(arg))]);
     return;
   }
+
+  const agentCapture = shouldWrapAgentOutput(command, rawSubArgs)
+    ? startAgentCapture(command)
+    : undefined;
 
   try {
     switch (command) {
@@ -378,6 +383,8 @@ export async function main(): Promise<void> {
   } catch (error) {
     console.error('Error:', (error as Error).message);
     process.exit(1);
+  } finally {
+    agentCapture?.flush();
   }
 }
 
@@ -909,6 +916,7 @@ GLOBAL OPTIONS:
   --json              Short for --format json (machine-readable commands)
   --format <fmt>      Output format: json | table | markdown (command-dependent)
   --out <path>        Output file/directory where supported
+  --agent             Wrap machine-readable output in the shared agent envelope
   --help, -h          Show help for a command; also "http-forge help <command>"
 
 EXIT CODES:
