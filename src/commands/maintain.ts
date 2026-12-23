@@ -31,7 +31,9 @@ function parse(args: string[]): Options {
 
 function usage(): void {
   process.stdout.write([
-    'Usage: http-forge maintain --policy <maintenance-policy.json>',
+    'Usage: http-forge check maintain --policy <maintenance-policy.json>',
+    '',
+    'Alias: http-forge maintain (deprecated).',
     '',
     'Opt-in drift-maintenance workflow (F-01/F-02). Never auto-applies suite changes.',
     'Policy fields: enabled, projectPath, storedGitHash, storedScannedAt, staleEndpointIds,',
@@ -41,7 +43,7 @@ function usage(): void {
     '  --policy <file>     Policy JSON/YAML file (required for an active run)',
     '  --report <file>     Override report output path',
     '  --workspace <path>  Workspace root (default: env or cwd)',
-    '  --output <fmt>      json | table (default: json)',
+    '  --format <fmt>      json | table (default: json)',
     '  --help              Show this help',
     '',
     'Exit codes: 0 clean/disabled, 1 conflicts or actionable failures, 2 invalid input/timeout.',

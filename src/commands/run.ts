@@ -508,8 +508,8 @@ Options:
   --reporter <spec>    Generate a report: html, junit, or name:path
   --var <KEY=VALUE>    Override a variable
   --include <field>    Extra output fields
-  --output json|table  Display format (default: json)
-  --json               Short for --output json
+  --format json|table  Display format (default: json)
+  --json               Short for --format json
   --agent              Shared redacted/bounded envelope for agent consumption
   --detail <level>     summary (drop heavy bodies/results) or full
   --offset <num>       Zero-based offset for paging failed requests

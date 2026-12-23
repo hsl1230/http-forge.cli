@@ -455,6 +455,21 @@ async function handleHelp(args: string[]): Promise<void> {
     printUsage();
     return;
   }
+  if (target === 'help') {
+    console.log(`
+Usage: http-forge help [command] [subcommand]
+
+Show general help or help for a specific command/subcommand.
+
+Examples:
+  http-forge help
+  http-forge help run
+  http-forge help run collection
+  http-forge help env get
+  http-forge help generate collection
+`);
+    return;
+  }
   const rest = args.slice(1);
 
   const generateHelp: Record<string, (args: string[]) => Promise<void>> = {
@@ -589,7 +604,7 @@ Types:
 Examples:
   http-forge generate collection --path ./backend --collection "My API"
   http-forge generate suite --path ./backend --collection "My API"
-  http-forge generate client --input ./collections --output ./clients
+  http-forge generate client --input ./collections --out ./clients
   http-forge generate ai-agent --apply
   http-forge generate ai-config --tool claude --apply
 
@@ -598,21 +613,27 @@ Run "http-forge help generate <type>" for command-specific options.
 }
 
 function printListSubcommandHelp(sub: string): void {
-  const common = `
+  const base = `
 Options:
   --workspace <path>  Workspace folder (default: $HTTP_FORGE_WORKSPACE or cwd)
-  --collection <ref>  Collection name, slug, or id (required for requests/folders)
-  --folder <path>     Filter to a folder path (requests/folders)
-  --output json|table Output format (default: json)
-  --json              Short for --output json
+  --format json|table Output format (default: json)
+  --json              Short for --format json
   -h, --help          Show this help`;
-  const usage: Record<string, [string, string]> = {
-    collections: ['http-forge list collections', 'List all collections (id, name, description, request count).'],
-    suites: ['http-forge list suites', 'List all test suites (id, name, request count, iterations).'],
-    environments: ['http-forge list environments', 'List all environments (name, active, variable count).'],
-    requests: ['http-forge list requests --collection <ref>', 'List requests in a collection.'],
-    folders: ['http-forge list folders --collection <ref>', 'List folders in a collection.'],
-    skills: ['http-forge list skills', 'List AI agent skills from .http-forge/skills/.'],
+  const scoped = `
+Options:
+  --workspace <path>  Workspace folder (default: $HTTP_FORGE_WORKSPACE or cwd)
+  --collection <ref>  Collection name, slug, or id (required)
+  --folder <path>     Filter to a folder path
+  --format json|table Output format (default: json)
+  --json              Short for --format json
+  -h, --help          Show this help`;
+  const usage: Record<string, [string, string, string]> = {
+    collections: ['http-forge list collections', 'List all collections (id, name, description, request count).', base],
+    suites: ['http-forge list suites', 'List all test suites (id, name, request count, iterations).', base],
+    environments: ['http-forge list environments', 'List all environments (name, active, variable count).', base],
+    requests: ['http-forge list requests --collection <ref>', 'List requests in a collection.', scoped],
+    folders: ['http-forge list folders --collection <ref>', 'List folders in a collection.', scoped],
+    skills: ['http-forge list skills', 'List AI agent skills from .http-forge/skills/.', base],
   };
   const entry = usage[sub];
   if (!entry) {
@@ -623,7 +644,7 @@ Options:
 Usage: ${entry[0]} [options]
 
 ${entry[1]}
-${common}
+${entry[2]}
 `);
 }
 
@@ -645,8 +666,8 @@ Options:
   --environment <name> Same as --env (long form)
   --overwrite         Replace target env variables if it already exists
   --workspace <path>  Workspace folder (default: $HTTP_FORGE_WORKSPACE or cwd)
-  --output json|table Output format (default: json)
-  --json              Short for --output json
+  --format json|table Output format (default: json)
+  --json              Short for --format json
   -h, --help          Show this help
 `);
     return;
@@ -656,7 +677,7 @@ Options:
 Usage: http-forge env suggest --collection <ref> [options]
 
 Detect hardcoded values and suggest (or apply) environment variables.
-Use "http-forge help env suggest" or "http-forge suggest-env --help" for the full option list.
+Use "http-forge help env suggest" for the full option list.
 `);
     return;
   }
@@ -671,8 +692,8 @@ Arguments:
 
 Options:
   --workspace <path>    Workspace folder (default: $HTTP_FORGE_WORKSPACE or cwd)
-  --output json|table   Output format (default: json)
-  --json                Short for --output json
+  --format json|table   Output format (default: json)
+  --json                Short for --format json
   --no-values           Omit variable values (show only key names)
   -h, --help            Show this help
 `);
@@ -714,22 +735,61 @@ Output is always JSON.
 }
 
 function printRunSubcommandHelp(sub: string): void {
-  const details: Record<string, [string, string]> = {
+  const envOptions = `  --env <name>          Environment to activate (default: $HTTP_FORGE_ENV)
+  --environment <name>  Same as --env (long form)
+  --workspace <path>    Workspace folder (default: $HTTP_FORGE_WORKSPACE or cwd)`;
+  const outputOptions = `  --var <KEY=VALUE>     Override a variable (repeatable)
+  --include <field>     Extra output fields
+  --reporter <spec>     Generate a report: html, junit, or name:path
+  --format json|table   Display format (default: json)
+  --json                Short for --format json
+  --agent               Shared redacted/bounded envelope
+  --detail <level>      summary (drop heavy bodies/results) or full
+  --offset <num>        Zero-based offset for paging failed requests
+  --limit <num>         Page size for failed requests (default 50, max 200)
+  -h, --help            Show this help`;
+  const executionOptions = `  --iterations <num>    Number of iterations
+  --concurrency <num>   Parallel virtual users
+  --stop-on-error       Stop on first failure
+  --delay <ms>          Delay between requests
+  --exit-code           Exit 3 when any assertion fails`;
+
+  const details: Record<string, [string, string, string]> = {
     collection: [
       'http-forge run collection <name|slug|id> [options]',
-      'Run all requests in a collection.',
+      'Run all requests in a collection. <name|slug|id> resolves the target collection.',
+      `${envOptions}\n${executionOptions}\n${outputOptions}`,
     ],
     suite: [
       'http-forge run suite <name|id> [options]',
       'Run a test suite (accepts name or id).',
+      `  --suites <a,b>        Run multiple suites by name/id
+  --all-suites          Run all non-temporary suites
+  --suite-folder <path> Run suites under a folder
+${envOptions}\n${executionOptions}\n${outputOptions}`,
     ],
     request: [
       'http-forge run request <name|slug|id> --collection <ref> [options]',
       'Run a single request (collection is required).',
+      `  --collection <ref>    Collection name, slug, or id (required)
+  --folder <path>       Folder scope for resolving the request
+${envOptions}\n  --var <KEY=VALUE>     Override a variable (repeatable)
+  --include <field>     Extra output fields
+  --reporter <spec>     Generate a report: html, junit, or name:path
+  --format json|table   Display format (default: json)
+  --json                Short for --format json
+  --agent               Shared redacted/bounded envelope
+  --detail <level>      summary (drop heavy bodies/results) or full
+  --offset <num>        Zero-based offset for paging failed requests
+  --limit <num>         Page size for failed requests (default 50, max 200)
+  -h, --help            Show this help`,
     ],
     folder: [
       'http-forge run folder <path|slug|id> --collection <ref> [options]',
       'Run requests under a folder (collection is required).',
+      `  --collection <ref>    Collection name, slug, or id (required)
+  --no-recursive        Only run immediate children
+${envOptions}\n${executionOptions}\n${outputOptions}`,
     ],
   };
   const entry = details[sub];
@@ -743,25 +803,7 @@ Usage: ${entry[0]}
 ${entry[1]}
 
 Options:
-  --env <name>          Environment to activate (default: $HTTP_FORGE_ENV)
-  --environment <name>  Same as --env (long form)
-  --workspace <path>    Workspace folder (default: $HTTP_FORGE_WORKSPACE or cwd)
-  --collection <ref>    Collection name or id (required for request/folder)
-  --folder <path>       Folder scope (for request)
-  --iterations <num>    Number of iterations
-  --concurrency <num>   Parallel virtual users
-  --stop-on-error       Stop on first failure
-  --exit-code           Exit 3 when any assertion fails
-  --reporter <spec>     Generate a report: html, junit, or name:path
-  --var <KEY=VALUE>     Override a variable (repeatable)
-  --include <field>     Extra output fields
-  --output json|table   Display format (default: json)
-  --json                Short for --output json
-  --agent               Shared redacted/bounded envelope
-  --detail <level>      summary (drop heavy bodies/results) or full
-  --offset <num>        Zero-based offset for paging failed requests
-  --limit <num>         Page size for failed requests (default 50, max 200)
-  -h, --help            Show this help
+${entry[2]}
 `);
 }
 
@@ -921,8 +963,8 @@ COMMANDS:
                             --reporter html
                             --reporter junit:results/junit.xml
       --exit-code         Exit 1 when any assertion fails (for CI)
-      --output <fmt>      Output format: json or table (default: json)
-      --json              Short for --output json
+      --format <fmt>      Output format: json or table (default: json)
+      --json              Short for --format json
 
   mcp <action>            Manage MCP server lifecycle
     Actions:
@@ -975,7 +1017,7 @@ COMMANDS:
       --workspace <path>  Workspace folder (default: $HTTP_FORGE_WORKSPACE or cwd)
       --collection <ref>  Collection reference (required for 'requests' and 'folders')
       --folder <path>     Scope to a sub-folder (for 'requests' and 'folders')
-      --output <fmt>      Output format: json or table (default: json)
+      --format <fmt>      Output format: json or table (default: json)
 
   env <subcommand>        Manage environment variables
     Subcommands:
@@ -985,13 +1027,13 @@ COMMANDS:
       unset <env> <key>   Remove a variable from the env JSON file
     Options:
       --workspace <path>  Workspace folder (default: $HTTP_FORGE_WORKSPACE or cwd)
-      --output <fmt>      Output format for list/get: json or table (default: json)
+      --format <fmt>      Output format for list/get: json or table (default: json)
       --no-values         Omit values in 'get' (show only key names)
 
   generate client         Generate typed TypeScript API clients from HTTP Forge collections
     Required:
       --input / -i <path>   HTTP Forge collections folder
-      --output / -o <path>  Output folder for generated TypeScript clients
+      --out / -o <path>     Output folder for generated TypeScript clients
     Options:
       --collection / -c     Generate a single collection only
       --request / -r        Generate a single request (e.g. my-api/get-user)
@@ -1019,16 +1061,16 @@ COMMANDS:
       --create-envs       openapi: create environments from server URLs
       --ai                Enhance collection with AI
       --workspace <path>  Workspace folder (default: $HTTP_FORGE_WORKSPACE or cwd)
-      --output <fmt>      Output format: json or table (default: json)
-      --json              Short for --output json
+      --format <fmt>      Output format: json or table (default: json)
+      --json              Short for --format json
     env options:
       --postman <file>    Postman environment JSON file
       --env <name>        Target environment name override
       --environment <name> Same as --env (long form)
       --overwrite         Replace target env variables if it already exists
       --workspace <path>  Workspace folder (default: $HTTP_FORGE_WORKSPACE or cwd)
-      --output <fmt>      Output format: json or table (default: json)
-      --json              Short for --output json
+      --format <fmt>      Output format: json or table (default: json)
+      --json              Short for --format json
     Examples:
       http-forge import collection --postman ./MyApi.postman_collection.json
       http-forge import env --postman ./MyEnv.postman_environment.json --env staging --overwrite
@@ -1042,7 +1084,7 @@ COMMANDS:
       --ai                Use AI detection (needs OPENAI_API_KEY or ANTHROPIC_API_KEY)
       --min-occurrences   Only suggest values in at least N requests (default: 1)
       --workspace <path>  Workspace folder (default: $HTTP_FORGE_WORKSPACE or cwd)
-      --output <fmt>      Output format: json or table (default: json)
+      --format <fmt>      Output format: json or table (default: json)
 
   architect               Design a complete API from a natural-language intent
     Options:
@@ -1053,7 +1095,7 @@ COMMANDS:
       --flow-out <path>   Write the legacy .flow.js artifact (requires --apply)
       --docs-out <path>   Write the generated markdown docs (requires --apply)
       --openapi-out <path> Write the round-trip OpenAPI document (requires --apply)
-      --output <fmt>      Output format: json or table (default: json)
+      --format <fmt>      Output format: json or table (default: json)
     Examples:
       http-forge architect "I need a shopping cart"
       http-forge architect "a todo list" --apply --flow-out ./todo.flow.js --docs-out ./todo.md
@@ -1063,7 +1105,7 @@ COMMANDS:
       --path <path>       Project root to scan (default: $HTTP_FORGE_WORKSPACE or cwd)
       --framework <name>  Restrict to one framework (express, nestjs, fastify,
                           lambda, spring, fastapi; default: all)
-      --output <fmt>      Output format: json or table (default: json)
+      --format <fmt>      Output format: json or table (default: json)
 
   inventory <build|add|list> Build or inspect a source-agnostic API inventory
     Build/add options:
@@ -1080,7 +1122,7 @@ COMMANDS:
       --inventory <file>  Inventory JSON file (default: .http-forge/inventory.json)
     Common options:
       --workspace <path>  Workspace folder (default: $HTTP_FORGE_WORKSPACE or cwd)
-      --output <fmt>      Output format: json or table (default: json)
+      --format <fmt>      Output format: json or table (default: json)
 
   capture                 Record browser traffic into a HAR file (needs Playwright)
     Options:
@@ -1126,21 +1168,21 @@ COMMANDS:
       --assert-body-schema Also assert JSON array response bodies
       --run               Execute the generated suite after saving
       --flow-out <path>   Write the legacy .flow.js artifact to this file
-      --output <fmt>      Output format: json or table (default: json)
+      --format <fmt>      Output format: json or table (default: json)
 
   generate-workflow       (deprecated) use "generate workflow" — generate a workflow-chain suite
     Options:
       --path <path>       Project root to scan (default: $HTTP_FORGE_WORKSPACE or cwd)
       --collection <ref>  Target collection (id or name; default: first collection)
       --dry-run           Preview without creating requests or saving
-      --output <fmt>      Output format: json or table (default: json)
+      --format <fmt>      Output format: json or table (default: json)
 
   drift                   (deprecated) use "check drift" — detect source drift
     Options:
       --path <path>       Project root to check (default: $HTTP_FORGE_WORKSPACE or cwd)
       --stored-git-hash <sha>  Git HEAD from a prior scan (enables git-based drift)
       --stored-scanned-at <iso> Scan time from a prior scan (mtime-based drift)
-      --output <fmt>      Output format: json or table (default: json)
+      --format <fmt>      Output format: json or table (default: json)
 
   qa                      (deprecated) use "check qa" — one-shot API quality gate
     Options:
@@ -1158,7 +1200,7 @@ COMMANDS:
       --stored-git-hash <sha> Git HEAD from a prior scan (enables git-based drift)
       --stored-scanned-at <iso> Scan time from a prior scan (mtime-based drift)
       --report <path>     Write the full JSON report to this file
-      --output <fmt>      Output format: json or table (default: table)
+      --format <fmt>      Output format: json or table (default: table)
     Exit codes: 0 pass/dry-run, 2 infra/usage error, 3 gate failure (assertions or drift)
 
   refresh-agents-md       (deprecated) use "generate ai-agent" — refresh .http-forge/AGENTS.md
@@ -1166,21 +1208,21 @@ COMMANDS:
     Options:
       --workspace <path>  Workspace root (default: $HTTP_FORGE_WORKSPACE or cwd)
       --apply             Back up to AGENTS.md.bak and write the latest template
-      --output <fmt>      Output format: json or table (default: json)
+      --format <fmt>      Output format: json or table (default: json)
 
   generate-ai-agent       (deprecated) use "generate ai-agent"
     Options:
       --workspace <path>  Workspace root (default: $HTTP_FORGE_WORKSPACE or cwd)
       --apply             Back up to AGENTS.md.bak and write the latest template
       --refresh           Alias for --apply
-      --output <fmt>      Output format: json or table (default: json)
+      --format <fmt>      Output format: json or table (default: json)
 
   generate-ai-config      (deprecated) use "generate ai-config" — create AI shim files
     Options:
       --tool <name>       claude | copilot | opencode | cursor | all (default: all)
       --workspace <path>  Workspace root (default: $HTTP_FORGE_WORKSPACE or cwd)
       --apply             Write the shim files (default: status only)
-      --output <fmt>      Output format: json or table (default: json)
+      --format <fmt>      Output format: json or table (default: json)
 
   review                  (deprecated) use "check review" — review persisted run results
     Options:
@@ -1189,7 +1231,7 @@ COMMANDS:
       --severity <level>       CI gate bar: error | warn | info (default: error)
       --exit-code              Exit 1 when findings at/above --severity exist
       --slow-response-ms <n>   Slow-response threshold in ms (default: 2000)
-      --output <fmt>           Output format: json | table | markdown (default: json)
+      --format <fmt>           Output format: json | table | markdown (default: json)
 
   diagnose                (deprecated) use "check diagnose" — classify failures from a persisted run
     Options:
@@ -1199,7 +1241,7 @@ COMMANDS:
       --offset <n>             Skip failed requests (default: 0)
       --limit <n>              Failures per page, capped at 50 (default: 50)
       --agent                  Emit structured JSON for agent/CI consumption
-      --output <fmt>           Output format: json or table (default: table)
+      --format <fmt>           Output format: json or table (default: table)
     Exit codes: 0 no failed requests, 2 invalid args or missing run, 3 failures diagnosed
 
   release-notes            Layer 6 docs byproduct: derive release notes from git history
@@ -1207,7 +1249,7 @@ COMMANDS:
       --path <root>       Project root (default: cwd)
       --from <ref>        Lower bound (exclusive); default = beginning of history
       --to <ref>          Upper bound (inclusive); default = HEAD
-      --output <fmt>      Output format: markdown | json (default: markdown)
+      --format <fmt>      Output format: markdown | json (default: markdown)
 
   schedule                Generate a CI schedule config for running a test suite
     Required:
@@ -1215,7 +1257,7 @@ COMMANDS:
     Options:
       --env <name>        Environment to pass to the suite run
       --cron <expr>       Cron schedule expression (default: "0 */6 * * *")
-      --output <path>     Output file path (default: .github/workflows/http-forge-<suite>.yml)
+      --out <path>        Output file path (default: .github/workflows/http-forge-<suite>.yml)
       --reporter <spec>   Reporter spec, e.g. "junit:results/junit.xml" (default: junit)
       --no-exit-code      Do not fail the job on assertion failures
       --format <type>     github-actions | cron | both (default: github-actions)
@@ -1263,7 +1305,7 @@ EXAMPLES:
   http-forge run collection "my-api" --env prod --var BASE_URL=https://api.example.com --var API_KEY=$API_KEY
   http-forge run folder "Auth/Login" --collection "my-api" --env dev --include perRequest
   http-forge run folder Users --collection "my-api" --no-recursive --include report
-  http-forge run suite "smoke-tests" --iterations 3 --include failedOnly --output json
+  http-forge run suite "smoke-tests" --iterations 3 --include failedOnly --format json
   http-forge run suite "smoke-tests" --env staging --var TOKEN=$CI_TOKEN
   http-forge run suite "smoke-tests" --reporter junit:results/junit.xml --exit-code
   http-forge run suite "smoke-tests" --reporter html --reporter junit:results/junit.xml --exit-code
@@ -1271,30 +1313,30 @@ EXAMPLES:
   http-forge copy-as --collection my-api --request get-users --lang curl
   http-forge copy-as --collection my-api --request "Create User" --lang python
   http-forge list collections
-  http-forge list suites --output table
+  http-forge list suites --format table
   http-forge list environments --workspace /path/to/workspace
-  http-forge list requests --collection my-api --output table
+  http-forge list requests --collection my-api --format table
   http-forge list requests --collection my-api --folder Auth
   http-forge list folders --collection my-api
-  http-forge env list
+  http-forge list environments
   http-forge env get staging
-  http-forge env get staging --output table
+  http-forge env get staging --format table
   http-forge env set staging BASE_URL https://staging.example.com
   http-forge env set staging API_KEY=my-secret-key
   http-forge env unset staging OLD_VAR
   http-forge import env --postman ./MyEnv.postman_environment.json
   http-forge import env --postman ./MyEnv.postman_environment.json --env staging --overwrite
-  http-forge generate -i ./collections -o ./api-clients
-  http-forge generate -i ./collections -o ./api-clients -c forgerock-login
-  http-forge generate -i ./collections -o ./api-clients -r forgerock-login/login-request
-  http-forge generate -i ./collections -o ./api-clients --overwrite --types-only
+  http-forge generate client -i ./collections -o ./api-clients
+  http-forge generate client -i ./collections -o ./api-clients -c forgerock-login
+  http-forge generate client -i ./collections -o ./api-clients -r forgerock-login/login-request
+  http-forge generate client -i ./collections -o ./api-clients --overwrite --types-only
   http-forge import collection --curl "curl https://api.example.com/users"
   http-forge import collection --curl "curl -X POST -H 'Authorization: Bearer sk-abc' https://api.example.com/v1/users -d '{\"name\":\"Alice\"}'" --env dev
   http-forge import collection --postman ./MyCollection.postman_collection.json
   http-forge import collection --openapi ./openapi.yaml --name "Payments API" --create-envs --env staging
   http-forge import collection --har ./capture.har --name "Session Traces"
-  http-forge suggest-env --collection my-api --output table
-  http-forge suggest-env --collection my-api --apply --env staging
+  http-forge env suggest --collection my-api --format table
+  http-forge env suggest --collection my-api --apply --env staging
   http-forge schedule --suite smoke-tests --env staging
   http-forge schedule --suite regression --env prod --cron "0 2 * * *" --format both
 
@@ -1329,16 +1371,16 @@ collection options:
   --create-envs           openapi: create environments from server URLs
   --ai                    Enhance collection with AI
   --workspace <path>      Workspace folder (default: $HTTP_FORGE_WORKSPACE or cwd)
-  --output <fmt>          Output format: json or table (default: json)
-  --json                  Short for --output json
+  --format <fmt>          Output format: json or table (default: json)
+  --json                  Short for --format json
 
 env options:
   --postman <file>        Postman environment JSON file
   --env <name>            Target environment name override
   --overwrite             Replace target env variables if it already exists
   --workspace <path>      Workspace folder (default: $HTTP_FORGE_WORKSPACE or cwd)
-  --output <fmt>          Output format: json or table (default: json)
-  --json                  Short for --output json
+  --format <fmt>          Output format: json or table (default: json)
+  --json                  Short for --format json
   -h, --help              Show this help
 
 Examples:

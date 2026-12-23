@@ -4,7 +4,7 @@
  *
  *   http-forge discover --path ./backend
  *   http-forge discover --path ./backend --framework spring
- *   http-forge discover --path ./backend --output table
+ *   http-forge discover --path ./backend --format table
  *
  * All discovery logic lives in @http-forge/core (infrastructure/api-discovery).
  * This file is a thin CLI adapter: arg parsing + output formatting only.
@@ -170,8 +170,8 @@ Options:
   --framework <name>      Restrict to one framework:
                           express, nestjs, fastify, lambda, spring, fastapi
                           (default: all)
-  --output json|table     Output format (default: json)
-  --json                  Short for --output json
+  --format json|table     Output format (default: json)
+  --json                  Short for --format json
   --generate-collection <ref>  After scanning, create requests in the given collection
   --base-url <url>        Base URL to prefix discovered paths (with --generate-collection)
   --dry-run               Preview without creating requests (with --generate-collection)
@@ -181,7 +181,7 @@ Examples:
   http-forge discover
   http-forge discover --path ./backend
   http-forge discover --path ./backend --framework spring
-  http-forge discover --path ./backend --output table
+  http-forge discover --path ./backend --format table
 
 `);
 }

@@ -33,7 +33,7 @@ Quick reference:
 - Run a collection: \`http-forge run collection <name> --env <env> --json\`
 - Run a suite: \`http-forge run suite <name> --json\`
 - Design an API from intent: \`http-forge architect "<intent>" --apply\`
-- QA gate: \`http-forge qa --path <project> --collection <ref> --base-url <url>\`
+- QA gate: \`http-forge check qa --path <project> --collection <ref> --base-url <url>\`
 `;
 
 const RICH: Record<string, string> = {
@@ -163,7 +163,9 @@ export async function handleGenerateAiConfig(args: string[]): Promise<void> {
 
 function printUsage(): void {
   process.stdout.write(`
-Usage: http-forge generate-ai-config --tool <name> [options]
+Usage: http-forge generate ai-config --tool <name> [options]
+
+Alias: http-forge generate-ai-config (deprecated).
 
 Create thin pointer files so AI tools discover the HTTP Forge guide in
 .http-forge/AGENTS.md. Dry-run by default; pass --apply to write files.
@@ -175,12 +177,13 @@ Options:
   --workspace, -w <path>  Workspace root (default: $HTTP_FORGE_WORKSPACE or cwd)
   --apply                 Write the shim files (default: status only)
   --preview-hash <hash>   Apply only if the shim targets still match the preview
-  --output, --json        Output format: json (default) or table
+  --format json|table     Output format (default: json)
+  --json                  Short for --format json
 
 Examples:
-  http-forge generate-ai-config --tool claude --apply
-  http-forge generate-ai-config --tool all --apply
-  http-forge generate-ai-config --tool cursor --template --apply
-  http-forge generate-ai-config --tool copilot
+  http-forge generate ai-config --tool claude --apply
+  http-forge generate ai-config --tool all --apply
+  http-forge generate ai-config --tool cursor --template --apply
+  http-forge generate ai-config --tool copilot
 `);
 }

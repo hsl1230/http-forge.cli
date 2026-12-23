@@ -3,12 +3,12 @@
  *
  * Delegates to @http-forge/codegen so users need only install @http-forge/cli globally.
  *
- *   http-forge generate --input ./collections --output ./api-clients
- *   http-forge generate --input ./collections --output ./api-clients --collection forgerock-login
- *   http-forge generate --input ./collections --output ./api-clients --request forgerock-login/login-request
- *   http-forge generate --input ./collections --output ./api-clients --overwrite
- *   http-forge generate --input ./collections --output ./api-clients --types-only
- *   http-forge generate --input ./collections --output ./api-clients --no-barrel
+ *   http-forge generate client --input ./collections --out ./api-clients
+ *   http-forge generate client --input ./collections --out ./api-clients --collection forgerock-login
+ *   http-forge generate client --input ./collections --out ./api-clients --request forgerock-login/login-request
+ *   http-forge generate client --input ./collections --out ./api-clients --overwrite
+ *   http-forge generate client --input ./collections --out ./api-clients --types-only
+ *   http-forge generate client --input ./collections --out ./api-clients --no-barrel
  */
 
 export async function handleGenerate(args: string[]): Promise<void> {
@@ -65,7 +65,7 @@ export async function handleGenerate(args: string[]): Promise<void> {
     }
 
     if (!input || !output) {
-        console.error('Error: --input and --output are required');
+        console.error('Error: --input and --out are required');
         printGenerateUsage();
         process.exit(2);
     }
@@ -114,12 +114,14 @@ export async function handleGenerate(args: string[]): Promise<void> {
 
 function printGenerateUsage(): void {
     console.log(`
-USAGE:
-  http-forge generate --input <path> --output <path> [options]
+Usage:
+  http-forge generate client --input <path> --out <path> [options]
 
-OPTIONS:
+Alias: http-forge generate --input ... (deprecated).
+
+Options:
   -i, --input <path>       HTTP Forge collections folder (required)
-  -o, --output <path>      Output folder for generated clients (required)
+  -o, --out <path>         Output folder for generated clients (required)
   -c, --collection <name>  Generate a single collection only
   -r, --request <path>     Generate a single request (e.g. my-api/get-user)
       --overwrite           Overwrite existing generated files
@@ -128,10 +130,10 @@ OPTIONS:
       --json                Emit a machine-readable summary
   -h, --help               Show this help
 
-EXAMPLES:
-  http-forge generate -i ./collections -o ./api-clients
-  http-forge generate -i ./collections -o ./api-clients -c forgerock-login
-  http-forge generate -i ./collections -o ./api-clients -r forgerock-login/login-request
-  http-forge generate -i ./collections -o ./api-clients --overwrite --types-only
+Examples:
+  http-forge generate client -i ./collections -o ./api-clients
+  http-forge generate client -i ./collections -o ./api-clients -c forgerock-login
+  http-forge generate client -i ./collections -o ./api-clients -r forgerock-login/login-request
+  http-forge generate client -i ./collections -o ./api-clients --overwrite --types-only
 `);
 }

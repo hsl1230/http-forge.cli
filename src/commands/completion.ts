@@ -56,6 +56,9 @@ export async function handleCompletion(args: string[]): Promise<void> {
     process.stdout.write(`
 Usage: http-forge completion <bash|zsh|fish>
 
+Arguments:
+  <shell>                  Target shell: bash, zsh, or fish
+
 Print a shell completion script. Install it with your shell's completion setup, e.g.:
   http-forge completion bash > ~/.bash_completion.d/http-forge
   http-forge completion zsh > "\${fpath[1]}/_http-forge"

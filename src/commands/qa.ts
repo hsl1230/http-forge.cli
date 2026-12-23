@@ -143,7 +143,9 @@ export async function handleQa(args: string[]): Promise<void> {
 
 function printUsage(): void {
   process.stdout.write(`
-Usage: http-forge qa --collection <ref> [options]
+Usage: http-forge check qa --collection <ref> [options]
+
+Alias: http-forge qa (deprecated).
 
 One-shot API quality gate: discover endpoints from backend source code,
 generate (or reuse) requests in the target collection, run the deterministic
@@ -165,15 +167,15 @@ Options:
   --stored-git-hash <sha> Git HEAD from a prior scan (enables git-based drift)
   --stored-scanned-at <iso> Scan time from a prior scan (mtime-based drift)
   --report <path>         Write the full JSON report to this file
-  --output json|table     Stdout format (default: table)
-  --json                  Short for --output json
+  --format json|table     Stdout format (default: table)
+  --json                  Short for --format json
   --workspace <path>      Workspace folder (default: $HTTP_FORGE_WORKSPACE or cwd)
   -h, --help              Show this help
 
-Exit codes: 0 pass/dry-run, 1 assertion failures, 2 infra error, 3 drift.
+Exit codes: 0 pass/dry-run, 2 infra/usage error, 3 gate failure (assertions or drift).
 
 Examples:
-  http-forge qa --path ./backend --collection "My API" --base-url http://localhost:3000 --dry-run
-  http-forge qa --path ./backend --collection "My API" --base-url http://localhost:3000 --env staging --report ./qa-report.json
+  http-forge check qa --path ./backend --collection "My API" --base-url http://localhost:3000 --dry-run
+  http-forge check qa --path ./backend --collection "My API" --base-url http://localhost:3000 --env staging --report ./qa-report.json
 `);
 }

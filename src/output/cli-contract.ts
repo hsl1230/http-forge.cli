@@ -82,7 +82,7 @@ const FORMAT_OUTPUT_COMMANDS = new Set([
   'validate-response', 'architect', 'release-notes', 'suggest-env',
   'refresh-agents-md', 'ensure-workspace', 'generate-ai-config',
   'generate-ai-agent', 'generate-suite', 'generate-workflow',
-  'generate-collection', 'import', 'run', 'check', 'skills',
+  'generate-collection', 'import', 'run', 'check', 'skills', 'inventory',
 ]);
 
 const FORMAT_OUTPUT_GENERATE_SUBCOMMANDS = new Set([

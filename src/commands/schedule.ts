@@ -215,7 +215,7 @@ jobs:
               --workspace ${workspace} \\
               --suite "${suite}" \\${envArg}
               --reporter ${reporter}:${reporterPath} \\${exitCodeArg}
-              --output json
+              --format json
         env:
           # Add secrets your collection needs, e.g.:
           # API_KEY: \${{ secrets.API_KEY }}
@@ -261,7 +261,7 @@ jobs:
       - name: Install HTTP Forge CLI
         run: npm install -g @http-forge/cli
       - name: Run maintenance policy
-        run: http-forge maintain --policy "${policy}" --workspace "${workspace}" --output json --report "${reportPath}"
+        run: http-forge maintain --policy "${policy}" --workspace "${workspace}" --format json --report "${reportPath}"
         env:
           HTTP_FORGE_WORKSPACE: ${workspace}
       - name: Upload maintenance report
@@ -286,7 +286,7 @@ Required:
 Options:
   --env <name>               Environment to pass to the suite run
   --cron <expr>              Cron expression for scheduled runs (default: "0 */6 * * *")
-  --output <path>            Output file path (default: .github/workflows/http-forge-<suite>.yml)
+  --out <path>               Output file path (default: .github/workflows/http-forge-<suite>.yml)
   --reporter <spec>          Reporter to use, e.g. "junit:results/junit.xml" (default: junit)
   --no-exit-code             Do not fail the job on test assertion failures
   --format <type>            Output format: github-actions | cron | both (default: github-actions)
@@ -308,7 +308,7 @@ Examples:
   http-forge schedule --suite smoke-tests --print-cron
 
   # Custom output path and JUnit reporter
-  http-forge schedule --suite e2e --output .github/workflows/e2e-monitor.yml \\
+  http-forge schedule --suite e2e --out .github/workflows/e2e-monitor.yml \\
     --reporter "junit:test-results/e2e.xml"
 `);
 }

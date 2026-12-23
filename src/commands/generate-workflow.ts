@@ -181,7 +181,9 @@ export async function handleGenerateWorkflow(args: string[]): Promise<void> {
 
 function printUsage(): void {
   process.stdout.write(`
-Usage: http-forge generate-workflow --collection <ref> [options]
+Usage: http-forge generate workflow --collection <ref> [options]
+
+Alias: http-forge generate-workflow (deprecated).
 
 Scan a backend project from source code and generate a test suite whose flow
 graph encodes the discovered workflow chains (auth: token-producer -> protected
@@ -191,13 +193,13 @@ Options:
   --path <path>           Project root to scan (default: $HTTP_FORGE_WORKSPACE or cwd)
   --collection <ref>      Target collection (id or name; default: first collection)
   --dry-run               Preview the generated suite without creating requests or saving
-  --output json|table     Output format (default: json)
-  --json                  Short for --output json
+  --format json|table     Output format (default: json)
+  --json                  Short for --format json
   --workspace <path>      Workspace folder (default: $HTTP_FORGE_WORKSPACE or cwd)
   -h, --help              Show this help
 
 Examples:
-  http-forge generate-workflow --path ./backend --collection "My API" --dry-run
-  http-forge generate-workflow --path ./backend --collection "My API"
+  http-forge generate workflow --path ./backend --collection "My API" --dry-run
+  http-forge generate workflow --path ./backend --collection "My API"
 `);
 }

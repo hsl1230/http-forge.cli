@@ -85,13 +85,15 @@ export async function handleDrift(args: string[]): Promise<void> {
   console.log(`  git HEAD: ${drift.currentFreshness.gitHash?.slice(0, 12) ?? '(not a git work tree)'}`);
   if (drift.status === 'stale') {
     console.log('\n  Project drifted since the last scan.');
-    console.log('  Re-run: http-forge generate-suite --path <root> --collection <ref> to regenerate.');
+    console.log('  Re-run: http-forge generate suite --path <root> --collection <ref> to regenerate.');
   }
 }
 
 function printUsage(): void {
   process.stdout.write(`
-Usage: http-forge drift --path <root> [options]
+Usage: http-forge check drift --path <root> [options]
+
+Alias: http-forge drift (deprecated).
 
 Check whether a backend project has drifted since its discovery index was built.
 In git work trees compares the git HEAD hash; otherwise degrades to source-file
@@ -101,12 +103,12 @@ Options:
   --path <path>             Project root to check (default: $HTTP_FORGE_WORKSPACE or cwd)
   --stored-git-hash <sha>   Git HEAD hash from a prior scan (enables git-based drift)
   --stored-scanned-at <iso> ScannedAt timestamp from a prior scan (mtime-based drift)
-  --output json|table       Output format (default: json)
-  --json                    Short for --output json
+  --format json|table       Output format (default: json)
+  --json                    Short for --format json
   -h, --help                Show this help
 
 Examples:
-  http-forge drift --path ./backend
-  http-forge drift --path ./backend --stored-git-hash abc1234...
+  http-forge check drift --path ./backend
+  http-forge check drift --path ./backend --stored-git-hash abc1234...
 `);
 }

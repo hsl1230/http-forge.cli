@@ -214,7 +214,9 @@ export async function handleSuggestEnv(args: string[]): Promise<void> {
 
 function printUsage(): void {
   process.stdout.write(`
-Usage: http-forge suggest-env --collection <ref> [options]
+Usage: http-forge env suggest --collection <ref> [options]
+
+Alias: http-forge suggest-env (deprecated).
 
 Scan a collection for hardcoded values and suggest environment variable replacements.
 By default runs in dry-run mode (no files are modified).
@@ -233,25 +235,25 @@ Options:
   --min-occurrences <n>     Only suggest values in at least N request locations (default: 1)
                             (ignored when --ai is set; AI determines relevance)
   --workspace <path>        Workspace folder (default: $HTTP_FORGE_WORKSPACE or cwd)
-  --output json|table       Output format (default: json)
-  --json                    Short for --output json
+  --format json|table       Output format (default: json)
+  --json                    Short for --format json
   -h, --help                Show this help
 
 Examples:
   # Dry-run: see what would be replaced (heuristic rules)
-  http-forge suggest-env --collection my-api --output table
+  http-forge env suggest --collection my-api --format table
 
   # Dry-run: AI-powered detection
-  OPENAI_API_KEY=sk-... http-forge suggest-env --collection my-api --ai --output table
+  OPENAI_API_KEY=sk-... http-forge env suggest --collection my-api --ai --format table
 
   # Apply: replace in collection, write originals to "staging" env
-  http-forge suggest-env --collection my-api --apply --env staging
+  http-forge env suggest --collection my-api --apply --env staging
 
   # Apply with AI detection
-  http-forge suggest-env --collection my-api --ai --apply --env staging
+  http-forge env suggest --collection my-api --ai --apply --env staging
 
   # Only suggest values appearing in 3+ request locations
-  http-forge suggest-env --collection my-api --min-occurrences 3 --output table
+  http-forge env suggest --collection my-api --min-occurrences 3 --format table
 
 `);
 }

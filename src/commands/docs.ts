@@ -157,6 +157,8 @@ function printUsage(): void {
   process.stdout.write(`
 Usage: http-forge docs --collection <ref> [options]
 
+(Also available as: http-forge generate docs --collection <ref>)
+
 Generate static HTML documentation for a collection.
 
 Options:

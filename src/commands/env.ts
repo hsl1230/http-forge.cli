@@ -2,7 +2,7 @@
  * Env command — read and write environment variables in the workspace config.
  *
  *   http-forge env list
- *   http-forge env get <name> [--output table] [--no-values]
+ *   http-forge env get <name> [--format table] [--no-values]
  *   http-forge env set <env> <key> <value>
  *   http-forge env set <env> <key>=<value>
  *   http-forge env unset <env> <key>
@@ -39,8 +39,8 @@ Subcommands:
 
 Options:
   --workspace <path>    Workspace folder (default: $HTTP_FORGE_WORKSPACE or cwd)
-  --output json|table   Output format for list/get (default: json)
-  --json                Short for --output json
+  --format json|table   Output format for list/get (default: json)
+  --json                Short for --format json
   --no-values           Omit variable values in 'get' (shows only keys)
 
 Write safety for set/unset:
@@ -333,6 +333,8 @@ function printEnvImportUsage(): void {
   console.log(`
 Usage: http-forge import env --postman <file> [options]
 
+(Also available as: http-forge env import --postman <file>)
+
 Import a Postman environment JSON export into an HTTP Forge environment.
 
 Required:
@@ -343,8 +345,8 @@ Options:
   --environment <name>    Same as --env (long form)
   --overwrite             Replace target env variables if it already exists
   --workspace <path>      Workspace folder (default: $HTTP_FORGE_WORKSPACE or cwd)
-  --output json|table     Output format (default: json)
-  --json                  Short for --output json
+  --format json|table     Output format (default: json)
+  --json                  Short for --format json
   -h, --help              Show this help
 
 Examples:

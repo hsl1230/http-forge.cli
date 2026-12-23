@@ -2,11 +2,11 @@
  * List command — inspect workspace resources without starting a run.
  *
  *   http-forge list collections
- *   http-forge list suites [--output table]
+ *   http-forge list suites [--format table]
  *   http-forge list environments
  *   http-forge list requests --collection <ref> [--folder <path>]
  *
- * All subcommands support --workspace, --output json|table, and --json.
+ * All subcommands support --workspace, --format json|table, and --json.
  */
 
 import { createNodeContainer, flattenRequests, listWorkspaceSkills, materializeExternalContent, resolveCollectionRef, resolveSuiteDirectory } from '@http-forge/core';
@@ -71,8 +71,8 @@ Options:
   --workspace <path>    Workspace folder (default: $HTTP_FORGE_WORKSPACE or cwd)
   --collection <ref>    Collection name, slug, or id (required for 'requests'/'folders')
   --folder <path>       Filter to this folder path (for 'requests' and 'folders')
-  --output json|table   Output format (default: json)
-  --json                Short for --output json
+  --format json|table   Output format (default: json)
+  --json                Short for --format json
 `);
     return;
   }

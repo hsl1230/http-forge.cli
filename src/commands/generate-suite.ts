@@ -220,7 +220,9 @@ export async function handleGenerateSuite(args: string[]): Promise<void> {
 
 function printUsage(): void {
   process.stdout.write(`
-Usage: http-forge generate-suite --collection <ref> [options]
+Usage: http-forge generate suite --collection <ref> [options]
+
+Alias: http-forge generate-suite (deprecated).
 
 Scan a backend project from source code and generate a runnable test suite
 ({suite-id}/suite.json) from the discovered endpoints. Requests are created in
@@ -234,13 +236,13 @@ Options:
   --assert-body-schema    Also assert JSON array response bodies
   --run                   Execute the generated suite against the configured environment after saving
   --flow-out <path>       Write the legacy .flow.js artifact to this file
-  --output json|table     Output format (default: json)
-  --json                  Short for --output json
+  --format json|table     Output format (default: json)
+  --json                  Short for --format json
   --workspace <path>      Workspace folder (default: $HTTP_FORGE_WORKSPACE or cwd)
   -h, --help              Show this help
 
 Examples:
-  http-forge generate-suite --path ./backend --collection "My API" --dry-run
-  http-forge generate-suite --path ./backend --collection "My API" --base-url https://api.example.com
+  http-forge generate suite --path ./backend --collection "My API" --dry-run
+  http-forge generate suite --path ./backend --collection "My API" --base-url https://api.example.com
 `);
 }

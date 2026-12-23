@@ -300,15 +300,15 @@ Inventory file options:
 
 Common options:
   --workspace <path>        Workspace folder (default: \$HTTP_FORGE_WORKSPACE or cwd)
-  --output json|table       Output format (default: json)
-  --json                    Short for --output json
+  --format json|table       Output format (default: json)
+  --json                    Short for --format json
   -h, --help                Show this help
 
 Examples:
   http-forge inventory build --path ./backend
   http-forge inventory build --openapi ./openapi.yaml --out .http-forge/inventory.json
   http-forge inventory build --har ./capture.har --collection "Legacy API"
-  http-forge inventory list --inventory .http-forge/inventory.json --output table
+  http-forge inventory list --inventory .http-forge/inventory.json --format table
 
 `);
 }

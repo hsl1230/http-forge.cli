@@ -39,7 +39,9 @@ function parse(args: string[]): Options {
 
 function printUsage(): void {
   process.stdout.write([
-    'Usage: http-forge validate-response --spec <file> --method <METHOD> --path <path> --body <json>|--body-file <file>',
+    'Usage: http-forge check response --spec <file> --method <METHOD> --path <path> --body <json>|--body-file <file>',
+    '',
+    'Alias: http-forge validate-response (deprecated).',
     '',
     'Options:',
     '  --spec <file>       OpenAPI JSON/YAML spec path',
@@ -49,7 +51,7 @@ function printUsage(): void {
     '  --body-file <file>  Response JSON body file',
     '  --status <code>     Optional response status code',
     '  --workspace <path>  Workspace root (default: cwd)',
-    '  --output <fmt>      json | table (default: json)',
+    '  --format <fmt>      json | table (default: json)',
     '  --help              Show this help',
     '',
     'Exit codes: 0 valid, 1 invalid response, 2 invalid arguments or missing files.',

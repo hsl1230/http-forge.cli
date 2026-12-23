@@ -30,6 +30,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `http-forge help <group> <subcommand>` now shows subcommand-specific help for `env`, `list`, `run`, `mcp`, and `skills` (e.g. `help env list` shows the deprecated alias and `list environments` usage, `help env get` shows get options).
 - `env get` help now lists `--no-values` and omits write-only flags; `env set`/`env unset` help lists `--dry-run`/`--preview-hash` and omits `--no-values`.
 - Subcommand help now includes an `Arguments:` section explaining positional placeholders (e.g. `<name>` for `env get`, `<env>/<key>/<value>` for `env set`).
+- Audited every command/subcommand help: canonical `generate ...`/`check ...`/`env ...` usage names, accurate per-subcommand option sets (no collection flags on `list collections`, no collection flags on `run suite`, no write flags on `env get`), `--format`/`--out` shown as canonical, correct exit codes, and `--help`/`help` routed to the same specific help.
 
 ## 1.3.0 - 2026-12-19
 

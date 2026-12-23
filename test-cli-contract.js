@@ -60,6 +60,73 @@ try {
     && result.stdout.includes('Usage: http-forge generate collection')
     && !result.stdout.includes('Usage: http-forge import collection'));
 
+  result = run(['help', 'generate', 'suite']);
+  check('help generate suite uses the canonical name',
+    result.status === 0 && result.stdout.includes('Usage: http-forge generate suite'));
+
+  result = run(['help', 'generate', 'workflow']);
+  check('help generate workflow uses the canonical name',
+    result.status === 0 && result.stdout.includes('Usage: http-forge generate workflow'));
+
+  result = run(['help', 'generate', 'client']);
+  check('help generate client uses the canonical name and --out',
+    result.status === 0
+    && result.stdout.includes('http-forge generate client')
+    && result.stdout.includes('--out <path>'));
+
+  result = run(['help', 'generate', 'ai-config']);
+  check('help generate ai-config uses the canonical name and --format',
+    result.status === 0
+    && result.stdout.includes('Usage: http-forge generate ai-config')
+    && result.stdout.includes('--format json|table'));
+
+  result = run(['help', 'check', 'review']);
+  check('help check review uses canonical usage and exit 3',
+    result.status === 0
+    && result.stdout.includes('Usage: http-forge check review')
+    && result.stdout.includes('Exit 3'));
+
+  result = run(['help', 'check', 'diagnose']);
+  check('help check diagnose uses canonical usage and exit 3',
+    result.status === 0
+    && result.stdout.includes('Usage: http-forge check diagnose')
+    && result.stdout.includes('3 failures diagnosed'));
+
+  result = run(['help', 'inventory']);
+  check('inventory help uses --format',
+    result.status === 0 && result.stdout.includes('--format json|table'));
+
+  result = run(['help', 'schedule']);
+  check('schedule help uses --out for the workflow path',
+    result.status === 0
+    && result.stdout.includes('--out <path>')
+    && !result.stdout.includes('--output <path>'));
+
+  result = run(['help', 'check', 'qa']);
+  check('help check qa uses the canonical name and exit codes',
+    result.status === 0
+    && result.stdout.includes('Usage: http-forge check qa')
+    && result.stdout.includes('Exit codes: 0 pass/dry-run, 2 infra/usage error, 3 gate failure'));
+
+  result = run(['help', 'list', 'collections']);
+  check('list collections help omits collection-scoped flags',
+    result.status === 0
+    && !result.stdout.includes('--collection')
+    && !result.stdout.includes('--folder'));
+
+  result = run(['help', 'run', 'suite']);
+  check('run suite help omits collection-scoped flags and lists suite flags',
+    result.status === 0
+    && !result.stdout.includes('--collection')
+    && result.stdout.includes('--suites'));
+
+  result = run(['help', 'env', 'suggest']);
+  check('help env suggest uses the canonical name',
+    result.status === 0 && result.stdout.includes('Usage: http-forge env suggest'));
+
+  result = run(['help', 'help']);
+  check('help help works', result.status === 0 && result.stdout.includes('help [command]'));
+
   result = run(['help', 'import']);
   check('help import prints the import group',
     result.status === 0 && result.stdout.includes('import <collection|env>') && result.stdout.includes('import collection --curl'));

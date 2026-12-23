@@ -286,7 +286,7 @@ export async function handleGenerateCollection(args: string[]): Promise<void> {
 
 function printImportUsage(): void {
   process.stdout.write(`
-Usage: http-forge import collection <source> [options]
+Usage: http-forge import collection (--curl <cmd> | --postman <file> | --openapi <file> | --har <file>) [options]
 
 Create an HTTP Forge collection from a curl command, a Postman collection file,
 an OpenAPI spec, or a HAR archive.
@@ -314,8 +314,8 @@ Options:
                           Override model via OPENAI_MODEL or ANTHROPIC_MODEL
                           Force provider: HTTP_FORGE_AI_PROVIDER=openai|anthropic
   --workspace <path>      Workspace folder (default: \$HTTP_FORGE_WORKSPACE or cwd)
-  --output json|table     Output format (default: json)
-  --json                  Short for --output json
+  --format json|table     Output format (default: json)
+  --json                  Short for --format json
   -h, --help              Show this help
 
 Examples:
@@ -357,8 +357,8 @@ Options:
   --base-url <url>      Base URL to prefix discovered paths
   --dry-run             Preview without creating requests
   --workspace <path>    Workspace folder (default: \$HTTP_FORGE_WORKSPACE or cwd)
-  --output json|table   Output format (default: json)
-  --json                Short for --output json
+  --format json|table   Output format (default: json)
+  --json                Short for --format json
   -h, --help            Show this help
 
 Examples:

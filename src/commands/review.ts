@@ -6,7 +6,7 @@
  * findings are present (raise/lower the bar with `--severity`).
  *
  *   http-forge review --run-results results.json
- *   http-forge review --run-results results.json --suite <id> --output table
+ *   http-forge review --run-results results.json --suite <id> --format table
  *   http-forge review --run-results results.json --exit-code --severity error
  *
  * All review logic lives in @http-forge/core (review-engine).
@@ -172,7 +172,9 @@ function parseArgs(args: string[]): ReviewArgs {
 
 function printUsage(): void {
   process.stdout.write(`
-Usage: http-forge review --run-results <file> [options]
+Usage: http-forge check review --run-results <file> [options]
+
+Alias: http-forge review (deprecated).
 
 Run the deterministic review rules over a suite run's results and emit a
 ReviewReport (Phase 3 review gate). Fail-safe for CI with --exit-code.
@@ -182,15 +184,15 @@ Options:
                            or a bare array of request results)
   --suite <id|name>        Optional suite to carry suite context into the review
   --severity <level>       Gate bar for --exit-code: error | warn | info (default: error)
-  --exit-code              Exit 1 when findings at/above --severity are present
+  --exit-code              Exit 3 when findings at/above --severity are present
   --slow-response-ms <n>   Slow-response threshold in ms (default: 2000)
-  --output <fmt>           Output format: json | table | markdown (default: json)
-  --json                   Short for --output json
+  --format <fmt>           Output format: json | table | markdown (default: json)
+  --json                   Short for --format json
   -h, --help               Show this help
 
 Examples:
-  http-forge review --run-results results.json --output table
-  http-forge review --run-results results.json --suite smoke-tests --exit-code
-  http-forge review --run-results results.json --severity warn --exit-code --output markdown
+  http-forge check review --run-results results.json --format table
+  http-forge check review --run-results results.json --suite smoke-tests --exit-code
+  http-forge check review --run-results results.json --severity warn --exit-code --format markdown
 `);
 }

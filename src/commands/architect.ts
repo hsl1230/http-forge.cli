@@ -181,6 +181,9 @@ intent → designed OpenAPI spec → collection → test suite + flow + workflow
 chains + docs + round-trip OpenAPI export. All artifacts are tagged
 ai_generated:true.
 
+Arguments:
+  <intent>                Natural-language description of the API to design (quote it)
+
 Options:
   --name <name>           Collection/API name (default: from the designed spec)
   --base-url <url>        Base URL for the designed API (default: http://localhost:3000)
@@ -189,8 +192,8 @@ Options:
   --flow-out <path>       Write the legacy .flow.js artifact (requires --apply)
   --docs-out <path>       Write the generated markdown docs (requires --apply)
   --openapi-out <path>    Write the round-trip OpenAPI document (requires --apply)
-  --output json|table     Output format (default: json)
-  --json                  Short for --output json
+  --format json|table     Output format (default: json)
+  --json                  Short for --format json
   --workspace <path>      Workspace folder (default: $HTTP_FORGE_WORKSPACE or cwd)
   -h, --help              Show this help
 

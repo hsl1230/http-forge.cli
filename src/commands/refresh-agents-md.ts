@@ -113,7 +113,9 @@ export async function handleRefreshAgentsMd(args: string[]): Promise<void> {
 
 function printUsage(): void {
   process.stdout.write(`
-Usage: http-forge refresh-agents-md|ensure-workspace [--workspace <root>] [--apply] [--output json|table]
+Usage: http-forge generate ai-agent [--workspace <root>] [--apply] [--format json|table]
+
+Aliases: http-forge refresh-agents-md, http-forge ensure-workspace, http-forge generate-ai-agent (deprecated).
 
 Refresh or create the versioned .http-forge workspace guide and supporting files.
 Dry-run by default (nothing is written); pass --apply to back up the current
@@ -126,12 +128,12 @@ Options:
   --workspace, -w <path>  Workspace root (default: $HTTP_FORGE_WORKSPACE or cwd)
   --apply                 Back up and rewrite the guide; ensure support files
   --preview-hash <hash>   Apply only if the guide state still matches the preview
-  --output json|table     Output format (default: json)
-  --json                  Short for --output json
+  --format json|table     Output format (default: json)
+  --json                  Short for --format json
   -h, --help              Show this help
 
 Examples:
-  http-forge refresh-agents-md --workspace ./my-project
-  http-forge refresh-agents-md --apply
+  http-forge generate ai-agent --workspace ./my-project
+  http-forge generate ai-agent --apply
 `);
 }
