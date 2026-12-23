@@ -40,7 +40,15 @@ function json(result) {
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'http-forge-cli-contract-'));
 
 try {
-  let result = run(['help', 'generate']);
+  let result = run(['-h']);
+  check('main help marks legacy commands as deprecated',
+    result.status === 0
+    && result.stdout.includes('DEPRECATED ALIASES')
+    && result.stdout.includes('(deprecated) use "check qa"')
+    && result.stdout.includes('(deprecated) use "import collection --har"')
+    && result.stdout.includes('(deprecated) use "generate ai-config"'));
+
+  result = run(['help', 'generate']);
   check('help group works', result.status === 0 && result.stdout.includes('generate <type>'));
 
   result = run(['check', '--help']);

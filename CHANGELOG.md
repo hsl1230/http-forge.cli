@@ -18,7 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - Unified CLI contract: unknown long flags are rejected with exit code 2 and "did you mean" hints; `--format`, `--out`, `--json`, `--help`, `--version`, and `--workspace` aliases are normalized centrally.
-- Legacy top-level commands and flags (`generate-suite`, `generate-workflow`, `generate-collection`, `refresh-agents-md`, `generate-ai-agent`, `generate-ai-config`, `generate-from-har`, `qa`, `review`, `diagnose`, `drift`, `maintain`, `validate-response`, `suggest-env`, `env list`, `skills list`, `--output`, `--refresh`, `--openapi-spec`, `--flow-out`) remain supported with deprecation warnings.
+- Legacy top-level commands and flags (`generate-suite`, `generate-workflow`, `generate-collection`, `refresh-agents-md`, `generate-ai-agent`, `generate-ai-config`, `generate-from-har`, `qa`, `review`, `diagnose`, `drift`, `maintain`, `validate-response`, `suggest-env`, `env list`, `skills list`, `--output`, `--refresh`, `--openapi-spec`, `--flow-out`) remain supported with deprecation warnings; main help lists them in a `DEPRECATED ALIASES` block and marks each legacy section with its canonical replacement.
 - Standardized exit codes: `0` success, `1` runtime error, `2` usage/config error, `3` check/gate failure (assertions, review findings, drift, stale preview).
 - TTY-aware default output format for commands that support `json`/`table` (terminal: table; piped: json).
 - Added CLI contract test script (`npm test`) covering help groups, unknown flags, deprecation warnings, aliases, JSON output, preview hashes, stale-preview rejection, and shell completion.

@@ -234,7 +234,7 @@ export async function handleDiagnose(args: string[]): Promise<void> {
     process.stdout.write(options.output === 'json'
       ? `${JSON.stringify(result, null, 2)}\n`
       : `${renderTable(result)}\n`);
-    process.exitCode = manifest.stats.failed > 0 ? 1 : 0;
+    process.exitCode = manifest.stats.failed > 0 ? 3 : 0;
   } catch (error) {
     console.error(`Error: ${error instanceof Error ? error.message : String(error)}`);
     process.exitCode = 2;

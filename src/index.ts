@@ -651,6 +651,26 @@ COMMANDS:
   help [command]          Show general or command-specific help
   completion <shell>      Print bash/zsh/fish completion script
 
+  DEPRECATED ALIASES (still work, but print a warning; use the canonical form):
+    generate-collection      -> generate collection
+    generate-suite           -> generate suite
+    generate-workflow        -> generate workflow
+    generate (legacy codegen)-> generate client
+    suggest-env              -> env suggest
+    env list                 -> list environments
+    skills list              -> list skills
+    qa                       -> check qa
+    review                   -> check review
+    diagnose                 -> check diagnose
+    drift                    -> check drift
+    maintain                 -> check maintain
+    validate-response        -> check response
+    refresh-agents-md        -> generate ai-agent
+    ensure-workspace         -> generate ai-agent
+    generate-ai-agent        -> generate ai-agent
+    generate-ai-config       -> generate ai-config
+    generate-from-har        -> import collection --har
+
   run <type> [name]       Execute requests
     Types:
       collection <name>   Run all requests in a collection
@@ -734,7 +754,7 @@ COMMANDS:
 
   env <subcommand>        Manage environment variables
     Subcommands:
-      list                List all environments (name, active, variable count)
+      list                (deprecated) use "list environments"
       get <name>          Show all variables for an environment
       set <env> <k> <v>   Permanently write a variable to the env JSON file
       unset <env> <key>   Remove a variable from the env JSON file
@@ -744,9 +764,6 @@ COMMANDS:
       --no-values         Omit values in 'get' (show only key names)
 
   generate client         Generate typed TypeScript API clients from HTTP Forge collections
-  generate-collection     (deprecated) use "generate collection"
-  generate-suite          (deprecated) use "generate suite"
-  generate-workflow       (deprecated) use "generate workflow"
     Required:
       --input / -i <path>   HTTP Forge collections folder
       --output / -o <path>  Output folder for generated TypeScript clients
@@ -756,6 +773,11 @@ COMMANDS:
       --overwrite           Overwrite existing generated files
       --types-only          Emit type definitions only, no runtime functions
       --no-barrel           Skip index.ts barrel file generation
+      --json                Emit a machine-readable summary
+  generate                (deprecated) use "generate client"
+  generate-collection     (deprecated) use "generate collection"
+  generate-suite          (deprecated) use "generate suite"
+  generate-workflow       (deprecated) use "generate workflow"
 
   import <target>         Import collections and environment files
     Targets:
@@ -786,7 +808,7 @@ COMMANDS:
       http-forge import collection --postman ./MyApi.postman_collection.json
       http-forge import env --postman ./MyEnv.postman_environment.json --env staging --overwrite
 
-  suggest-env             Detect hardcoded values and suggest environment variables
+  suggest-env             (deprecated) use "env suggest" — detect hardcoded values and suggest env vars
     Required:
       --collection <ref>  Collection name, slug, or id
     Options:
@@ -870,7 +892,7 @@ COMMANDS:
       --open              Open the viewer in the default browser
       --workspace <path>  Workspace folder (default: $HTTP_FORGE_WORKSPACE or cwd)
 
-  generate-suite          Generate a runnable test suite from discovered endpoints
+  generate-suite          (deprecated) use "generate suite" — generate a runnable test suite
     Options:
       --path <path>       Project root to scan (default: $HTTP_FORGE_WORKSPACE or cwd)
       --collection <ref>  Target collection (id or name; default: first collection)
@@ -881,21 +903,21 @@ COMMANDS:
       --flow-out <path>   Write the legacy .flow.js artifact to this file
       --output <fmt>      Output format: json or table (default: json)
 
-  generate-workflow       Generate a workflow-chain test suite from discovered endpoints
+  generate-workflow       (deprecated) use "generate workflow" — generate a workflow-chain suite
     Options:
       --path <path>       Project root to scan (default: $HTTP_FORGE_WORKSPACE or cwd)
       --collection <ref>  Target collection (id or name; default: first collection)
       --dry-run           Preview without creating requests or saving
       --output <fmt>      Output format: json or table (default: json)
 
-  drift                   Check whether a project has drifted since its discovery index
+  drift                   (deprecated) use "check drift" — detect source drift
     Options:
       --path <path>       Project root to check (default: $HTTP_FORGE_WORKSPACE or cwd)
       --stored-git-hash <sha>  Git HEAD from a prior scan (enables git-based drift)
       --stored-scanned-at <iso> Scan time from a prior scan (mtime-based drift)
       --output <fmt>      Output format: json or table (default: json)
 
-  qa                      One-shot API quality gate: discover, generate, run, report
+  qa                      (deprecated) use "check qa" — one-shot API quality gate
     Options:
       --path <path>       Project root to scan (default: $HTTP_FORGE_WORKSPACE or cwd)
       --collection <ref>  Target collection (id, slug, or name; default: first)
@@ -912,30 +934,30 @@ COMMANDS:
       --stored-scanned-at <iso> Scan time from a prior scan (mtime-based drift)
       --report <path>     Write the full JSON report to this file
       --output <fmt>      Output format: json or table (default: table)
-    Exit codes: 0 pass/dry-run, 1 assertion failures, 2 infra error, 3 drift
+    Exit codes: 0 pass/dry-run, 2 infra/usage error, 3 gate failure (assertions or drift)
 
-  refresh-agents-md       Check/refresh .http-forge/AGENTS.md and ensure support files
-  ensure-workspace        Alias for refresh-agents-md (non-destructive)
+  refresh-agents-md       (deprecated) use "generate ai-agent" — refresh .http-forge/AGENTS.md
+  ensure-workspace        (deprecated) use "generate ai-agent"
     Options:
       --workspace <path>  Workspace root (default: $HTTP_FORGE_WORKSPACE or cwd)
       --apply             Back up to AGENTS.md.bak and write the latest template
       --output <fmt>      Output format: json or table (default: json)
 
-  generate-ai-agent       Alias for refresh-agents-md (--refresh == --apply)
+  generate-ai-agent       (deprecated) use "generate ai-agent"
     Options:
       --workspace <path>  Workspace root (default: $HTTP_FORGE_WORKSPACE or cwd)
       --apply             Back up to AGENTS.md.bak and write the latest template
       --refresh           Alias for --apply
       --output <fmt>      Output format: json or table (default: json)
 
-  generate-ai-config      Create thin pointer files so AI tools discover .http-forge/AGENTS.md
+  generate-ai-config      (deprecated) use "generate ai-config" — create AI shim files
     Options:
       --tool <name>       claude | copilot | opencode | cursor | all (default: all)
       --workspace <path>  Workspace root (default: $HTTP_FORGE_WORKSPACE or cwd)
       --apply             Write the shim files (default: status only)
       --output <fmt>      Output format: json or table (default: json)
 
-  review                  Phase 3 review gate: run deterministic rules over a suite run
+  review                  (deprecated) use "check review" — review persisted run results
     Options:
       --run-results <file>     JSON with run results ({ allResults } or a bare array)
       --suite <id|name>        Optional suite context for the review
@@ -944,7 +966,7 @@ COMMANDS:
       --slow-response-ms <n>   Slow-response threshold in ms (default: 2000)
       --output <fmt>           Output format: json | table | markdown (default: json)
 
-  diagnose                Classify failures from a persisted suite run
+  diagnose                (deprecated) use "check diagnose" — classify failures from a persisted run
     Options:
       --run-id <id>            Saved run ID (required)
       --suite <id|name>        Restrict run lookup to one suite
@@ -953,7 +975,7 @@ COMMANDS:
       --limit <n>              Failures per page, capped at 50 (default: 50)
       --agent                  Emit structured JSON for agent/CI consumption
       --output <fmt>           Output format: json or table (default: table)
-    Exit codes: 0 no failed requests, 1 failures diagnosed, 2 invalid args or missing run
+    Exit codes: 0 no failed requests, 2 invalid args or missing run, 3 failures diagnosed
 
   release-notes            Layer 6 docs byproduct: derive release notes from git history
     Options:
@@ -991,9 +1013,9 @@ COMMANDS:
       --workspace <path>  Workspace folder (default: cwd)
       --json              Print resolved routes as JSON and exit
 
-  skills [list|run <name>]  List or print workspace skills from .http-forge/skills/
+  skills [list|run <name>]  List or print workspace skills ("list" deprecated; use "list skills")
 
-  generate-from-har       Generate a collection from a HAR archive
+  generate-from-har       (deprecated) use "import collection --har"
     Captures matching existing requests are recorded as history; unmatched
     captures are created in the new collection.
     Options:
