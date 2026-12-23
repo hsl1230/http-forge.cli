@@ -30,10 +30,12 @@ export async function handleEnv(args: string[]): Promise<void> {
 Usage: http-forge env <subcommand> [options]
 
 Subcommands:
-  list                  List all environments (name, active, variable count)
+  list                  (deprecated alias) use "list environments"
   get <name>            Show all variables for an environment
   set <env> <key> <val> Write a variable permanently to the env JSON file
   unset <env> <key>     Remove a variable from the env JSON file
+  import --postman <file>  Import a Postman environment JSON export
+  suggest --collection <ref>  Suggest environment variables from hardcoded values
 
 Options:
   --workspace <path>    Workspace folder (default: $HTTP_FORGE_WORKSPACE or cwd)
@@ -167,7 +169,7 @@ Write safety for set/unset:
       if (expectedPreviewHash && expectedPreviewHash !== previewHash) {
         console.error('Error: preview hash is stale; the reviewed change no longer matches. Request a new --dry-run preview.');
         container.dispose();
-        process.exit(1);
+        process.exit(3);
       }
       shared.environments[envName].variables = shared.environments[envName].variables ?? {};
       shared.environments[envName].variables[key] = value;
@@ -207,7 +209,7 @@ Write safety for set/unset:
       if (expectedPreviewHash && expectedPreviewHash !== previewHash) {
         console.error('Error: preview hash is stale; the reviewed change no longer matches. Request a new --dry-run preview.');
         container.dispose();
-        process.exit(1);
+        process.exit(3);
       }
       if (wasPresent) {
         delete shared.environments[envName].variables![key];

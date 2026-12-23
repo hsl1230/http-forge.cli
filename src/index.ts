@@ -47,6 +47,7 @@ import {
   handleSkills
 } from './commands';
 
+import { normalizeCliArgs, validateCliArgs, warnDeprecated } from './output/cli-contract';
 import * as fs from 'fs';
 import * as path from 'path';
 
@@ -73,7 +74,27 @@ export async function main(): Promise<void> {
   }
 
   const command = args[0];
-  const subArgs = args.slice(1);
+  const rawSubArgs = args.slice(1);
+  if (command === '--help' || command === '-h') {
+    printUsage();
+    process.exit(0);
+  }
+  const subArgs = normalizeCliArgs(command, rawSubArgs);
+  const validationError = validateCliArgs(command, subArgs);
+  if (validationError) {
+    console.error(`Error: ${validationError}`);
+    process.exit(2);
+  }
+
+  if (subArgs.includes('--version')) {
+    console.log(getCliVersion());
+    process.exit(0);
+  }
+
+  if (command !== 'help' && subArgs.some((arg) => arg === '--help' || arg === '-h')) {
+    await handleHelp([command, ...subArgs.filter((arg) => !isHelpFlag(arg))]);
+    return;
+  }
 
   try {
     switch (command) {
@@ -114,19 +135,37 @@ export async function main(): Promise<void> {
           await handleEnv(['--help']);
           break;
         }
+        if (subArgs[0] === 'list') {
+          warnDeprecated('env list', 'list environments');
+          await handleList(['environments', ...subArgs.slice(1)]);
+          break;
+        }
+        if (subArgs[0] === 'suggest') {
+          await handleSuggestEnv(subArgs.slice(1));
+          break;
+        }
+        if (subArgs[0] === 'import') {
+          await handleEnvImport(subArgs.slice(1));
+          break;
+        }
         await handleEnv(subArgs);
         break;
 
       case 'generate-collection':
+        warnDeprecated('generate-collection', 'generate collection');
         await handleGenerateCollectionFromDiscovery(subArgs);
         break;
 
       case 'generate':
-        if (isHelpFlag(subArgs[0])) {
-          await handleGenerate(['--help']);
-          break;
-        }
-        await handleGenerate(subArgs);
+        await handleGenerateGroup(subArgs);
+        break;
+
+      case 'check':
+        await handleCheckGroup(subArgs);
+        break;
+
+      case 'help':
+        await handleHelp(subArgs);
         break;
 
       case 'import': {
@@ -155,10 +194,7 @@ export async function main(): Promise<void> {
       }
 
       case 'suggest-env':
-        if (isHelpFlag(subArgs[0])) {
-          await handleSuggestEnv(['--help']);
-          break;
-        }
+        warnDeprecated('suggest-env', 'env suggest');
         await handleSuggestEnv(subArgs);
         break;
 
@@ -191,14 +227,16 @@ export async function main(): Promise<void> {
           await handleSkills(['--help']);
           break;
         }
+        if (subArgs[0] === 'list') {
+          warnDeprecated('skills list', 'list skills');
+          await handleList(['skills', ...subArgs.slice(1)]);
+          break;
+        }
         await handleSkills(subArgs);
         break;
 
       case 'generate-from-har':
-        if (isHelpFlag(subArgs[0])) {
-          await handleGenerateFromHar(['--help']);
-          break;
-        }
+        warnDeprecated('generate-from-har', 'import collection --har');
         await handleGenerateFromHar(subArgs);
         break;
 
@@ -243,91 +281,58 @@ export async function main(): Promise<void> {
         break;
 
       case 'generate-suite':
-        if (isHelpFlag(subArgs[0])) {
-          await handleGenerateSuite(['--help']);
-          break;
-        }
+        warnDeprecated('generate-suite', 'generate suite');
         await handleGenerateSuite(subArgs);
         break;
 
       case 'generate-workflow':
-        if (isHelpFlag(subArgs[0])) {
-          await handleGenerateWorkflow(['--help']);
-          break;
-        }
+        warnDeprecated('generate-workflow', 'generate workflow');
         await handleGenerateWorkflow(subArgs);
         break;
 
       case 'drift':
-        if (isHelpFlag(subArgs[0])) {
-          await handleDrift(['--help']);
-          break;
-        }
+        warnDeprecated('drift', 'check drift');
         await handleDrift(subArgs);
         break;
 
       case 'qa':
-        if (isHelpFlag(subArgs[0])) {
-          await handleQa(['--help']);
-          break;
-        }
+        warnDeprecated('qa', 'check qa');
         await handleQa(subArgs);
         break;
 
       case 'refresh-agents-md':
       case 'ensure-workspace':
-        if (isHelpFlag(subArgs[0])) {
-          await handleRefreshAgentsMd(['--help']);
-          break;
-        }
+        warnDeprecated(command, 'generate ai-agent');
         await handleRefreshAgentsMd(subArgs);
         break;
 
       case 'generate-ai-agent':
-        if (isHelpFlag(subArgs[0])) {
-          await handleGenerateAiAgent(['--help']);
-          break;
-        }
+        warnDeprecated('generate-ai-agent', 'generate ai-agent');
         await handleGenerateAiAgent(subArgs);
         break;
 
       case 'generate-ai-config':
-        if (isHelpFlag(subArgs[0])) {
-          await handleGenerateAiConfig(['--help']);
-          break;
-        }
+        warnDeprecated('generate-ai-config', 'generate ai-config');
         await handleGenerateAiConfig(subArgs);
         break;
 
       case 'review':
-        if (isHelpFlag(subArgs[0])) {
-          await handleReview(['--help']);
-          break;
-        }
+        warnDeprecated('review', 'check review');
         await handleReview(subArgs);
         break;
 
       case 'diagnose':
-        if (isHelpFlag(subArgs[0])) {
-          await handleDiagnose(['--help']);
-          break;
-        }
+        warnDeprecated('diagnose', 'check diagnose');
         await handleDiagnose(subArgs);
         break;
 
       case 'validate-response':
-        if (isHelpFlag(subArgs[0])) {
-          await handleValidateResponse(['--help']);
-          break;
-        }
+        warnDeprecated('validate-response', 'check response');
         await handleValidateResponse(subArgs);
         break;
 
       case 'maintain':
-        if (isHelpFlag(subArgs[0])) {
-          await handleMaintain(['--help']);
-          break;
-        }
+        warnDeprecated('maintain', 'check maintain');
         await handleMaintain(subArgs);
         break;
 
@@ -371,6 +376,217 @@ export async function main(): Promise<void> {
   }
 }
 
+async function handleGenerateGroup(args: string[]): Promise<void> {
+  const sub = args[0];
+  if (!sub || isHelpFlag(sub)) {
+    printGenerateGroupHelp();
+    return;
+  }
+  const rest = args.slice(1);
+  switch (sub) {
+    case 'collection':
+      await handleGenerateCollectionFromDiscovery(rest);
+      break;
+    case 'suite':
+      await handleGenerateSuite(rest);
+      break;
+    case 'workflow':
+      await handleGenerateWorkflow(rest);
+      break;
+    case 'client':
+      await handleGenerate(rest);
+      break;
+    case 'docs':
+      await handleDocs(rest);
+      break;
+    case 'ai-agent':
+      await handleGenerateAiAgent(rest);
+      break;
+    case 'ai-config':
+      await handleGenerateAiConfig(rest);
+      break;
+    default:
+      warnDeprecated('generate', 'generate client');
+      await handleGenerate(args);
+  }
+}
+
+async function handleCheckGroup(args: string[]): Promise<void> {
+  const sub = args[0];
+  if (!sub || isHelpFlag(sub)) {
+    printCheckGroupHelp();
+    return;
+  }
+  const rest = args.slice(1);
+  switch (sub) {
+    case 'qa':
+      await handleQa(rest);
+      break;
+    case 'review':
+      await handleReview(rest);
+      break;
+    case 'diagnose':
+      await handleDiagnose(rest);
+      break;
+    case 'drift':
+      await handleDrift(rest);
+      break;
+    case 'maintain':
+      await handleMaintain(rest);
+      break;
+    case 'response':
+    case 'validate-response':
+      await handleValidateResponse(rest);
+      break;
+    default:
+      console.error(`Unknown check subcommand: "${sub}". Valid: qa, review, diagnose, drift, maintain, response`);
+      process.exit(2);
+  }
+}
+
+async function handleHelp(args: string[]): Promise<void> {
+  const target = args[0];
+  if (!target) {
+    printUsage();
+    return;
+  }
+  const rest = args.slice(1);
+
+  const generateHelp: Record<string, (args: string[]) => Promise<void>> = {
+    collection: handleGenerateCollectionFromDiscovery,
+    suite: handleGenerateSuite,
+    workflow: handleGenerateWorkflow,
+    client: handleGenerate,
+    docs: handleDocs,
+    'ai-agent': handleGenerateAiAgent,
+    'ai-config': handleGenerateAiConfig,
+  };
+  const checkHelp: Record<string, (args: string[]) => Promise<void>> = {
+    qa: handleQa,
+    review: handleReview,
+    diagnose: handleDiagnose,
+    drift: handleDrift,
+    maintain: handleMaintain,
+    response: handleValidateResponse,
+    'validate-response': handleValidateResponse,
+  };
+
+  if (target === 'generate') {
+    const handler = generateHelp[rest[0] ?? ''];
+    if (handler) await handler(['--help']);
+    else printGenerateGroupHelp();
+    return;
+  }
+  if (target === 'check') {
+    const handler = checkHelp[rest[0] ?? ''];
+    if (handler) await handler(['--help']);
+    else printCheckGroupHelp();
+    return;
+  }
+  if (target === 'env' && rest[0] === 'suggest') {
+    await handleSuggestEnv(['--help']);
+    return;
+  }
+  if (target === 'env' && rest[0] === 'import') {
+    await handleEnvImport(['--help']);
+    return;
+  }
+
+  const groupHelp: Record<string, (args: string[]) => Promise<void>> = {
+    run: handleRunGroup,
+    list: handleList,
+    env: handleEnv,
+    mcp: handleMcpGroup,
+    skills: handleSkills,
+  };
+  if (groupHelp[target]) {
+    await groupHelp[target](['--help']);
+    return;
+  }
+
+  const commandHelp: Record<string, (args: string[]) => Promise<void>> = {
+    architect: handleArchitect,
+    capture: handleCapture,
+    'copy-as': handleCopyAs,
+    discover: handleDiscover,
+    docs: handleDocs,
+    init: handleInit,
+    inventory: handleInventory,
+    launch: handleLaunch,
+    mock: handleMockServer,
+    schedule: handleSchedule,
+    'release-notes': handleReleaseNotes,
+    view: handleView,
+    'validate-response': handleValidateResponse,
+    review: handleReview,
+    diagnose: handleDiagnose,
+    maintain: handleMaintain,
+    qa: handleQa,
+    drift: handleDrift,
+    'suggest-env': handleSuggestEnv,
+    'generate-from-har': handleGenerateFromHar,
+    'generate-ai-agent': handleGenerateAiAgent,
+    'generate-ai-config': handleGenerateAiConfig,
+    'refresh-agents-md': handleRefreshAgentsMd,
+    'ensure-workspace': handleRefreshAgentsMd,
+    'generate-collection': handleGenerateCollectionFromDiscovery,
+    'generate-suite': handleGenerateSuite,
+    'generate-workflow': handleGenerateWorkflow,
+  };
+  const handler = commandHelp[target];
+  if (!handler) {
+    console.error(`Unknown command: ${target}`);
+    process.exit(2);
+  }
+  await handler(['--help']);
+}
+
+function printGenerateGroupHelp(): void {
+  console.log(`
+Usage: http-forge generate <type> [options]
+
+Types:
+  collection   Discover endpoints from source and create requests
+  suite        Generate a .suite.json from discovered endpoints
+  workflow     Generate a workflow-chain suite
+  client       Generate typed API clients from collections
+  docs         Generate static HTML docs for a collection
+  ai-agent     Refresh the AI agent guide (formerly refresh-agents-md)
+  ai-config    Generate AI tool shims (formerly generate-ai-config)
+
+Examples:
+  http-forge generate collection --path ./backend --collection "My API"
+  http-forge generate suite --path ./backend --collection "My API"
+  http-forge generate client --input ./collections --output ./clients
+  http-forge generate ai-agent --apply
+  http-forge generate ai-config --tool claude --apply
+
+Run "http-forge help generate <type>" for command-specific options.
+`);
+}
+
+function printCheckGroupHelp(): void {
+  console.log(`
+Usage: http-forge check <type> [options]
+
+Types:
+  qa         Discover, generate, run and optionally AI-review a collection gate
+  review     Review persisted run results
+  diagnose   Deterministically diagnose a failed suite run
+  drift      Detect source drift against a stored scan/index
+  maintain   Run maintenance as a report-only workflow (or with --apply)
+  response   Validate a response body against an OpenAPI spec
+
+Examples:
+  http-forge check qa --path ./backend --collection "My API" --base-url http://localhost:3000
+  http-forge check diagnose --run-id <id> --agent
+  http-forge check review --run-results results.json --exit-code
+  http-forge check response --spec openapi.yaml --method GET --path /users --body-file body.json
+
+Run "http-forge help check <type>" for command-specific options.
+`);
+}
+
 function printUsage(): void {
   console.log(`
 HTTP Forge CLI
@@ -380,8 +596,23 @@ USAGE:
 
 GLOBAL OPTIONS:
   --version, -v       Print the CLI version and exit
+  --workspace, -w <path>  Workspace folder (default: $HTTP_FORGE_WORKSPACE or cwd)
+  --json              Short for --format json (machine-readable commands)
+  --format <fmt>      Output format: json | table | markdown (command-dependent)
+  --out <path>        Output file/directory where supported
+  --help, -h          Show help for a command; also "http-forge help <command>"
+
+EXIT CODES:
+  0 success | 1 runtime error | 2 usage/config error | 3 check/gate failed
 
 COMMANDS:
+  generate <type>         Generate collections, suites, clients, docs or AI shims
+                          Types: collection, suite, workflow, client, docs, ai-agent, ai-config
+  check <type>            Run a quality/check command
+                          Types: qa, review, diagnose, drift, maintain, response
+  import <target>         Import collections and environment files
+  help [command]          Show general or command-specific help
+
   run <type> [name]       Execute requests
     Types:
       collection <name>   Run all requests in a collection
@@ -474,8 +705,10 @@ COMMANDS:
       --output <fmt>      Output format for list/get: json or table (default: json)
       --no-values         Omit values in 'get' (show only key names)
 
-  generate                Generate typed TypeScript API clients from HTTP Forge collections
-  generate-collection     Generate/import a collection from curl, Postman, OpenAPI, HAR, or discovery
+  generate client         Generate typed TypeScript API clients from HTTP Forge collections
+  generate-collection     (deprecated) use "generate collection"
+  generate-suite          (deprecated) use "generate suite"
+  generate-workflow       (deprecated) use "generate workflow"
     Required:
       --input / -i <path>   HTTP Forge collections folder
       --output / -o <path>  Output folder for generated TypeScript clients

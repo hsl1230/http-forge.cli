@@ -72,11 +72,40 @@ The CLI delegates to `@http-forge/core` `ConfigService` — same rules as the ex
 
 ---
 
+## Command Groups and Conventions
+
+Canonical entry points:
+
+```text
+http-forge generate <collection|suite|workflow|client|docs|ai-agent|ai-config>
+http-forge check <qa|review|diagnose|drift|maintain|response>
+http-forge env <list|get|set|unset|import|suggest>
+http-forge import <collection|env>
+```
+
+Legacy top-level commands remain as deprecated aliases and print a warning on
+stderr (`generate-suite` → `generate suite`, `qa` → `check qa`,
+`refresh-agents-md` → `generate ai-agent`, `suggest-env` → `env suggest`,
+`generate-from-har` → `import collection --har`, `env list` → `list environments`,
+`skills list` → `list skills`).
+
+Global conventions:
+
+- `--workspace` / `-w` and `--help` are common options; `--json` is available on every command with machine-readable output.
+- `--format json|table|markdown` is the canonical output-format flag; `--output`
+  remains accepted for compatibility.
+- `--out <path>` is the canonical file/directory output flag where supported.
+- `--agent` is the shared redacted/bounded agent envelope on `run`/`diagnose`, and
+  an alias for `--json` on other machine-readable commands.
+- Unknown long flags are rejected with exit code `2` and a "did you mean" hint.
+- `http-forge help <command>` (and `<group> <subcommand>`) shows help anywhere.
+
 ## Commands
 
 ### `import` / `generate-collection`
 
-`generate-collection` is an alias for `import collection` (same flags, including `--from-discovery`).
+`generate-collection` is a deprecated alias for the source-discovery path of
+`generate collection`; use `import collection` for curl/Postman/OpenAPI/HAR files.
 
 
 Import collections and Postman environment files.
@@ -1043,7 +1072,7 @@ http-forge qa --path ./backend --collection "My API" --base-url $STAGING_URL \
 - `--json` — Short for `--output json`
 - `--workspace <path>` — Workspace folder (default: `$HTTP_FORGE_WORKSPACE` or cwd)
 
-**Exit codes:** `0` pass/dry-run, `1` assertion failures, `2` infra error (server unreachable, unknown collection/framework), `3` drift (with `--fail-on-drift`).
+**Exit codes:** `0` pass/dry-run, `2` infra/usage error (server unreachable, unknown collection/framework), `3` gate failure (assertion failures or drift with `--fail-on-drift`).
 
 ---
 
@@ -1379,9 +1408,10 @@ http-forge run suite smoke-tests \
 
 | Code | Meaning |
 |---|---|
-| `0` | Success — all assertions passed (or `--exit-code` not set) |
-| `1` | Test failures — one or more assertions failed (only when `--exit-code` is set) |
-| `2` | Invalid arguments, missing required options, or runtime error |
+| `0` | Success |
+| `1` | Runtime or operation error |
+| `2` | Invalid arguments, missing required options, or configuration error |
+| `3` | Check/gate failed — assertion failures (`--exit-code`), review findings, drift, or stale preview hash |
 
 ---
 

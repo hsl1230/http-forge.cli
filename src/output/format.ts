@@ -308,7 +308,7 @@ export function finalizeCiReports(result: unknown, opts: ParsedArgs): void {
   }
 
   if (opts.exitCode && !runAllPassed(result)) {
-    process.exit(1);
+    process.exit(3);
   }
 }
 

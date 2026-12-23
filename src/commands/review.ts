@@ -87,7 +87,7 @@ export async function handleReview(args: string[]): Promise<void> {
     console.error(
       `\nReview gate failed: ${blocking} finding(s) at severity "${parsed.severityBar}" or above.`
     );
-    process.exit(1);
+    process.exit(3);
   }
 }
 

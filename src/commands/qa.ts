@@ -134,7 +134,7 @@ export async function handleQa(args: string[]): Promise<void> {
       }
     }
 
-    if (report.status === 'fail') process.exit(1);
+    if (report.status === 'fail') process.exit(3);
     if (report.status === 'drift') process.exit(3);
   } finally {
     container.dispose();
