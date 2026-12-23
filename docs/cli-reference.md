@@ -221,19 +221,26 @@ If a folder name itself contains `/`, separate folder levels with ` / ` in the u
 
 `--env` is a short form of `--environment`. Both default to `$HTTP_FORGE_ENV` when not set.
 
-`--agent` works in every run mode (`request`, `collection`, `folder`, `suite`, and `run suite --suites/--all-suites/--suite-folder`). It implies `--output json` and prints a compact JSON object for LLM consumption:
+`--agent` works in every run mode (`request`, `collection`, `folder`, `suite`, and `run suite --suites/--all-suites/--suite-folder`). It implies `--output json` and prints the shared agent envelope after boundary redaction and byte bounding:
 
 ```json
 {
-  "status": "failed",
+  "status": "success",
   "summary": "0/2 passed, 0 warned, 2 failed",
-  "warnedCount": 0,
-  "failedRequests": [{ "name": "Get user", "method": "GET", "url": "…", "status": 404, "error": "HTTP 404", "suggestion": "" }],
-  "nextSteps": ["Fix 2 failed request(s): Get user", "Re-run with: http-forge run collection \"Users API\" --env <env> --agent"]
+  "data": {
+    "summary": { "total": 2, "passed": 0, "warned": 0, "failed": 2, "allPassed": false },
+    "failedRequests": [{ "name": "Get user", "method": "GET", "url": "…", "status": 404, "error": "HTTP 404", "suggestion": "" }]
+  },
+  "artifacts": [],
+  "warnings": [],
+  "truncated": false,
+  "nextActions": [{ "tool": "http-forge", "args": { "command": "http-forge run collection \"Users API\" --env <env> --agent" }, "why": "Fix 2 failed request(s), then re-run to verify." }]
 }
 ```
 
-Single-request results are normalized to the same shape (`0/1 passed` or `1/1 passed`), and the `nextSteps` re-run hint matches the executed target.
+- `--detail summary|full` — `summary` drops heavy bodies/headers/results (default for `--agent`); `full` keeps them until the 64 KiB budget.
+- `--offset <n>` / `--limit <n>` — page `data.failedRequests` (default 50, max 200); truncation is reported in `truncated`/`warnings`.
+- Run output is redacted at the CLI boundary (`redactMcpResult`), and `--json` run output uses the same redaction, detail, and byte budget.
 
 #### Suite storage and external content
 
@@ -425,7 +432,9 @@ http-forge run request "get-users" \
 - `--include <field>` — Extra response fields: `headers`, `cookies`, `tests`, `consoleOutput`
 - `--reporter <spec>` — Generate a report (see [Reporters](#reporters))
 - `--exit-code` — Exit 1 when any assertion fails
-- `--agent` — LLM-friendly JSON output (`status`, `summary`, `failedRequests`, `nextSteps`); implies `--output json`
+- `--agent` — shared redacted/bounded agent envelope (`status`, `summary`, `data`, `artifacts`, `warnings`, `truncated`, `nextActions`); implies `--output json`
+- `--detail summary|full` — detail projection for run results
+- `--offset <n>` / `--limit <n>` — page `data.failedRequests` in `--agent` output
 - `--output <fmt>` — `json` (default) or `table`
 
 ### 2. `run collection`
@@ -451,7 +460,9 @@ http-forge run collection my-api \
 - `--include <field>` — Extra fields: `perRequest`, `failedOnly`, `consoleOutput`
 - `--reporter <spec>` — Generate a report (see [Reporters](#reporters))
 - `--exit-code` — Exit 1 when any assertion fails
-- `--agent` — LLM-friendly JSON output (`status`, `summary`, `failedRequests`, `nextSteps`); implies `--output json`
+- `--agent` — shared redacted/bounded agent envelope (`status`, `summary`, `data`, `artifacts`, `warnings`, `truncated`, `nextActions`); implies `--output json`
+- `--detail summary|full` — detail projection for run results
+- `--offset <n>` / `--limit <n>` — page `data.failedRequests` in `--agent` output
 - `--output <fmt>` — `json` or `table`
 
 ### 3. `run folder`
@@ -481,7 +492,9 @@ http-forge run folder "Auth/Login" \
 - `--include <field>` — Extra fields: `perRequest`, `failedOnly`, `consoleOutput`
 - `--reporter <spec>` — Generate a report (see [Reporters](#reporters))
 - `--exit-code` — Exit 1 when any assertion fails
-- `--agent` — LLM-friendly JSON output (`status`, `summary`, `failedRequests`, `nextSteps`); implies `--output json`
+- `--agent` — shared redacted/bounded agent envelope (`status`, `summary`, `data`, `artifacts`, `warnings`, `truncated`, `nextActions`); implies `--output json`
+- `--detail summary|full` — detail projection for run results
+- `--offset <n>` / `--limit <n>` — page `data.failedRequests` in `--agent` output
 - `--output <fmt>` — `json` or `table`
 
 ```bash
@@ -506,7 +519,9 @@ http-forge run suite smoke-tests \
 - `--include <field>` — Extra fields: `perRequest`, `failedOnly`, `consoleOutput`
 - `--reporter <spec>` — Generate a report (see [Reporters](#reporters))
 - `--exit-code` — Exit 1 when any assertion fails
-- `--agent` — LLM-friendly JSON output (`status`, `summary`, `failedRequests`, `nextSteps`); implies `--output json`
+- `--agent` — shared redacted/bounded agent envelope (`status`, `summary`, `data`, `artifacts`, `warnings`, `truncated`, `nextActions`); implies `--output json`
+- `--detail summary|full` — detail projection for run results
+- `--offset <n>` / `--limit <n>` — page `data.failedRequests` in `--agent` output
 - `--output <fmt>` — `json` or `table`
 
 > **Suite flow notes:** `if`/`switch`/`for`/`while` condition expressions and script nodes all accept `pm`/`ctx`/`hf` interchangeably (`hf.variables.get('x')` ≡ `pm.variables.get('x')` ≡ `ctx.variables.get('x')`). The performance helper `http-forge run` respects the same alias parity – e.g. a `for` loop with `hf.variables.get("__i") < 100` behaves identically to `pm`/`ctx`.
@@ -1250,8 +1265,10 @@ http-forge import env --postman ./MyEnv.postman_environment.json --env staging -
 - `--workspace <path>` — Workspace folder (default: `$HTTP_FORGE_WORKSPACE` or cwd)
 - `--output <fmt>` — `json` (default) or `table` (for `list` and `get`)
 - `--no-values` — Show only key names, not values (for `get`)
+- `--dry-run` — Preview `set`/`unset` and print a SHA-256 `previewHash` without writing
+- `--preview-hash <hash>` — Apply `set`/`unset` only if it still matches the previewed change
 
-> **Note:** `env set` writes permanently to the env JSON file on disk. Changes are picked up immediately by subsequent CLI runs in the same workspace.
+> **Note:** `env set` writes permanently to the env JSON file on disk. Changes are picked up immediately by subsequent CLI runs in the same workspace. Preview first with `--dry-run`, then apply with `--preview-hash <hash>` to reject stale changes.
 >
 > To set the active environment for a session, use the `HTTP_FORGE_ENV` environment variable instead of a CLI subcommand (e.g. `export HTTP_FORGE_ENV=staging`).
 

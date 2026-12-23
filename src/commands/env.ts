@@ -12,9 +12,15 @@
  */
 
 import { createNodeContainer, parsePostmanEnvironment } from '@http-forge/core';
+import { createHash } from 'node:crypto';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { outputListResult } from '../output/format';
+
+/** Deterministic preview hash for binding a reviewed env change to its apply. */
+function previewHashOf(parts: unknown): string {
+  return createHash('sha256').update(JSON.stringify(parts)).digest('hex');
+}
 
 export async function handleEnv(args: string[]): Promise<void> {
   const subcommand = args[0];
@@ -34,6 +40,10 @@ Options:
   --output json|table   Output format for list/get (default: json)
   --json                Short for --output json
   --no-values           Omit variable values in 'get' (shows only keys)
+
+Write safety for set/unset:
+  --dry-run             Preview the change and print its previewHash without writing
+  --preview-hash <hash> Apply only if it still matches the previewed change
 `);
     return;
   }
@@ -41,6 +51,8 @@ Options:
   let workspace = process.env.HTTP_FORGE_WORKSPACE ?? process.cwd();
   let outputFormat: 'json' | 'table' = 'json';
   let showValues = true;
+  let dryRun = false;
+  let expectedPreviewHash: string | undefined;
 
   const positionals: string[] = [];
   for (let i = 1; i < args.length; i++) {
@@ -53,6 +65,10 @@ Options:
       outputFormat = args[++i] === 'table' ? 'table' : 'json';
     } else if (arg === '--no-values') {
       showValues = false;
+    } else if (arg === '--dry-run') {
+      dryRun = true;
+    } else if (arg === '--preview-hash' && i + 1 < args.length) {
+      expectedPreviewHash = args[++i];
     } else if (!arg.startsWith('--')) {
       positionals.push(arg);
     }
@@ -134,10 +150,29 @@ Options:
         if (names) console.error(`Available environments: ${names}`);
         process.exit(1);
       }
+      const previewHash = previewHashOf({ tool: 'env set', environment: envName, key, value });
+      if (dryRun) {
+        process.stdout.write(`${JSON.stringify({
+          preview: true,
+          dryRun: true,
+          environment: envName,
+          key,
+          value,
+          previewHash,
+          hint: 'Re-run without --dry-run (optionally with --preview-hash) to apply.',
+        }, null, 2)}\n`);
+        container.dispose();
+        process.exit(0);
+      }
+      if (expectedPreviewHash && expectedPreviewHash !== previewHash) {
+        console.error('Error: preview hash is stale; the reviewed change no longer matches. Request a new --dry-run preview.');
+        container.dispose();
+        process.exit(1);
+      }
       shared.environments[envName].variables = shared.environments[envName].variables ?? {};
       shared.environments[envName].variables[key] = value;
       container.environmentConfig.saveSharedConfig(shared);
-      process.stdout.write(`${JSON.stringify({ set: true, environment: envName, key, value }, null, 2)}\n`);
+      process.stdout.write(`${JSON.stringify({ set: true, environment: envName, key, value, previewHash }, null, 2)}\n`);
       container.dispose();
       process.exit(0);
 
@@ -154,12 +189,32 @@ Options:
         process.exit(1);
       }
       const wasPresent = key in (shared.environments[envName].variables ?? {});
+      const currentValue = shared.environments[envName].variables?.[key];
+      const previewHash = previewHashOf({ tool: 'env unset', environment: envName, key, currentValue });
+      if (dryRun) {
+        process.stdout.write(`${JSON.stringify({
+          preview: true,
+          dryRun: true,
+          unset: wasPresent,
+          environment: envName,
+          key,
+          previewHash,
+          hint: 'Re-run without --dry-run (optionally with --preview-hash) to apply.',
+        }, null, 2)}\n`);
+        container.dispose();
+        process.exit(0);
+      }
+      if (expectedPreviewHash && expectedPreviewHash !== previewHash) {
+        console.error('Error: preview hash is stale; the reviewed change no longer matches. Request a new --dry-run preview.');
+        container.dispose();
+        process.exit(1);
+      }
       if (wasPresent) {
         delete shared.environments[envName].variables![key];
         container.environmentConfig.saveSharedConfig(shared);
       }
       process.stdout.write(
-        `${JSON.stringify({ unset: wasPresent, environment: envName, key }, null, 2)}\n`
+        `${JSON.stringify({ unset: wasPresent, environment: envName, key, previewHash }, null, 2)}\n`
       );
       container.dispose();
       process.exit(0);

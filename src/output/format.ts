@@ -2,7 +2,14 @@
  * Output formatting and argument parsing utilities shared across all CLI commands.
  */
 
-import type { ResolutionInfo } from '@http-forge/core';
+import {
+  applyMcpDetailProjection,
+  applyMcpOutputBudget,
+  createMcpResultEnvelope,
+  MCP_DEFAULT_MAX_OUTPUT_BYTES,
+  type ResolutionInfo,
+  redactMcpResult,
+} from '@http-forge/core';
 import * as fs from 'fs';
 import * as path from 'path';
 
@@ -33,6 +40,12 @@ export interface ParsedArgs {
   exitCode: boolean;
   output: 'json' | 'table';
   agent?: boolean;
+  /** Detail projection for run/result output (`summary` drops heavy bodies/results). */
+  detail?: 'summary' | 'full';
+  /** Zero-based offset for paging failed requests. */
+  offset?: number;
+  /** Page size for failed requests (default 50, max 200). */
+  limit?: number;
 }
 
 function normalizeWorkspacePath(workspacePath: string): string {
@@ -61,6 +74,7 @@ export function parseArgs(args: string[]): ParsedArgs {
     exitCode: false,
     output: 'json',
     agent: false,
+    detail: 'full',
   };
 
   for (let i = 0; i < args.length; i++) {
@@ -128,6 +142,15 @@ export function parseArgs(args: string[]): ParsedArgs {
       if (out === 'json' || out === 'table') {
         opts.output = out;
       }
+    } else if (arg === '--detail' && i + 1 < args.length) {
+      const detail = args[++i];
+      if (detail === 'summary' || detail === 'full') opts.detail = detail;
+    } else if (arg === '--offset' && i + 1 < args.length) {
+      const offset = parseInt(args[++i], 10);
+      if (Number.isFinite(offset) && offset >= 0) opts.offset = offset;
+    } else if (arg === '--limit' && i + 1 < args.length) {
+      const limit = parseInt(args[++i], 10);
+      if (Number.isFinite(limit) && limit > 0) opts.limit = limit;
     } else if (arg === '--var' && i + 1 < args.length) {
       const pair = args[++i];
       const eqIdx = pair.indexOf('=');
@@ -289,15 +312,25 @@ export function finalizeCiReports(result: unknown, opts: ParsedArgs): void {
   }
 }
 
-/**
- * Format a run result for AI agent consumption.
- * Produces structured JSON with actionable nextSteps. Handles suite/collection/
- * folder runs (`summary` shape) and single-request results (`allPassed` shape).
- */
-export function formatAgentOutput(result: any): string {
+export interface PrepareRunOutputOptions {
+  detail?: 'summary' | 'full';
+  offset?: number;
+  limit?: number;
+}
+
+/** Redact, optionally project, and byte-bound a run result before printing. */
+export function prepareRunResult(result: unknown, options: PrepareRunOutputOptions = {}): unknown {
+  const redacted = redactMcpResult(result);
+  const projected = applyMcpDetailProjection(redacted, options.detail ?? 'full');
+  return applyMcpOutputBudget(projected, MCP_DEFAULT_MAX_OUTPUT_BYTES);
+}
+
+const AGENT_FAILED_PAGE_DEFAULT = 50;
+const AGENT_FAILED_PAGE_MAX = 200;
+
+function normalizeFailedRequests(result: any): any[] {
   const summary = result?.summary;
   const isSingleRequest = !summary && (result?.request !== undefined || typeof result?.allPassed === 'boolean');
-
   const rawFailed: any[] = Array.isArray(result?.failedRequests)
     ? result.failedRequests
     : isSingleRequest && result?.allPassed === false
@@ -311,7 +344,7 @@ export function formatAgentOutput(result: any): string {
         }]
       : [];
 
-  const failed = rawFailed.map((r: any) => ({
+  return rawFailed.map((r: any) => ({
     name: r.name || r.requestName || 'Unknown',
     method: r.method || r.requestMethod || 'GET',
     url: r.url || r.requestUrl || '',
@@ -319,35 +352,68 @@ export function formatAgentOutput(result: any): string {
     error: r.error || r.errorMessage || (r.status >= 400 ? `HTTP ${r.status}` : ''),
     suggestion: r.suggestion || '',
   }));
+}
 
-  // Suggest a re-run command that matches what was executed.
-  const targetHint = result?.suite
-    ? `http-forge run suite "${result.suite}" --env <env> --agent`
-    : result?.collection
-      ? `http-forge run collection "${result.collection}" --env <env> --agent`
-      : result?.request
-        ? `http-forge run request "${result.request}" --collection "<collection>" --env <env> --agent`
-        : 'http-forge run suite "<suite>" --env <env> --agent';
+/**
+ * Format a run result for AI agent consumption as the shared MCP-compatible
+ * envelope. Fails closed on size: results are redacted, `detail` defaults to
+ * `summary`, failed requests are paged, and the payload is byte-bounded.
+ */
+export function formatAgentOutput(result: any, options: PrepareRunOutputOptions = {}): string {
+  const evidence = redactMcpResult(result);
+  const summary = evidence?.summary;
+  const isSingleRequest = !summary && (evidence?.request !== undefined || typeof evidence?.allPassed === 'boolean');
+  const detail = options.detail ?? 'summary';
+  const projected = applyMcpDetailProjection(evidence, detail) as Record<string, unknown>;
+  const failed = normalizeFailedRequests(evidence);
 
-  const nextSteps: string[] = [];
-  if (failed.length > 0) {
-    nextSteps.push(`Fix ${failed.length} failed request(s): ${failed.map((f: any) => f.name).join(', ')}`);
-    nextSteps.push(`Re-run with: ${targetHint}`);
-  } else {
-    nextSteps.push('All requests passed. No further action needed.');
+  const offset = Math.max(0, Math.floor(options.offset ?? 0));
+  const limit = Math.min(
+    AGENT_FAILED_PAGE_MAX,
+    Math.max(1, Math.floor(options.limit ?? AGENT_FAILED_PAGE_DEFAULT)),
+  );
+  const page = failed.slice(offset, offset + limit);
+  const pagingTruncated = failed.length > offset + page.length;
+
+  const data: Record<string, unknown> = { ...projected, failedRequests: page };
+  const bounded = applyMcpOutputBudget(data, MCP_DEFAULT_MAX_OUTPUT_BYTES) as Record<string, unknown>;
+  const warnings: string[] = Array.isArray(bounded.warnings)
+    ? [...bounded.warnings as string[]]
+    : [];
+  if (pagingTruncated) {
+    warnings.push(
+      `Showing ${page.length} of ${failed.length} failed request(s); ` +
+      `rerun with --offset ${offset + page.length} --limit ${limit}.`,
+    );
   }
 
-  const warnedCount = summary?.warned ?? result?.warnedCount ?? 0;
-  const passedCount = result?.passedCount ?? summary?.passed ?? (isSingleRequest ? (result?.allPassed ? 1 : 0) : 0);
-  const totalCount = result?.totalCount ?? summary?.total ?? (isSingleRequest ? 1 : 0);
+  // Suggest a re-run command that matches what was executed.
+  const targetHint = evidence?.suite
+    ? `http-forge run suite "${evidence.suite}" --env <env> --agent`
+    : evidence?.collection
+      ? `http-forge run collection "${evidence.collection}" --env <env> --agent`
+      : evidence?.request
+        ? `http-forge run request "${evidence.request}" --collection "<collection>" --env <env> --agent`
+        : 'http-forge run suite "<suite>" --env <env> --agent';
 
-  const output = {
-    status: failed.length > 0 ? 'failed' : 'completed',
+  const warnedCount = summary?.warned ?? evidence?.warnedCount ?? 0;
+  const passedCount = evidence?.passedCount ?? summary?.passed ?? (isSingleRequest ? (evidence?.allPassed ? 1 : 0) : 0);
+  const totalCount = evidence?.totalCount ?? summary?.total ?? (isSingleRequest ? 1 : 0);
+  const nextActions = failed.length > 0
+    ? [{
+        tool: 'http-forge',
+        args: { command: targetHint },
+        why: `Fix ${failed.length} failed request(s), then re-run to verify.`,
+      }]
+    : [];
+
+  const envelope = createMcpResultEnvelope({
     summary: `${passedCount}/${totalCount} passed, ${warnedCount} warned, ${failed.length} failed`,
-    warnedCount,
-    failedRequests: failed,
-    nextSteps,
-  };
+    data: bounded,
+    warnings,
+    truncated: bounded.truncated === true || pagingTruncated,
+    nextActions,
+  });
 
-  return JSON.stringify(output, null, 2);
+  return JSON.stringify(envelope, null, 2);
 }

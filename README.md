@@ -110,7 +110,7 @@ http-forge refresh-agents-md --apply
 http-forge generate-ai-config --tool all --apply
 ```
 
-Add `--agent` to any `run` mode (`request`, `collection`, `folder`, `suite`) for LLM-friendly JSON output with `summary`, `failedRequests`, and `nextSteps`.
+Add `--agent` to any `run` mode (`request`, `collection`, `folder`, `suite`) for the shared redacted, byte-bounded agent envelope (`status`, `summary`, `data`, `artifacts`, `warnings`, `truncated`, `nextActions`). Use `--detail summary|full`, `--offset`, and `--limit` to control payload size and page failed requests.
 
 ### The HTTP Forge loop (AI-driven)
 
