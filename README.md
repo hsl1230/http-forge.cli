@@ -114,6 +114,8 @@ Add `--agent` to any `run` mode (`request`, `collection`, `folder`, `suite`) for
 
 Canonical groups are `generate <collection|suite|workflow|client|docs|ai-agent|ai-config>`, `check <qa|review|diagnose|drift|maintain|response>`, `env <list|get|set|unset|import|suggest>`, and `import <collection|env>`. Legacy top-level commands remain as deprecated aliases. Run `http-forge help <command>` for details; exit codes are `0` success, `1` runtime error, `2` usage/config error, `3` check/gate failure. Shell completion is available via `http-forge completion <bash|zsh|fish>`, and preview-first writers return a `previewHash` for `--preview-hash` apply binding. Capability profiles: `--profile read-only` blocks writes, while `--profile preview-required` requires `--preview-hash` only for non-deterministic apply flows; deterministic imports and generators remain direct-write.
 
+Why both file editing and MCP/CLI exist: see [Agent Surfaces vs. Direct File Editing](../http-forge.core/docs/developer/AGENT-SURFACES-VS-FILE-EDITING.md).
+
 ### The HTTP Forge loop (AI-driven)
 
 Design (from intent) or Discover (from source) → Generate → Edit → Run → Report → Fix ↺ until green
