@@ -54,6 +54,12 @@ try {
   result = run(['check', '--help']);
   check('check group help works', result.status === 0 && result.stdout.includes('check <type>'));
 
+  result = run(['help', 'generate', 'collection']);
+  check('help generate collection uses the discovery usage',
+    result.status === 0
+    && result.stdout.includes('Usage: http-forge generate collection')
+    && !result.stdout.includes('Usage: http-forge import collection'));
+
   result = run(['help', 'import']);
   check('help import prints the import group',
     result.status === 0 && result.stdout.includes('import <collection|env>') && result.stdout.includes('import collection --curl'));

@@ -31,7 +31,7 @@ import { importHarContent } from '../services/collection-import-service';
 
 export async function handleGenerateCollection(args: string[]): Promise<void> {
   if (args[0] === '--help' || args[0] === '-h') {
-    printUsage();
+    printImportUsage();
     return;
   }
 
@@ -88,7 +88,7 @@ export async function handleGenerateCollection(args: string[]): Promise<void> {
   const sourceCount = [curlCommand, postmanFile, openapiFile, harFile].filter(Boolean).length;
   if (sourceCount === 0) {
     console.error('Error: one of --curl, --postman, --openapi, or --har is required');
-    printUsage();
+    printImportUsage();
     process.exit(2);
   }
   if (sourceCount > 1) {
@@ -284,7 +284,7 @@ export async function handleGenerateCollection(args: string[]): Promise<void> {
   }
 }
 
-function printUsage(): void {
+function printImportUsage(): void {
   process.stdout.write(`
 Usage: http-forge import collection <source> [options]
 
@@ -341,9 +341,30 @@ Examples:
   # From a HAR archive with assertions derived from observed responses
   http-forge import collection --har ./capture.har --name "Session Traces" --assertions
 
-  # From discovered backend endpoints (requests only, no suite)
-  http-forge generate-collection --from-discovery --path ./backend --collection "My API" --base-url https://api.example.com
+`);
+}
 
+function printDiscoveryUsage(): void {
+  process.stdout.write(`
+Usage: http-forge generate collection [options]
+
+Discover backend endpoints from source code and create HTTP Forge requests in an
+existing collection. (Deprecated alias: http-forge generate-collection)
+
+Options:
+  --collection <ref>    Target collection (id, slug, or name; default: first collection)
+  --path <path>         Project root to scan (default: \$HTTP_FORGE_WORKSPACE or cwd)
+  --base-url <url>      Base URL to prefix discovered paths
+  --dry-run             Preview without creating requests
+  --workspace <path>    Workspace folder (default: \$HTTP_FORGE_WORKSPACE or cwd)
+  --output json|table   Output format (default: json)
+  --json                Short for --output json
+  -h, --help            Show this help
+
+Examples:
+  http-forge generate collection --path ./backend --collection "My API"
+  http-forge generate collection --path ./backend --collection "My API" --base-url https://api.example.com
+  http-forge generate collection --path ./backend --collection "My API" --dry-run
 `);
 }
 
@@ -369,7 +390,7 @@ async function runAiEnhancement(
 
 export async function handleGenerateCollectionFromDiscovery(args: string[]): Promise<void> {
   if (args[0] === '--help' || args[0] === '-h') {
-    printUsage();
+    printDiscoveryUsage();
     return;
   }
   let collectionName: string | undefined;

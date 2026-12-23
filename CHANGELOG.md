@@ -26,6 +26,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - `docs --check` fails with exit code 3 and emits JSON when `--json` is set.
+- `http-forge help generate collection` now shows the discovery command usage instead of the `import collection` usage.
 
 ## 1.3.0 - 2026-12-19
 
