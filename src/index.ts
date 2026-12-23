@@ -496,6 +496,18 @@ async function handleHelp(args: string[]): Promise<void> {
     await handleEnvImport(['--help']);
     return;
   }
+  if (target === 'import') {
+    if (rest[0] === 'collection') {
+      await handleGenerateCollection(['--help']);
+      return;
+    }
+    if (rest[0] === 'env' || rest[0] === 'environment') {
+      await handleEnvImport(['--help']);
+      return;
+    }
+    printImportGroupHelp();
+    return;
+  }
 
   const groupHelp: Record<string, (args: string[]) => Promise<void>> = {
     run: handleRunGroup,
@@ -568,6 +580,25 @@ Examples:
   http-forge generate ai-config --tool claude --apply
 
 Run "http-forge help generate <type>" for command-specific options.
+`);
+}
+
+function printImportGroupHelp(): void {
+  console.log(`
+Usage: http-forge import <collection|env> [options]
+
+Targets:
+  collection   Import a collection from curl, Postman, OpenAPI, or HAR
+  env          Import a Postman environment JSON file
+
+Examples:
+  http-forge import collection --curl "curl https://api.example.com/users"
+  http-forge import collection --postman ./MyCollection.postman_collection.json
+  http-forge import collection --openapi ./openapi.yaml --name "Payments API"
+  http-forge import collection --har ./capture.har --name "Session Traces"
+  http-forge import env --postman ./MyEnv.postman_environment.json --env staging
+
+Run "http-forge help import collection" or "http-forge help import env" for options.
 `);
 }
 

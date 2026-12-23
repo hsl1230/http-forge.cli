@@ -46,6 +46,17 @@ try {
   result = run(['check', '--help']);
   check('check group help works', result.status === 0 && result.stdout.includes('check <type>'));
 
+  result = run(['help', 'import']);
+  check('help import prints the import group',
+    result.status === 0 && result.stdout.includes('import <collection|env>') && result.stdout.includes('import collection --curl'));
+
+  result = run(['import', 'collection', '--help']);
+  check('import collection help works',
+    result.status === 0 && result.stdout.includes('import collection'));
+
+  result = run(['import', 'env', '--help']);
+  check('import env help works', result.status === 0 && result.stdout.includes('import env'));
+
   result = run(['list', 'collections', '--bogus']);
   check('unknown flag rejected with usage exit 2',
     result.status === 2 && result.stderr.includes('Unknown option "--bogus"'),
