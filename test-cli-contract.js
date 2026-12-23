@@ -242,6 +242,34 @@ try {
     && agentEnvelope?.truncated === false,
     result.stdout + result.stderr);
 
+  run(['env', 'set', 'dev', 'API_KEY', 'supersecret', '--workspace', tmp]);
+  result = run(['env', 'get', 'dev', '--agent', '--workspace', tmp]);
+  const redactedEnvelope = json(result);
+  check('--agent redacts sensitive values',
+    result.status === 0 && redactedEnvelope?.data?.variables?.API_KEY === '***',
+    result.stdout + result.stderr);
+  result = run(['env', 'get', 'dev', '--agent', '--detail', 'full', '--workspace', tmp]);
+  check('--agent accepts --detail full', result.status === 0 && json(result)?.status === 'success', result.stderr);
+
+  result = run(['env', 'set', 'dev', 'READONLY_TEST', 'value', '--workspace', tmp], {
+    env: { HTTP_FORGE_CLI_PROFILE: 'read-only' },
+  });
+  check('read-only profile blocks writes',
+    result.status === 2 && result.stderr.includes('disabled by CLI profile "read-only"'),
+    `status=${result.status} stderr=${result.stderr}`);
+  result = run(['env', 'set', 'dev', 'READONLY_TEST', 'value', '--dry-run', '--workspace', tmp], {
+    env: { HTTP_FORGE_CLI_PROFILE: 'read-only' },
+  });
+  check('read-only profile allows write previews', result.status === 0, result.stderr);
+  result = run(['list', 'environments', '--workspace', tmp], {
+    env: { HTTP_FORGE_CLI_PROFILE: 'read-only' },
+  });
+  check('read-only profile allows reads', result.status === 0, result.stderr);
+  result = run(['init', '--workspace', path.join(tmp, 'blocked')], {
+    env: { HTTP_FORGE_CLI_PROFILE: 'read-only' },
+  });
+  check('read-only profile blocks init', result.status === 2, result.stderr);
+
   const resultsFile = path.join(tmp, 'review-results.json');
   fs.writeFileSync(resultsFile, '[]', 'utf-8');
   result = run(['check', 'review', '--run-results', resultsFile, '--agent']);
@@ -280,6 +308,9 @@ try {
   check('architect --preview-hash requires --apply before calling the AI provider',
     result.status === 2 && result.stderr.includes('--preview-hash requires --apply'),
     result.stderr);
+
+  result = run(['metrics', '--workspace', tmp, '--json']);
+  check('metrics command reads local AI-loop counts', result.status === 0 && json(result)?.version === 1, result.stderr);
 } finally {
   fs.rmSync(tmp, { recursive: true, force: true });
 }
@@ -299,7 +330,7 @@ try {
     ['generate-ai-agent', []], ['refresh-agents-md', []], ['ensure-workspace', []], ['qa', []], ['review', []],
     ['diagnose', []], ['drift', []], ['maintain', []], ['validate-response', []], ['suggest-env', []], ['generate-from-har', []],
     ['architect', []], ['discover', []], ['inventory', []], ['capture', []], ['docs', []], ['view', []],
-    ['release-notes', []], ['schedule', []], ['init', []], ['mock', []], ['launch', []], ['copy-as', []], ['completion', []],
+    ['release-notes', []], ['schedule', []], ['init', []], ['mock', []], ['launch', []], ['copy-as', []], ['completion', []], ['metrics', []],
   ];
   for (const [cmd, base] of cases) {
     const label = [cmd, ...base].join(' ');

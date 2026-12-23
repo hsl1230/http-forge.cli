@@ -15,6 +15,7 @@ import {
 } from '@http-forge/core';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import { previewHashOf } from '../output/preview-hash';
 
 interface DocsArgs {
   collectionRef?: string;
@@ -24,6 +25,8 @@ interface DocsArgs {
   generatedAt?: string;
   check: boolean;
   json: boolean;
+  dryRun: boolean;
+  previewHash?: string;
 }
 
 function parseArgs(args: string[]): DocsArgs {
@@ -31,6 +34,7 @@ function parseArgs(args: string[]): DocsArgs {
     workspace: process.env.HTTP_FORGE_WORKSPACE ?? process.cwd(),
     check: false,
     json: false,
+    dryRun: false,
   };
 
   for (let i = 0; i < args.length; i++) {
@@ -49,6 +53,10 @@ function parseArgs(args: string[]): DocsArgs {
       parsed.check = true;
     } else if (arg === '--json') {
       parsed.json = true;
+    } else if (arg === '--dry-run') {
+      parsed.dryRun = true;
+    } else if (arg === '--preview-hash' && i + 1 < args.length) {
+      parsed.previewHash = args[++i];
     }
   }
 
@@ -89,6 +97,15 @@ export async function handleDocs(args: string[]): Promise<void> {
       process.cwd(),
       parsed.out ?? path.join('.http-forge', 'docs', slug(collection.name)),
     );
+    const previewHash = previewHashOf({
+      command: 'docs',
+      outDir,
+      files: bundle.files.map((file) => ({ path: file.path, content: file.content })),
+    });
+    if (parsed.previewHash && parsed.previewHash !== previewHash) {
+      console.error('Error: preview hash is stale; the generated docs changed since the preview. Request a new preview.');
+      process.exit(3);
+    }
 
     if (parsed.check) {
       const stale: string[] = [];
@@ -128,6 +145,23 @@ export async function handleDocs(args: string[]): Promise<void> {
       return;
     }
 
+    if (parsed.dryRun) {
+      if (parsed.json) {
+        process.stdout.write(JSON.stringify({
+          preview: true,
+          dryRun: true,
+          collection: collection.name,
+          outDir,
+          files: bundle.files.map((file) => file.path),
+          previewHash,
+        }, null, 2) + '\n');
+      } else {
+        console.log(`[dry-run] Would write ${bundle.files.length} file(s) to ${outDir}`);
+        console.log(`  previewHash: ${previewHash}`);
+      }
+      return;
+    }
+
     for (const file of bundle.files) {
       const target = path.join(outDir, file.path);
       fs.mkdirSync(path.dirname(target), { recursive: true });
@@ -140,6 +174,7 @@ export async function handleDocs(args: string[]): Promise<void> {
         collection: collection.name,
         outDir,
         files: bundle.files.map((file) => file.path),
+        previewHash,
       }, null, 2) + '\n');
     } else {
       console.log(`Documented ${bundle.files.length - 1} request(s) to ${outDir}`);
@@ -167,6 +202,8 @@ Options:
   -t, --title <title>    Page title (default: collection name)
   --generated-at <iso>  Optional generation timestamp shown in the footer
   --check               Verify generated docs are current without writing (CI; exit 3 if stale)
+  --dry-run             Preview the generated docs and print previewHash without writing
+  --preview-hash <hash> Apply only if the generated docs still match the preview
   --json                Emit a machine-readable summary
   --workspace <path>    Workspace folder (default: \$HTTP_FORGE_WORKSPACE or cwd)
   -h, --help            Show this help

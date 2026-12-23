@@ -1,6 +1,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { createNodeContainer, ensureAgentsMdFile } from '@http-forge/core';
+import { previewHashOf } from '../output/preview-hash';
 
 type WorkspaceTemplate = 'default' | 'examples' | 'openapi';
 
@@ -9,12 +10,16 @@ export async function handleInit(args: string[]): Promise<void> {
   let template: WorkspaceTemplate = 'default';
   let examples = false;
   let jsonOutput = false;
+  let dryRun = false;
+  let expectedPreviewHash: string | undefined;
 
   for (let i = 0; i < args.length; i++) {
     if (args[i] === '--workspace' && i + 1 < args.length) workspace = args[++i];
     else if (args[i] === '--template' && i + 1 < args.length) template = parseTemplate(args[++i]);
     else if (args[i] === '--examples') examples = true;
     else if (args[i] === '--json') jsonOutput = true;
+    else if (args[i] === '--dry-run') dryRun = true;
+    else if (args[i] === '--preview-hash' && i + 1 < args.length) expectedPreviewHash = args[++i];
     else if (args[i] === '--help' || args[i] === '-h') {
       console.log(`
 Usage: http-forge init [options]
@@ -25,6 +30,8 @@ Options:
   --workspace <path>   Workspace folder (default: cwd)
   --template <name>    Template: default, examples, openapi (default: default)
   --examples           Include example collections and suites (same as --template examples)
+  --dry-run            Preview without creating files and print previewHash
+  --preview-hash <hash> Apply only if the workspace state still matches the preview
   --json               Emit a machine-readable summary
   -h, --help           Show this help
 `);
@@ -42,6 +49,50 @@ Options:
   const suitesDir = path.join(assetsDir, 'suites');
   const knowledgeDir = path.join(forgeDir, 'knowledge');
   const skillsDir = path.join(forgeDir, 'skills');
+
+  const knownFiles = [
+    'AGENTS.md',
+    'assets/environments/dev.json',
+    'assets/environments/_global.json',
+    'knowledge/README.md',
+    'skills/README.md',
+  ].map((relative) => {
+    const target = path.join(forgeDir, relative);
+    return {
+      relative,
+      exists: fs.existsSync(target),
+      content: fs.existsSync(target) ? fs.readFileSync(target, 'utf-8') : undefined,
+    };
+  });
+  const previewHash = previewHashOf({
+    command: 'init',
+    workspace,
+    template,
+    examples,
+    knownFiles,
+  });
+  if (expectedPreviewHash && expectedPreviewHash !== previewHash) {
+    console.error('Error: preview hash is stale; the workspace state changed since the preview. Request a new preview.');
+    process.exit(3);
+  }
+  if (dryRun) {
+    if (jsonOutput) {
+      process.stdout.write(JSON.stringify({
+        preview: true,
+        dryRun: true,
+        workspace,
+        template,
+        examples: template === 'examples',
+        openapiStarter: template === 'openapi' ? path.join(forgeDir, 'openapi', 'starter.json') : undefined,
+        previewHash,
+      }, null, 2) + '\n');
+    } else {
+      console.log(`[dry-run] Would initialize HTTP Forge workspace at: ${workspace}`);
+      console.log(`  template: ${template}`);
+      console.log(`  previewHash: ${previewHash}`);
+    }
+    return;
+  }
 
   // Create directory structure
   for (const dir of [forgeDir, assetsDir, collectionsDir, environmentsDir, suitesDir, knowledgeDir, skillsDir]) {
@@ -108,6 +159,7 @@ Options:
       },
       examples: template === 'examples',
       openapiStarter: template === 'openapi' ? path.join(forgeDir, 'openapi', 'starter.json') : undefined,
+      previewHash,
     }, null, 2) + '\n');
     return;
   }

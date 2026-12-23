@@ -7,7 +7,13 @@
  * nextActions}` contract. Non-JSON or interactive output is left untouched.
  */
 
-import { createMcpResultEnvelope } from '@http-forge/core';
+import {
+  applyMcpDetailProjection,
+  applyMcpOutputBudget,
+  createMcpResultEnvelope,
+  MCP_DEFAULT_MAX_OUTPUT_BYTES,
+  redactMcpResult,
+} from '@http-forge/core';
 
 /** Long-running/interactive commands must not have their stdout buffered. */
 const EXCLUDED_COMMANDS = new Set([
@@ -21,7 +27,12 @@ export function shouldWrapAgentOutput(command: string, rawArgs: string[]): boole
   return true;
 }
 
-function wrapJson(text: string, command: string): string {
+function optionValue(args: string[], name: string): string | undefined {
+  const index = args.indexOf(name);
+  return index >= 0 ? args[index + 1] : undefined;
+}
+
+function wrapJson(text: string, command: string, detail: 'summary' | 'full'): string {
   const trimmed = text.trim();
   if (!trimmed) return text;
   let value: unknown;
@@ -31,15 +42,23 @@ function wrapJson(text: string, command: string): string {
     return text;
   }
 
-  const record = value && typeof value === 'object' && !Array.isArray(value)
-    ? value as Record<string, unknown>
+  // Boundary projection: redact secrets, apply the detail projection, then
+  // enforce the same byte budget as the MCP boundary.
+  const redacted = redactMcpResult(value);
+  const projected = applyMcpDetailProjection(redacted, detail);
+  const beforeBudget = JSON.stringify(projected) ?? '';
+  const bounded = applyMcpOutputBudget(projected, MCP_DEFAULT_MAX_OUTPUT_BYTES);
+  const budgetTruncated = (JSON.stringify(bounded) ?? '') !== beforeBudget;
+
+  const record = bounded && typeof bounded === 'object' && !Array.isArray(bounded)
+    ? bounded as Record<string, unknown>
     : undefined;
 
   let summary: string;
   if (record && typeof record.summary === 'string') {
     summary = record.summary;
-  } else if (Array.isArray(value)) {
-    summary = `http-forge ${command} returned ${value.length} item(s).`;
+  } else if (Array.isArray(bounded)) {
+    summary = `http-forge ${command} returned ${bounded.length} item(s).`;
   } else if (record && typeof record.message === 'string') {
     summary = record.message;
   } else {
@@ -49,6 +68,9 @@ function wrapJson(text: string, command: string): string {
   const warnings = record && Array.isArray(record.warnings)
     ? record.warnings.filter((item): item is string => typeof item === 'string')
     : [];
+  if (budgetTruncated && !warnings.some((warning) => warning.includes('output budget'))) {
+    warnings.push(`Result exceeded the ${MCP_DEFAULT_MAX_OUTPUT_BYTES}-byte CLI output budget and was truncated.`);
+  }
   const artifacts = record && Array.isArray(record.artifacts)
     ? record.artifacts as Array<Record<string, unknown>>
     : [];
@@ -58,10 +80,10 @@ function wrapJson(text: string, command: string): string {
 
   const envelope = createMcpResultEnvelope({
     summary,
-    data: value,
+    data: bounded,
     artifacts,
     warnings,
-    truncated: record?.truncated === true,
+    truncated: record?.truncated === true || budgetTruncated,
     nextActions,
   });
   return `${JSON.stringify(envelope, null, 2)}\n`;
@@ -72,9 +94,10 @@ interface AgentCapture {
 }
 
 /** Capture stdout and process.exit so the envelope is emitted before exit. */
-export function startAgentCapture(command: string): AgentCapture {
+export function startAgentCapture(command: string, rawArgs: string[] = []): AgentCapture {
   const originalWrite = process.stdout.write.bind(process.stdout);
   const originalExit = process.exit.bind(process);
+  const detail = optionValue(rawArgs, '--detail') === 'full' ? 'full' : 'summary';
   let captured = '';
   let restored = false;
   let flushed = false;
@@ -99,7 +122,7 @@ export function startAgentCapture(command: string): AgentCapture {
     if (flushed) return;
     flushed = true;
     restore();
-    const output = wrapJson(captured, command);
+    const output = wrapJson(captured, command, detail);
     if (output) originalWrite(output);
   };
 

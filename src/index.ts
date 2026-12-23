@@ -45,10 +45,11 @@ import {
   handleGenerateFromHar,
   handleMockServer,
   handleSkills,
-  handleCompletion
+  handleCompletion,
+  handleMetrics
 } from './commands';
 
-import { normalizeCliArgs, validateCliArgs, warnDeprecated } from './output/cli-contract';
+import { enforceCliProfile, normalizeCliArgs, validateCliArgs, warnDeprecated } from './output/cli-contract';
 import { shouldWrapAgentOutput, startAgentCapture } from './output/cli-agent-envelope';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -98,8 +99,10 @@ export async function main(): Promise<void> {
     return;
   }
 
+  enforceCliProfile(command, rawSubArgs);
+
   const agentCapture = shouldWrapAgentOutput(command, rawSubArgs)
-    ? startAgentCapture(command)
+    ? startAgentCapture(command, rawSubArgs)
     : undefined;
 
   try {
@@ -176,6 +179,10 @@ export async function main(): Promise<void> {
 
       case 'completion':
         handleCompletion(subArgs);
+        break;
+
+      case 'metrics':
+        await handleMetrics(subArgs);
         break;
 
       case 'import': {
@@ -586,6 +593,7 @@ Examples:
     'generate-suite': handleGenerateSuite,
     'generate-workflow': handleGenerateWorkflow,
     completion: handleCompletion,
+    metrics: handleMetrics,
   };
   const handler = commandHelp[target];
   if (!handler) {
@@ -917,6 +925,8 @@ GLOBAL OPTIONS:
   --format <fmt>      Output format: json | table | markdown (command-dependent)
   --out <path>        Output file/directory where supported
   --agent             Wrap machine-readable output in the shared agent envelope
+  --detail summary|full  Agent envelope detail (default: summary)
+  --profile <name>    Capability profile: full | read-only (read-only blocks writes)
   --help, -h          Show help for a command; also "http-forge help <command>"
 
 EXIT CODES:
@@ -930,6 +940,7 @@ COMMANDS:
   import <target>         Import collections and environment files
   help [command]          Show general or command-specific help
   completion <shell>      Print bash/zsh/fish completion script
+  metrics                 Show local opt-in AI-loop counts
 
   DEPRECATED ALIASES (still work, but print a warning; use the canonical form):
     generate-collection      -> generate collection

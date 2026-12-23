@@ -48,4 +48,5 @@ export { handleMockServer } from './commands/mock-server';
 export { handleGenerateFromHar } from './commands/generate-from-har';
 export { handleInit } from './commands/init';
 export { handleCompletion } from './commands/completion';
+export { handleMetrics } from './commands/metrics';
 

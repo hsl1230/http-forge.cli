@@ -243,6 +243,8 @@ export async function handleEnvImport(args: string[]): Promise<void> {
   let postmanEnvFile: string | undefined;
   let importEnvName: string | undefined;
   let overwriteImport = false;
+  let dryRun = false;
+  let expectedPreviewHash: string | undefined;
 
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
@@ -258,6 +260,10 @@ export async function handleEnvImport(args: string[]): Promise<void> {
       importEnvName = args[++i];
     } else if (arg === '--overwrite') {
       overwriteImport = true;
+    } else if (arg === '--dry-run') {
+      dryRun = true;
+    } else if (arg === '--preview-hash' && i + 1 < args.length) {
+      expectedPreviewHash = args[++i];
     }
   }
 
@@ -272,7 +278,8 @@ export async function handleEnvImport(args: string[]): Promise<void> {
     process.exit(1);
   }
 
-  const parsed = parsePostmanEnvironment(fs.readFileSync(filePath, 'utf-8'));
+  const rawEnv = fs.readFileSync(filePath, 'utf-8');
+  const parsed = parsePostmanEnvironment(rawEnv);
   if (!parsed) {
     console.error(`Error: failed to parse Postman environment file: ${filePath}`);
     process.exit(1);
@@ -297,6 +304,38 @@ export async function handleEnvImport(args: string[]): Promise<void> {
       process.exit(1);
     }
 
+    const previewHash = previewHashOf({
+      command: 'import env',
+      raw: rawEnv,
+      targetEnv,
+      overwrite: overwriteImport,
+      workspace,
+    });
+    if (expectedPreviewHash && expectedPreviewHash !== previewHash) {
+      console.error('Error: preview hash is stale; the environment file or target changed since the preview. Request a new preview.');
+      process.exit(3);
+    }
+    if (dryRun) {
+      const preview = {
+        preview: true,
+        dryRun: true,
+        source: 'postman-environment',
+        file: filePath,
+        environment: targetEnv,
+        variableCount: Object.keys(parsed.variables).length,
+        overwritten: alreadyExists,
+        previewHash,
+      };
+      if (outputFormat === 'table') {
+        console.log(`[dry-run] Would import Postman environment: ${targetEnv}`);
+        console.log(`Variables: ${preview.variableCount}`);
+        console.log(`previewHash: ${previewHash}`);
+      } else {
+        process.stdout.write(`${JSON.stringify(preview, null, 2)}\n`);
+      }
+      return;
+    }
+
     shared.environments[targetEnv] = shared.environments[targetEnv] ?? {};
     shared.environments[targetEnv].variables = parsed.variables;
     if (parsed.description) {
@@ -311,6 +350,7 @@ export async function handleEnvImport(args: string[]): Promise<void> {
       environment: targetEnv,
       variableCount: Object.keys(parsed.variables).length,
       overwritten: alreadyExists,
+      previewHash,
     };
 
     if (outputFormat === 'table') {
@@ -344,6 +384,8 @@ Options:
   --env <name>            Target environment name override
   --environment <name>    Same as --env (long form)
   --overwrite             Replace target env variables if it already exists
+  --dry-run               Preview the import and print previewHash without writing
+  --preview-hash <hash>   Apply only if the file/target match the preview
   --workspace <path>      Workspace folder (default: $HTTP_FORGE_WORKSPACE or cwd)
   --format json|table     Output format (default: json)
   --json                  Short for --format json

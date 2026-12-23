@@ -90,15 +90,21 @@ stderr (`generate-suite` → `generate suite`, `qa` → `check qa`,
 `skills list` → `list skills`).
 
 `http-forge completion <bash|zsh|fish>` prints a completion script. Preview-first
-writers (`env set`/`unset`, `generate ai-agent`, `generate ai-config`,
-`suggest-env`/`env suggest`, `architect`, `generate collection|suite|workflow`)
-return a SHA-256 `previewHash`; pass it back with `--preview-hash` to reject
-stale plans/changes. `architect --preview-hash <hash> --apply` applies the exact
-previewed design package without calling the AI provider again. Machine-readable
-commands default to `table` on a TTY and `json` when piped; pass
-`--json`/`--format` explicitly to override. `--agent` wraps the JSON output of
-read/check/write commands in the shared agent envelope (except `run`/`diagnose`,
-which already emit their own agent output).
+writers (`env set`/`unset`, `env import`/`import env`, `import collection`,
+`generate ai-agent`, `generate ai-config`, `suggest-env`/`env suggest`,
+`architect`, `generate collection|suite|workflow`, `generate docs`/`docs`,
+`generate-from-har`, `init`, `schedule`) return a SHA-256 `previewHash`; pass it
+back with `--preview-hash` to reject stale plans/changes. `architect
+--preview-hash <hash> --apply` applies the exact previewed design package without
+calling the AI provider again. Machine-readable commands default to `table` on
+a TTY and `json` when piped; pass `--json`/`--format` explicitly to override.
+`--agent` wraps the JSON output of read/check/write commands in the shared agent
+envelope (except `run`/`diagnose`, which already emit their own agent output),
+with boundary redaction, `--detail summary|full` projection, and the 64 KiB
+budget. `--profile read-only` (or `HTTP_FORGE_CLI_PROFILE=read-only`) blocks
+mutating commands while allowing reads, previews, and `--dry-run`/`--check`
+flows. `http-forge metrics` reads local opt-in AI-loop counts
+(`HTTP_FORGE_AI_METRICS=1` enables recording; counts only, no upload).
 
 Global conventions:
 

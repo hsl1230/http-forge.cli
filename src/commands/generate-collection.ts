@@ -25,6 +25,7 @@ import {
   SpringDiscoveryProvider,
   type IOpenApiImporter,
 } from '@http-forge/core';
+import * as fs from 'node:fs';
 import * as path from 'path';
 import { outputResult } from '../output/format';
 import { previewHashOf } from '../output/preview-hash';
@@ -50,6 +51,7 @@ export async function handleGenerateCollection(args: string[]): Promise<void> {
   let dryRun = false;
   let workspace = process.env.HTTP_FORGE_WORKSPACE ?? process.cwd();
   let outputFormat: 'json' | 'table' = 'json';
+  let expectedPreviewHash: string | undefined;
 
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
@@ -79,6 +81,8 @@ export async function handleGenerateCollection(args: string[]): Promise<void> {
       baseUrl = args[++i].replace(/\/+$/, '');
     } else if (arg === '--dry-run') {
       dryRun = true;
+    } else if (arg === '--preview-hash' && i + 1 < args.length) {
+      expectedPreviewHash = args[++i];
     } else if (arg === '--json') {
       outputFormat = 'json';
     } else if (arg === '--output' && i + 1 < args.length) {
@@ -95,6 +99,43 @@ export async function handleGenerateCollection(args: string[]): Promise<void> {
   if (sourceCount > 1) {
     console.error('Error: --curl, --postman, --openapi, and --har are mutually exclusive');
     process.exit(2);
+  }
+
+  const readSource = (file?: string): string | undefined => {
+    if (!file) return undefined;
+    const resolved = path.resolve(process.cwd(), file);
+    return fs.existsSync(resolved) ? fs.readFileSync(resolved, 'utf-8') : undefined;
+  };
+  const sourcePreviewHash = previewHashOf({
+    command: 'import collection',
+    curl: curlCommand,
+    postman: readSource(postmanFile),
+    openapi: readSource(openapiFile),
+    har: readSource(harFile),
+    name: collectionName,
+    env: envName,
+    createEnvs,
+    ai: aiEnhance,
+    assertions: generateAssertions,
+    workspace,
+  });
+  if (expectedPreviewHash && expectedPreviewHash !== sourcePreviewHash) {
+    console.error('Error: preview hash is stale; the import source or options changed since the preview. Request a new preview.');
+    process.exit(3);
+  }
+  if (dryRun) {
+    const source = curlCommand !== undefined ? 'curl'
+      : postmanFile !== undefined ? 'postman'
+        : openapiFile !== undefined ? 'openapi'
+          : 'har';
+    if (outputFormat === 'json') {
+      outputResult({ preview: true, dryRun: true, source, previewHash: sourcePreviewHash, workspace }, 'json');
+    } else {
+      console.log(`[dry-run] Would import ${source} into "${collectionName ?? '(derived name)'}".`);
+      console.log(`  previewHash: ${sourcePreviewHash}`);
+      console.log('  Re-run with --preview-hash <hash> to apply.');
+    }
+    return;
   }
 
   const container = createNodeContainer(workspace);
@@ -300,6 +341,8 @@ Sources (exactly one required):
   --har <file>            HAR 1.2 archive file (.har)
 
 Options:
+  --dry-run               Preview the import and print previewHash without writing
+  --preview-hash <hash>   Apply only if the source/options match the preview
   --assertions            HAR: derive post-response assertions from each observed
                           response (status, content type, body shape)
   --name <name>           Collection name

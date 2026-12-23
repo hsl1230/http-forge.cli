@@ -13,7 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Shell completion script command: `http-forge completion <bash|zsh|fish>`.
 - `--json` summaries for `capture`, `docs`, `init`, `schedule`, `view`, `launch` (viewer startup), and `generate client`.
 - `--preview-hash` binding for `generate ai-agent`, `generate ai-config`, and `suggest-env`/`env suggest`, joining `env set`/`env unset`.
-- Shared redacted/bounded `--agent` envelope for `run` (with `--detail`, `--offset`, `--limit`) and `--agent` as a `--json` alias on other machine-readable commands.
+- Shared redacted/bounded `--agent` envelope for `run` (with `--detail`, `--offset`, `--limit`), extended to other machine-readable commands in the Changed section below.
 
 ### Changed
 
@@ -33,8 +33,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Audited every command/subcommand help: canonical `generate ...`/`check ...`/`env ...` usage names, accurate per-subcommand option sets (no collection flags on `list collections`, no collection flags on `run suite`, no write flags on `env get`), `--format`/`--out` shown as canonical, correct exit codes, and `--help`/`help` routed to the same specific help.
 - Tightened per-subcommand argument validation so group commands (`generate`, `check`, `import`, `env`, `list`, `mcp`, `skills`, `run`) accept exactly their documented flags; removed string-only flags that were accepted but ignored (`capture --har/--assertions`, `schedule --exit-code/--report`, `generate-ai-config --base-url/--collection/--env/--path`, `discover --collection`, `drift --workspace/--collection`).
 - Added permanent help/implementation parity tests that check every documented flag is accepted and every accepted flag is documented; fixed remaining aliases (`--from`, `--openapi-spec`, `--environment`, `--name`), short aliases, and canonical exit-code/help text (`maintain` and `response` now exit 3 on gate failure).
-- `--agent` now wraps JSON output from read/check/write commands in the shared `{status, summary, data, artifacts, warnings, truncated, nextActions}` envelope instead of being a plain `--json` alias; `run`/`diagnose` keep their native agent output.
-- `--preview-hash` binding now covers `architect` (cached reviewed design package; apply does not call the AI provider again) and `generate collection|suite|workflow` (hash of the discovered/generation plan; stale hashes exit 3 before any writes).
+- `--agent` now wraps JSON output from read/check/write commands in the shared `{status, summary, data, artifacts, warnings, truncated, nextActions}` envelope with boundary redaction, `--detail summary|full`, and the 64 KiB budget; `run`/`diagnose` keep their native agent output.
+- `--preview-hash` binding now covers `architect` (cached reviewed design package; apply does not call the AI provider again), `generate collection|suite|workflow` (hash of the discovered/generation plan), `import collection`, `import env`/`env import`, `docs`, `init`, `schedule`, and `generate-from-har`; stale hashes exit 3 before writes.
+- Added `--profile read-only` / `HTTP_FORGE_CLI_PROFILE=read-only`, which blocks mutating commands while allowing reads, previews, and `--dry-run`/`--check` flows.
+- Added `http-forge metrics` to read local opt-in AI-loop counts from `.http-forge/metrics/ai-loop.json`; recording remains behind `HTTP_FORGE_AI_METRICS=1` and contains counts only.
 
 ## 1.3.0 - 2026-12-19
 

@@ -22,7 +22,7 @@ const COMMAND_FLAGS: Record<string, readonly string[]> = {
   'copy-as': ['--collection', '--env', '--environment', '--folder', '--lang', '--request', '--workspace'],
   diagnose: ['--agent', '--json', '--limit', '--offset', '--output', '--run-id', '--suite', '--workspace'],
   discover: ['--base-url', '--dry-run', '--framework', '--generate-collection', '--json', '--output', '--path', '--workspace'],
-  docs: ['--check', '--collection', '--generated-at', '--json', '--out', '--title', '--workspace'],
+  docs: ['--check', '--collection', '--dry-run', '--generated-at', '--json', '--out', '--preview-hash', '--title', '--workspace'],
   drift: ['--json', '--output', '--path', '--stored-git-hash', '--stored-scanned-at'],
   env: [
     '--dry-run', '--env', '--environment', '--json', '--no-values', '--output', '--overwrite', '--postman', '--preview-hash', '--workspace',
@@ -32,14 +32,14 @@ const COMMAND_FLAGS: Record<string, readonly string[]> = {
   'generate-ai-agent': ['--apply', '--json', '--output', '--preview-hash', '--refresh', '--workspace'],
   'generate-ai-config': ['--apply', '--json', '--output', '--preview-hash', '--template', '--tool', '--workspace'],
   'generate-collection': ['--ai', '--assertions', '--base-url', '--collection', '--create-envs', '--curl', '--dry-run', '--env', '--environment', '--from-discovery', '--har', '--json', '--name', '--openapi', '--openapi-spec', '--output', '--path', '--postman', '--workspace'],
-  'generate-from-har': ['--assertions', '--collection', '--har', '--name', '--workspace'],
+  'generate-from-har': ['--assertions', '--collection', '--dry-run', '--har', '--name', '--preview-hash', '--workspace'],
   'generate-suite': ['--assert-body-schema', '--base-url', '--collection', '--dry-run', '--flow-out', '--json', '--output', '--path', '--preview-hash', '--run', '--workspace'],
   'generate-workflow': ['--collection', '--dry-run', '--json', '--output', '--path', '--preview-hash', '--workspace'],
   generate: [
     '--collection', '--input', '--json', '--no-barrel', '--output', '--overwrite',
     '--request', '--types-only',
   ],
-  init: ['--examples', '--json', '--template', '--workspace'],
+  init: ['--dry-run', '--examples', '--json', '--preview-hash', '--template', '--workspace'],
   inventory: ['--collection', '--curl', '--from', '--graphql', '--graphql-endpoint', '--har', '--inventory', '--json', '--name', '--openapi', '--out', '--output', '--path', '--workspace'],
   launch: ['--both', '--clone-examples', '--collection', '--dev', '--env', '--environment', '--examples', '--help', '--host', '--json', '--no-open', '--open', '--port', '--test', '--view', '--vscode', '--with-examples', '--workspace'],
   list: ['--collection', '--folder', '--json', '--output', '--workspace'],
@@ -53,12 +53,13 @@ const COMMAND_FLAGS: Record<string, readonly string[]> = {
   'release-notes': ['--from', '--json', '--output', '--path', '--to'],
   review: ['--exit-code', '--json', '--output', '--run-results', '--severity', '--slow-response-ms', '--suite'],
   run: ['--agent', '--all-suites', '--collection', '--concurrency', '--delay', '--detail', '--env', '--environment', '--exit-code', '--folder', '--include', '--iterations', '--json', '--limit', '--offset', '--out', '--output', '--reporter', '--request', '--request-filter', '--stop-on-error', '--suite', '--suite-folder', '--suites', '--var', '--workspace'],
-  schedule: ['--cron', '--env', '--environment', '--format', '--json', '--mode', '--no-exit-code', '--output', '--policy', '--print-cron', '--reporter', '--suite', '--timeout-minutes', '--workspace'],
+  schedule: ['--cron', '--dry-run', '--env', '--environment', '--format', '--json', '--mode', '--no-exit-code', '--output', '--policy', '--preview-hash', '--print-cron', '--reporter', '--suite', '--timeout-minutes', '--workspace'],
   skills: ['--workspace'],
   'suggest-env': ['--ai', '--apply', '--collection', '--env', '--environment', '--json', '--min-occurrences', '--output', '--preview-hash', '--workspace'],
   'validate-response': ['--body', '--body-file', '--json', '--method', '--output', '--path', '--spec', '--status', '--workspace'],
   view: ['--collection', '--env', '--environment', '--host', '--json', '--open', '--port', '--workspace'],
   completion: [],
+  metrics: ['--json', '--workspace'],
 };
 
 // `check` is a group over the quality commands; accept their flags at the group level.
@@ -102,12 +103,13 @@ COMMAND_FLAGS['check response'] = COMMAND_FLAGS['validate-response'];
 COMMAND_FLAGS['check validate-response'] = COMMAND_FLAGS['validate-response'];
 
 COMMAND_FLAGS['import collection'] = [
-  '--ai', '--assertions', '--create-envs', '--curl', '--env', '--environment',
-  '--har', '--json', '--name', '--openapi', '--openapi-spec', '--output',
-  '--postman', '--workspace',
+  '--ai', '--assertions', '--create-envs', '--curl', '--dry-run', '--env',
+  '--environment', '--har', '--json', '--name', '--openapi', '--openapi-spec',
+  '--output', '--postman', '--preview-hash', '--workspace',
 ];
 COMMAND_FLAGS['import env'] = [
-  '--env', '--environment', '--json', '--output', '--overwrite', '--postman', '--workspace',
+  '--dry-run', '--env', '--environment', '--json', '--output', '--overwrite',
+  '--postman', '--preview-hash', '--workspace',
 ];
 
 COMMAND_FLAGS['env list'] = ['--json', '--output', '--workspace'];
@@ -115,7 +117,8 @@ COMMAND_FLAGS['env get'] = ['--json', '--no-values', '--output', '--workspace'];
 COMMAND_FLAGS['env set'] = ['--dry-run', '--json', '--preview-hash', '--workspace'];
 COMMAND_FLAGS['env unset'] = ['--dry-run', '--json', '--preview-hash', '--workspace'];
 COMMAND_FLAGS['env import'] = [
-  '--env', '--environment', '--json', '--output', '--overwrite', '--postman', '--workspace',
+  '--dry-run', '--env', '--environment', '--json', '--output', '--overwrite',
+  '--postman', '--preview-hash', '--workspace',
 ];
 COMMAND_FLAGS['env suggest'] = [
   '--ai', '--apply', '--collection', '--env', '--environment', '--json',
@@ -219,7 +222,17 @@ export function normalizeCliArgs(command: string, args: string[]): string[] {
 
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
-    if (arg === '--format' && i + 1 < args.length) {
+    if (arg === '--detail' && i + 1 < args.length) {
+      if (command === 'run') {
+        out.push(arg, args[++i]);
+      } else {
+        // Consumed by the CLI agent envelope, not by command-specific parsers.
+        i++;
+      }
+    } else if (arg === '--profile' && i + 1 < args.length) {
+      // Consumed by the global CLI profile check before normalization.
+      i++;
+    } else if (arg === '--format' && i + 1 < args.length) {
       const value = args[++i];
       if (formatOutput) {
         out.push('--output', value);
@@ -282,6 +295,73 @@ function suggestFlag(unknown: string, allowed: readonly string[]): string | unde
  * Return an error message for the first unknown long flag, or undefined.
  * Runs after aliases/subcommands have been normalized.
  */
+export type CliProfileName = 'full' | 'read-only';
+
+/** Resolve the CLI capability profile (flag overrides the environment variable). */
+export function getCliProfile(rawArgs: string[]): CliProfileName {
+  const value = optionValue(rawArgs, '--profile') ?? process.env.HTTP_FORGE_CLI_PROFILE;
+  return value === 'read-only' || value === 'readonly' ? 'read-only' : 'full';
+}
+
+function optionValue(args: string[], name: string): string | undefined {
+  const index = args.indexOf(name);
+  return index >= 0 ? args[index + 1] : undefined;
+}
+
+/**
+ * Enforce the read-only CLI profile. Explicit `--dry-run`/`--check`/preview
+ * modes are allowed because they never write; all other mutations are blocked.
+ */
+export function enforceCliProfile(command: string, rawArgs: string[]): void {
+  if (getCliProfile(rawArgs) !== 'read-only') return;
+  if (rawArgs.includes('--help') || rawArgs.includes('-h') || command === 'help') return;
+
+  const dry = rawArgs.includes('--dry-run');
+  const hasApply = rawArgs.includes('--apply');
+  const hasRefresh = rawArgs.includes('--refresh');
+  const sub = rawArgs[0];
+
+  const block = (): never => {
+    console.error(
+      `Error: "${command}${sub ? ` ${sub}` : ''}" is disabled by CLI profile "read-only". ` +
+      'Use a preview/dry-run mode or switch profile.'
+    );
+    process.exit(2);
+  };
+
+  if (command === 'run' || command === 'capture' || command === 'architect') block();
+  if (command === 'qa' && !dry) block();
+  if (command === 'env') {
+    if ((sub === 'set' || sub === 'unset' || sub === 'import') && !dry) block();
+    if (sub === 'suggest' && hasApply) block();
+  }
+  if (command === 'generate-from-har' && !dry) block();
+  if (command === 'generate-collection' || command === 'generate-suite' || command === 'generate-workflow') {
+    if (!dry) block();
+  }
+  if (command === 'generate-ai-agent' || command === 'refresh-agents-md' || command === 'ensure-workspace' || command === 'generate-ai-config') {
+    if (hasApply || hasRefresh) block();
+  }
+  if (command === 'suggest-env' && hasApply) block();
+  if (command === 'import' && !dry) block();
+  if (command === 'init' && !dry) block();
+  if (command === 'docs' && !dry && !rawArgs.includes('--check')) block();
+  if (command === 'schedule' && !dry) block();
+  if (command === 'inventory' && rawArgs.includes('--out') && sub !== 'list') block();
+  if (command === 'discover' && rawArgs.includes('--generate-collection') && !dry) block();
+  if (command === 'generate') {
+    if (sub === 'client' || sub === 'collection' || sub === 'suite' || sub === 'workflow') {
+      if (!dry) block();
+    } else if (sub === 'docs') {
+      if (!dry && !rawArgs.includes('--check')) block();
+    } else if (sub === 'ai-agent' || sub === 'ai-config') {
+      if (hasApply || hasRefresh) block();
+    } else if (!dry) {
+      block();
+    }
+  }
+}
+
 export function getAcceptedCliFlags(command: string, subcommand?: string): string[] {
   const key = subcommand ? `${command} ${subcommand}` : command;
   return Array.from(new Set([
