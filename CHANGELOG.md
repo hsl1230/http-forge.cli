@@ -36,6 +36,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `--agent` now wraps JSON output from read/check/write commands in the shared `{status, summary, data, artifacts, warnings, truncated, nextActions}` envelope with boundary redaction, `--detail summary|full`, and the 64 KiB budget; `run`/`diagnose` keep their native agent output.
 - `--preview-hash` binding now covers `architect` (cached reviewed design package; apply does not call the AI provider again), `generate collection|suite|workflow` (hash of the discovered/generation plan), `import collection`, `import env`/`env import`, `docs`, `init`, `schedule`, and `generate-from-har`; stale hashes exit 3 before writes.
 - Added `--profile read-only` / `HTTP_FORGE_CLI_PROFILE=read-only`, which blocks mutating commands while allowing reads, previews, and `--dry-run`/`--check` flows.
+- Added `--profile preview-required` / `HTTP_FORGE_CLI_REQUIRE_PREVIEW_HASH=1`, which requires `--preview-hash` only for non-deterministic apply flows (`architect --apply`, AI-based `suggest-env`/`env suggest --apply`); deterministic imports/import-like and generated commands remain direct-write. Audited command/subcommand classification in `cli-reference.md`.
 - Added `http-forge metrics` to read local opt-in AI-loop counts from `.http-forge/metrics/ai-loop.json`; recording remains behind `HTTP_FORGE_AI_METRICS=1` and contains counts only.
 
 ## 1.3.0 - 2026-12-19

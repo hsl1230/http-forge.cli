@@ -295,12 +295,39 @@ function suggestFlag(unknown: string, allowed: readonly string[]): string | unde
  * Return an error message for the first unknown long flag, or undefined.
  * Runs after aliases/subcommands have been normalized.
  */
-export type CliProfileName = 'full' | 'read-only';
+export type CliProfileName = 'full' | 'read-only' | 'preview-required';
 
 /** Resolve the CLI capability profile (flag overrides the environment variable). */
 export function getCliProfile(rawArgs: string[]): CliProfileName {
+  if (process.env.HTTP_FORGE_CLI_REQUIRE_PREVIEW_HASH === '1') return 'preview-required';
   const value = optionValue(rawArgs, '--profile') ?? process.env.HTTP_FORGE_CLI_PROFILE;
-  return value === 'read-only' || value === 'readonly' ? 'read-only' : 'full';
+  if (value === 'read-only' || value === 'readonly') return 'read-only';
+  if (value === 'preview-required' || value === 'preview' || value === 'strict') return 'preview-required';
+  return 'full';
+}
+
+/**
+ * Deterministic commands (imports, env edits, deterministic generators) may
+ * write directly even in preview-required mode. Only non-deterministic apply
+ * flows require an explicit preview hash.
+ */
+export function requiresPreviewHash(command: string, rawArgs: string[]): boolean {
+  if (command === 'architect' && rawArgs.includes('--apply')) return true;
+  const aiApply = rawArgs.includes('--ai') && rawArgs.includes('--apply');
+  if (command === 'suggest-env' && aiApply) return true;
+  if (command === 'env' && rawArgs[0] === 'suggest' && aiApply) return true;
+  return false;
+}
+
+export function enforcePreviewRequirement(command: string, rawArgs: string[]): void {
+  if (getCliProfile(rawArgs) !== 'preview-required') return;
+  if (!requiresPreviewHash(command, rawArgs)) return;
+  if (rawArgs.includes('--preview-hash')) return;
+  console.error(
+    `Error: "${command}" is non-deterministic and requires --preview-hash in preview-required profile. ` +
+    'Run the preview first and pass its previewHash.'
+  );
+  process.exit(3);
 }
 
 function optionValue(args: string[], name: string): string | undefined {

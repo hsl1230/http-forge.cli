@@ -103,7 +103,13 @@ envelope (except `run`/`diagnose`, which already emit their own agent output),
 with boundary redaction, `--detail summary|full` projection, and the 64 KiB
 budget. `--profile read-only` (or `HTTP_FORGE_CLI_PROFILE=read-only`) blocks
 mutating commands while allowing reads, previews, and `--dry-run`/`--check`
-flows. `http-forge metrics` reads local opt-in AI-loop counts
+flows. `--profile preview-required` (or `HTTP_FORGE_CLI_REQUIRE_PREVIEW_HASH=1`)
+requires `--preview-hash` only for non-deterministic apply flows
+(`architect --apply`, `suggest-env`/`env suggest --ai --apply`). Deterministic
+commands — imports (`import collection`, `import env`), `generate
+collection|suite|workflow|client|docs|ai-agent|ai-config`, `docs`, `init`,
+`schedule`, `env set`/`unset`, and `generate-from-har` — remain direct-write
+exempt. `http-forge metrics` reads local opt-in AI-loop counts
 (`HTTP_FORGE_AI_METRICS=1` enables recording; counts only, no upload).
 
 Global conventions:

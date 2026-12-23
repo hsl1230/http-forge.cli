@@ -311,6 +311,22 @@ try {
 
   result = run(['metrics', '--workspace', tmp, '--json']);
   check('metrics command reads local AI-loop counts', result.status === 0 && json(result)?.version === 1, result.stderr);
+
+  result = run(['env', 'set', 'dev', 'PREVIEW_REQUIRED_TEST', 'value', '--workspace', tmp], {
+    env: { HTTP_FORGE_CLI_PROFILE: 'preview-required' },
+  });
+  check('preview-required profile exempts deterministic commands (env set)',
+    result.status === 0 && json(result)?.set === true, result.stderr);
+  result = run(['architect', 'a todo app', '--apply'], {
+    env: { HTTP_FORGE_CLI_PROFILE: 'preview-required' },
+  });
+  check('preview-required profile requires preview-hash for non-deterministic architect apply',
+    result.status === 3 && result.stderr.includes('requires --preview-hash'), result.stderr);
+  result = run(['suggest-env', '--collection', 'Demo', '--ai', '--apply'], {
+    env: { HTTP_FORGE_CLI_PROFILE: 'preview-required' },
+  });
+  check('preview-required profile requires preview-hash for AI suggest apply',
+    result.status === 3 && result.stderr.includes('requires --preview-hash'), result.stderr);
 } finally {
   fs.rmSync(tmp, { recursive: true, force: true });
 }

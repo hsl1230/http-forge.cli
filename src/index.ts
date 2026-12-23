@@ -49,7 +49,7 @@ import {
   handleMetrics
 } from './commands';
 
-import { enforceCliProfile, normalizeCliArgs, validateCliArgs, warnDeprecated } from './output/cli-contract';
+import { enforceCliProfile, enforcePreviewRequirement, normalizeCliArgs, validateCliArgs, warnDeprecated } from './output/cli-contract';
 import { shouldWrapAgentOutput, startAgentCapture } from './output/cli-agent-envelope';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -100,6 +100,7 @@ export async function main(): Promise<void> {
   }
 
   enforceCliProfile(command, rawSubArgs);
+  enforcePreviewRequirement(command, rawSubArgs);
 
   const agentCapture = shouldWrapAgentOutput(command, rawSubArgs)
     ? startAgentCapture(command, rawSubArgs)
@@ -926,7 +927,9 @@ GLOBAL OPTIONS:
   --out <path>        Output file/directory where supported
   --agent             Wrap machine-readable output in the shared agent envelope
   --detail summary|full  Agent envelope detail (default: summary)
-  --profile <name>    Capability profile: full | read-only (read-only blocks writes)
+  --profile <name>    Capability profile: full | read-only | preview-required
+                      (read-only blocks writes; preview-required requires
+                      --preview-hash only for non-deterministic apply flows)
   --help, -h          Show help for a command; also "http-forge help <command>"
 
 EXIT CODES:
