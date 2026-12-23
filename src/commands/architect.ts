@@ -185,9 +185,9 @@ Arguments:
   <intent>                Natural-language description of the API to design (quote it)
 
 Options:
-  --name <name>           Collection/API name (default: from the designed spec)
+  -n, --name <name>       Collection/API name (default: from the designed spec)
   --base-url <url>        Base URL for the designed API (default: http://localhost:3000)
-  --env <name>            Environment name to create with the server URL (optional)
+  -e, --env <name>        Environment name to create with the server URL (optional)
   --apply                 Persist the generated suite and write byproduct files
   --flow-out <path>       Write the legacy .flow.js artifact (requires --apply)
   --docs-out <path>       Write the generated markdown docs (requires --apply)

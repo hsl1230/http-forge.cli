@@ -229,8 +229,8 @@ Scan a backend project from source code and generate a runnable test suite
 the target collection first; generated suites are tagged ai_generated:true.
 
 Options:
-  --path <path>           Project root to scan (default: $HTTP_FORGE_WORKSPACE or cwd)
-  --collection <ref>      Target collection (id or name; default: first collection)
+  -p, --path <path>       Project root to scan (default: $HTTP_FORGE_WORKSPACE or cwd)
+  -c, --collection <ref>  Target collection (id or name; default: first collection)
   --base-url <url>        Base URL to prefix discovered paths (e.g. https://api.example.com)
   --dry-run               Preview the generated suite without creating requests or saving
   --assert-body-schema    Also assert JSON array response bodies

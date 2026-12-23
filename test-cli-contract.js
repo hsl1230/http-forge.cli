@@ -235,6 +235,41 @@ try {
   fs.rmSync(tmp, { recursive: true, force: true });
 }
 
+// Documented option flags must match the validation contract in both directions.
+{
+  const { normalizeCliArgs, validateCliArgs, getAcceptedCliFlags } = require('./dist/output/cli-contract.js');
+  const cases = [
+    ['run', ['collection']], ['run', ['suite']], ['run', ['request']], ['run', ['folder']],
+    ['mcp', ['start']], ['mcp', ['stop']], ['mcp', ['status']],
+    ['list', ['collections']], ['list', ['suites']], ['list', ['environments']], ['list', ['requests']], ['list', ['folders']], ['list', ['skills']],
+    ['env', ['list']], ['env', ['get']], ['env', ['set']], ['env', ['unset']], ['env', ['import']], ['env', ['suggest']],
+    ['generate', ['collection']], ['generate', ['suite']], ['generate', ['workflow']], ['generate', ['client']], ['generate', ['docs']], ['generate', ['ai-agent']], ['generate', ['ai-config']],
+    ['check', ['qa']], ['check', ['review']], ['check', ['diagnose']], ['check', ['drift']], ['check', ['maintain']], ['check', ['response']],
+    ['import', ['collection']], ['import', ['env']], ['skills', ['list']], ['skills', ['run']],
+    ['generate-suite', []], ['generate-workflow', []], ['generate-collection', []], ['generate-ai-config', []],
+    ['generate-ai-agent', []], ['refresh-agents-md', []], ['ensure-workspace', []], ['qa', []], ['review', []],
+    ['diagnose', []], ['drift', []], ['maintain', []], ['validate-response', []], ['suggest-env', []], ['generate-from-har', []],
+    ['architect', []], ['discover', []], ['inventory', []], ['capture', []], ['docs', []], ['view', []],
+    ['release-notes', []], ['schedule', []], ['init', []], ['mock', []], ['launch', []], ['copy-as', []], ['completion', []],
+  ];
+  for (const [cmd, base] of cases) {
+    const label = [cmd, ...base].join(' ');
+    const result = run(['help', cmd, ...base]);
+    const optionText = result.stdout.split(/Examples:|After capturing:/i)[0];
+    const flags = [...new Set(optionText.match(/--[a-z][a-z0-9-]*/g) || [])];
+    const normalized = normalizeCliArgs(cmd, [...base, ...flags]);
+    const validationError = validateCliArgs(cmd, normalized);
+    check(`help documents valid flags for ${label}`, result.status === 0 && !validationError, validationError);
+
+    const documented = new Set(normalized.filter((flag) => flag.startsWith('--')));
+    const undocumented = getAcceptedCliFlags(cmd, base[0]).filter((flag) => (
+      flag !== '--help' && flag !== '--version' && !documented.has(flag)
+    ));
+    check(`help documents every accepted flag for ${label}`, undocumented.length === 0,
+      undocumented.length ? `undocumented: ${undocumented.join(', ')}` : '');
+  }
+}
+
 if (failed > 0) {
   console.error(`\n${failed} CLI contract test(s) failed.`);
   process.exit(1);

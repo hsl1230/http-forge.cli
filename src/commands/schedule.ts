@@ -281,12 +281,12 @@ Usage: http-forge schedule [options]
 Generate a CI/cron schedule configuration for running an HTTP Forge suite.
 
 Required:
-  --suite <name>             Test suite name (or id/slug)
+  -s, --suite <name>         Test suite name (or id/slug)
 
 Options:
-  --env <name>               Environment to pass to the suite run
+  --env, --environment <name> Environment to pass to the suite run
   --cron <expr>              Cron expression for scheduled runs (default: "0 */6 * * *")
-  --out <path>               Output file path (default: .github/workflows/http-forge-<suite>.yml)
+  -o, --out <path>           Output file path (default: .github/workflows/http-forge-<suite>.yml)
   --reporter <spec>          Reporter to use, e.g. "junit:results/junit.xml" (default: junit)
   --no-exit-code             Do not fail the job on test assertion failures
   --format <type>            Output format: github-actions | cron | both (default: github-actions)

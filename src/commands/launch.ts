@@ -187,7 +187,7 @@ Options:
                the web workbench. Aliases: --with-examples, --clone-examples
   --workspace <path>  Workspace folder (viewer; default $HTTP_FORGE_WORKSPACE or cwd)
   --collection <ref>  Initially selected collection (viewer)
-  --env <name>        Initial runner environment (viewer)
+  --env, --environment <name> Initial runner environment (viewer)
   --host <host>       Viewer bind host (default 127.0.0.1)
   --port, -p <port>   Viewer bind port (default 4173)
   --open              Open the viewer in the browser (default for launch)

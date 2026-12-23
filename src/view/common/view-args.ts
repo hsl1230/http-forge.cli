@@ -42,12 +42,12 @@ overrides, and inspect structured response status, headers, body, assertions,
 and raw JSON. Binds to loopback by default.
 
 Options:
-  --collection <ref>    Initially selected collection (id, slug, or name;
+  -c, --collection <ref> Initially selected collection (id, slug, or name;
                         defaults to the first collection in the workspace)
   --workspace <path>    Workspace folder (default: \$HTTP_FORGE_WORKSPACE or cwd)
   --host <host>         Bind host (default: 127.0.0.1)
   --port, -p <port>     Bind port (default: 4173; 0 picks a free port)
-  --env <name>          Initial environment for the runner
+  --env, --environment <name> Initial environment for the runner
   --open                Open the viewer in the default browser
   --json                Print startup metadata as JSON (server still runs)
   -h, --help            Show this help

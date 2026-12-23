@@ -31,6 +31,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `env get` help now lists `--no-values` and omits write-only flags; `env set`/`env unset` help lists `--dry-run`/`--preview-hash` and omits `--no-values`.
 - Subcommand help now includes an `Arguments:` section explaining positional placeholders (e.g. `<name>` for `env get`, `<env>/<key>/<value>` for `env set`).
 - Audited every command/subcommand help: canonical `generate ...`/`check ...`/`env ...` usage names, accurate per-subcommand option sets (no collection flags on `list collections`, no collection flags on `run suite`, no write flags on `env get`), `--format`/`--out` shown as canonical, correct exit codes, and `--help`/`help` routed to the same specific help.
+- Tightened per-subcommand argument validation so group commands (`generate`, `check`, `import`, `env`, `list`, `mcp`, `skills`, `run`) accept exactly their documented flags; removed string-only flags that were accepted but ignored (`capture --har/--assertions`, `schedule --exit-code/--report`, `generate-ai-config --base-url/--collection/--env/--path`, `discover --collection`, `drift --workspace/--collection`).
+- Added permanent help/implementation parity tests that check every documented flag is accepted and every accepted flag is documented; fixed remaining aliases (`--from`, `--openapi-spec`, `--environment`, `--name`), short aliases, and canonical exit-code/help text (`maintain` and `response` now exit 3 on gate failure).
 
 ## 1.3.0 - 2026-12-19
 

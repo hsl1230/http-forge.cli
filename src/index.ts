@@ -722,6 +722,7 @@ ${setHelp}
 
 Options:
   --workspace <path>    Workspace folder (default: $HTTP_FORGE_WORKSPACE or cwd)
+  --json                Accepted for compatibility; output is always JSON
   --dry-run             Preview the change and print its previewHash without writing
   --preview-hash <hash> Apply only if it still matches the previewed change
   -h, --help            Show this help
@@ -758,12 +759,14 @@ function printRunSubcommandHelp(sub: string): void {
     collection: [
       'http-forge run collection <name|slug|id> [options]',
       'Run all requests in a collection. <name|slug|id> resolves the target collection.',
-      `${envOptions}\n${executionOptions}\n${outputOptions}`,
+      `  --collection <ref>    Alternative to the positional collection name/slug/id
+${envOptions}\n${executionOptions}\n${outputOptions}`,
     ],
     suite: [
       'http-forge run suite <name|id> [options]',
       'Run a test suite (accepts name or id).',
-      `  --suites <a,b>        Run multiple suites by name/id
+      `  --suite <name|id>     Alternative to the positional suite name/id
+  --suites <a,b>        Run multiple suites by name/id
   --all-suites          Run all non-temporary suites
   --suite-folder <path> Run suites under a folder
 ${envOptions}\n${executionOptions}\n${outputOptions}`,
@@ -772,6 +775,7 @@ ${envOptions}\n${executionOptions}\n${outputOptions}`,
       'http-forge run request <name|slug|id> --collection <ref> [options]',
       'Run a single request (collection is required).',
       `  --collection <ref>    Collection name, slug, or id (required)
+  --request <ref>       Alternative to the positional request name/slug/id
   --folder <path>       Folder scope for resolving the request
 ${envOptions}\n  --var <KEY=VALUE>     Override a variable (repeatable)
   --include <field>     Extra output fields
@@ -788,6 +792,7 @@ ${envOptions}\n  --var <KEY=VALUE>     Override a variable (repeatable)
       'http-forge run folder <path|slug|id> --collection <ref> [options]',
       'Run requests under a folder (collection is required).',
       `  --collection <ref>    Collection name, slug, or id (required)
+  --folder <path>       Alternative to the positional folder path/slug/id
   --no-recursive        Only run immediate children
 ${envOptions}\n${executionOptions}\n${outputOptions}`,
     ],
@@ -962,7 +967,7 @@ COMMANDS:
       --reporter <spec>   Generate a report (repeatable): html, junit, or name:path
                             --reporter html
                             --reporter junit:results/junit.xml
-      --exit-code         Exit 1 when any assertion fails (for CI)
+      --exit-code         Exit 3 when any assertion fails (for CI)
       --format <fmt>      Output format: json or table (default: json)
       --json              Short for --format json
 
@@ -1013,11 +1018,13 @@ COMMANDS:
       environments        List all environments (name, active, variable count)
       requests            List requests in a collection (requires --collection)
       folders             List folders in a collection (requires --collection)
+      skills              List AI agent skills from .http-forge/skills/
     Options:
       --workspace <path>  Workspace folder (default: $HTTP_FORGE_WORKSPACE or cwd)
       --collection <ref>  Collection reference (required for 'requests' and 'folders')
       --folder <path>     Scope to a sub-folder (for 'requests' and 'folders')
       --format <fmt>      Output format: json or table (default: json)
+      --json              Short for --format json
 
   env <subcommand>        Manage environment variables
     Subcommands:
@@ -1025,10 +1032,15 @@ COMMANDS:
       get <name>          Show all variables for an environment
       set <env> <k> <v>   Permanently write a variable to the env JSON file
       unset <env> <key>   Remove a variable from the env JSON file
+      import --postman <file>  Import a Postman environment JSON export
+      suggest --collection <ref>  Suggest environment variables from hardcoded values
     Options:
       --workspace <path>  Workspace folder (default: $HTTP_FORGE_WORKSPACE or cwd)
       --format <fmt>      Output format for list/get: json or table (default: json)
+      --json              Short for --format json
       --no-values         Omit values in 'get' (show only key names)
+      --dry-run           Preview set/unset and print a previewHash without writing
+      --preview-hash <hash> Apply set/unset only if it still matches the preview
 
   generate client         Generate typed TypeScript API clients from HTTP Forge collections
     Required:
@@ -1229,7 +1241,7 @@ COMMANDS:
       --run-results <file>     JSON with run results ({ allResults } or a bare array)
       --suite <id|name>        Optional suite context for the review
       --severity <level>       CI gate bar: error | warn | info (default: error)
-      --exit-code              Exit 1 when findings at/above --severity exist
+      --exit-code              Exit 3 when findings at/above --severity exist
       --slow-response-ms <n>   Slow-response threshold in ms (default: 2000)
       --format <fmt>           Output format: json | table | markdown (default: json)
 
@@ -1287,7 +1299,7 @@ COMMANDS:
     captures are created in the new collection.
     Options:
       --har <path>        Path to the HAR file (required)
-      --collection <name> Collection name (default: "Generated from HAR")
+      --name, --collection <name> Collection name (default: "Generated from HAR")
       --assertions        Derive post-response assertions from observed responses
       --workspace <path>  Workspace folder (default: cwd)
 

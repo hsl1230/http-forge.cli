@@ -162,11 +162,11 @@ Usage: http-forge docs --collection <ref> [options]
 Generate static HTML documentation for a collection.
 
 Options:
-  --collection <ref>    Collection id, slug, or name (required)
-  --out <dir>           Output directory (default: .http-forge/docs/<collection>)
-  --title <title>       Page title (default: collection name)
+  -c, --collection <ref> Collection id, slug, or name (required)
+  -o, --out <dir>        Output directory (default: .http-forge/docs/<collection>)
+  -t, --title <title>    Page title (default: collection name)
   --generated-at <iso>  Optional generation timestamp shown in the footer
-  --check               Verify generated docs are current without writing (CI)
+  --check               Verify generated docs are current without writing (CI; exit 3 if stale)
   --json                Emit a machine-readable summary
   --workspace <path>    Workspace folder (default: \$HTTP_FORGE_WORKSPACE or cwd)
   -h, --help            Show this help

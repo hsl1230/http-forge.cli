@@ -45,7 +45,7 @@ export async function handleRefreshAgentsMd(args: string[]): Promise<void> {
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
     if ((arg === '--workspace' || arg === '-w') && i + 1 < args.length) workspace = args[++i];
-    else if (arg === '--apply') apply = true;
+    else if (arg === '--apply' || arg === '--refresh') apply = true;
     else if (arg === '--preview-hash' && i + 1 < args.length) expectedPreviewHash = args[++i];
     else if (arg === '--json') outputFormat = 'json';
     else if (arg === '--output' && i + 1 < args.length) outputFormat = args[++i] === 'table' ? 'table' : 'json';
@@ -127,6 +127,7 @@ guide to AGENTS.md.bak and write the latest template. --apply also ensures
 Options:
   --workspace, -w <path>  Workspace root (default: $HTTP_FORGE_WORKSPACE or cwd)
   --apply                 Back up and rewrite the guide; ensure support files
+  --refresh               Deprecated alias for --apply
   --preview-hash <hash>   Apply only if the guide state still matches the preview
   --format json|table     Output format (default: json)
   --json                  Short for --format json

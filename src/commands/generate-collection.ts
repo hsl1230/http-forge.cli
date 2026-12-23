@@ -295,6 +295,7 @@ Sources (exactly one required):
   --curl <cmd>            curl command to parse (quote the whole string)
   --postman <file>        Postman Collection v2.x JSON file
   --openapi <file>        OpenAPI 3.0 spec file (.json, .yaml, .yml)
+  --openapi-spec <file>   Deprecated alias for --openapi
   --har <file>            HAR 1.2 archive file (.har)
 
 Options:
@@ -352,10 +353,11 @@ Discover backend endpoints from source code and create HTTP Forge requests in an
 existing collection. (Deprecated alias: http-forge generate-collection)
 
 Options:
-  --collection <ref>    Target collection (id, slug, or name; default: first collection)
-  --path <path>         Project root to scan (default: \$HTTP_FORGE_WORKSPACE or cwd)
+  -c, --collection <ref> Target collection (id, slug, or name; default: first collection)
+  -p, --path <path>      Project root to scan (default: \$HTTP_FORGE_WORKSPACE or cwd)
   --base-url <url>      Base URL to prefix discovered paths
   --dry-run             Preview without creating requests
+  --from-discovery      Legacy compatibility flag (no-op; discovery is the default)
   --workspace <path>    Workspace folder (default: \$HTTP_FORGE_WORKSPACE or cwd)
   --format json|table   Output format (default: json)
   --json                Short for --format json

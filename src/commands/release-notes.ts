@@ -69,7 +69,7 @@ Derive a release-notes artifact from a project's git history (conventional
 commits between two refs). Layer 6 docs as a byproduct of drift.
 
 Options:
-  --path <root>    Project root (default: cwd)
+  -p, --path <root> Project root (default: cwd)
   --from <ref>     Lower bound (exclusive). Defaults to the beginning of history.
   --to <ref>       Upper bound (inclusive). Defaults to HEAD.
   --format <fmt>   Output format: markdown | json (default: markdown)

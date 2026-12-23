@@ -11,11 +11,14 @@ export async function handleGenerateFromHar(args: string[]): Promise<void> {
   for (let i = 0; i < args.length; i++) {
     if (args[i] === '--workspace' && i + 1 < args.length) workspace = args[++i];
     else if (args[i] === '--har' && i + 1 < args.length) harPath = args[++i];
-    else if (args[i] === '--collection' && i + 1 < args.length) collectionName = args[++i];
+    else if ((args[i] === '--collection' || args[i] === '--name') && i + 1 < args.length) collectionName = args[++i];
     else if (args[i] === '--assertions') generateAssertions = true;
     else if (args[i] === '--help' || args[i] === '-h') {
       console.log(`
 Usage: http-forge generate-from-har [options]
+
+Canonical replacement: http-forge import collection --har <path> --name <name> [options]
+Alias: http-forge generate-from-har (deprecated).
 
 Generate a collection from a HAR (HTTP Archive) file. Captures matching existing
 requests are recorded as history under the host-matching environment; only
@@ -23,7 +26,8 @@ unmatched captures are added to the new collection.
 
 Options:
   --har <path>           Path to the HAR file (required)
-  --collection <name>    Collection name (default: "Generated from HAR")
+  --name <name>          Collection name (default: "Generated from HAR")
+  --collection <name>    Deprecated alias for --name (generate-from-har only)
   --assertions           Derive post-response assertions from observed responses
   --workspace <path>     Workspace folder (default: cwd)
   -h, --help             Show this help

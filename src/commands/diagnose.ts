@@ -205,6 +205,7 @@ function printUsage(): void {
     '  --offset <n>         Skip this many failed requests (default: 0)',
     '  --limit <n>          Failures per page, capped at 50 (default: 50)',
     '  --format <format>   table | json (default: table)',
+    '  --json              Short for --format json',
     '  --agent             Emit structured JSON for agent/CI consumption',
     '  --help              Show this help',
     '',

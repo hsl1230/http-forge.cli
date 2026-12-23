@@ -222,13 +222,13 @@ Scan a collection for hardcoded values and suggest environment variable replacem
 By default runs in dry-run mode (no files are modified).
 
 Required:
-  --collection <ref>        Collection name, slug, or id
+  -c, --collection <ref>    Collection name, slug, or id
 
 Options:
   --apply                   Replace hardcoded values in the collection and write
-  --preview-hash <hash>     Apply only if suggestions still match the preview
                             original values to the target environment
-  --env <name>              Target environment for --apply (default: active env)
+  --preview-hash <hash>     Apply only if suggestions still match the preview
+  --env, --environment <name> Target environment for --apply (default: active env)
   --ai                      Use AI for detection instead of heuristic rules
                             Requires OPENAI_API_KEY or ANTHROPIC_API_KEY in env
                             Override model: OPENAI_MODEL or ANTHROPIC_MODEL

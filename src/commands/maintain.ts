@@ -25,6 +25,7 @@ function parse(args: string[]): Options {
     else if (arg === '--policy' && args[i + 1]) options.policy = args[++i];
     else if (arg === '--report' && args[i + 1]) options.report = args[++i];
     else if (arg === '--output' && (args[i + 1] === 'json' || args[i + 1] === 'table')) options.output = args[++i] as Options['output'];
+    else if (arg === '--json') options.output = 'json';
   }
   return options;
 }
@@ -44,9 +45,10 @@ function usage(): void {
     '  --report <file>     Override report output path',
     '  --workspace <path>  Workspace root (default: env or cwd)',
     '  --format <fmt>      json | table (default: json)',
+    '  --json              Short for --format json',
     '  --help              Show this help',
     '',
-    'Exit codes: 0 clean/disabled, 1 conflicts or actionable failures, 2 invalid input/timeout.',
+    'Exit codes: 0 clean/disabled, 2 invalid input/timeout, 3 conflicts or actionable failures.',
   ].join('\n') + '\n');
 }
 
@@ -88,7 +90,7 @@ export async function handleMaintain(args: string[]): Promise<void> {
     } else {
       process.stdout.write(JSON.stringify(report, null, 2) + '\n');
     }
-    if (report.conflicts > 0) process.exitCode = 1;
+    if (report.conflicts > 0) process.exitCode = 3;
   } catch (error) {
     process.stderr.write(JSON.stringify({
       enabled: true,

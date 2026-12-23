@@ -100,7 +100,7 @@ In git work trees compares the git HEAD hash; otherwise degrades to source-file
 mtime vs the stored scan time.
 
 Options:
-  --path <path>             Project root to check (default: $HTTP_FORGE_WORKSPACE or cwd)
+  -p, --path <path>         Project root to check (default: $HTTP_FORGE_WORKSPACE or cwd)
   --stored-git-hash <sha>   Git HEAD hash from a prior scan (enables git-based drift)
   --stored-scanned-at <iso> ScannedAt timestamp from a prior scan (mtime-based drift)
   --format json|table       Output format (default: json)

@@ -190,8 +190,8 @@ graph encodes the discovered workflow chains (auth: token-producer -> protected
 endpoints; CRUD: create -> id-scoped operations).
 
 Options:
-  --path <path>           Project root to scan (default: $HTTP_FORGE_WORKSPACE or cwd)
-  --collection <ref>      Target collection (id or name; default: first collection)
+  -p, --path <path>       Project root to scan (default: $HTTP_FORGE_WORKSPACE or cwd)
+  -c, --collection <ref>  Target collection (id or name; default: first collection)
   --dry-run               Preview the generated suite without creating requests or saving
   --format json|table     Output format (default: json)
   --json                  Short for --format json

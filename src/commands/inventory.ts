@@ -284,18 +284,18 @@ Actions:
   list                      Read a saved inventory JSON file
 
 Build/add options:
-  --path <path>             Source-code project root (default: workspace)
-  --collection <ref>        Include an existing collection (id, slug, or name)
+  -p, --path <path>         Source-code project root (default: workspace)
+  -c, --collection <ref>    Include an existing collection (id, slug, or name)
   --openapi <file|url>      Include an OpenAPI spec
   --har <file>              Include a HAR 1.2 capture
   --curl <command>          Include an inline cURL request
   --graphql <file>          Include GraphQL operations from a document
   --graphql-endpoint <url>  GraphQL endpoint URL (default: /graphql)
-  --name <name>             Collection name for OpenAPI/HAR/cURL/GraphQL sources
-  --out <file>              Write the inventory JSON snapshot
+  -n, --name <name>         Collection name for OpenAPI/HAR/cURL/GraphQL sources
+  -o, --out <file>          Write the inventory JSON snapshot
 
 Inventory file options:
-  --inventory <file>        Existing inventory to merge (add) or read (list)
+  --inventory, --from <file> Existing inventory to merge (add) or read (list)
                             (default: .http-forge/inventory.json)
 
 Common options:

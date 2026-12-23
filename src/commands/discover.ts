@@ -166,8 +166,8 @@ Scan a backend project from source code and list the endpoints it exposes
 (methods / paths / params / bodies / auth) with file:line provenance.
 
 Options:
-  --path <path>           Project root to scan (default: \$HTTP_FORGE_WORKSPACE or cwd)
-  --framework <name>      Restrict to one framework:
+  -p, --path <path>       Project root to scan (default: \$HTTP_FORGE_WORKSPACE or cwd)
+  -f, --framework <name>  Restrict to one framework:
                           express, nestjs, fastify, lambda, spring, fastapi
                           (default: all)
   --format json|table     Output format (default: json)
@@ -175,6 +175,7 @@ Options:
   --generate-collection <ref>  After scanning, create requests in the given collection
   --base-url <url>        Base URL to prefix discovered paths (with --generate-collection)
   --dry-run               Preview without creating requests (with --generate-collection)
+  --workspace <path>      Workspace folder (default: \$HTTP_FORGE_WORKSPACE or cwd)
   -h, --help              Show this help
 
 Examples:

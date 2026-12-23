@@ -504,7 +504,7 @@ Options:
   --iterations <num>   Number of iterations
   --concurrency <num>  Parallel virtual users
   --stop-on-error      Stop on first failure
-  --exit-code          Exit 1 when any assertion fails
+  --exit-code          Exit 3 when any assertion fails
   --reporter <spec>    Generate a report: html, junit, or name:path
   --var <KEY=VALUE>    Override a variable
   --include <field>    Extra output fields

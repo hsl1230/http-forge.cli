@@ -33,6 +33,7 @@ function parse(args: string[]): Options {
     else if (arg === '--body-file' && args[i + 1]) options.bodyFile = args[++i];
     else if (arg === '--status' && args[i + 1]) options.statusCode = Number(args[++i]) || undefined;
     else if (arg === '--output' && (args[i + 1] === 'json' || args[i + 1] === 'table')) options.output = args[++i] as Options['output'];
+    else if (arg === '--json') options.output = 'json';
   }
   return options;
 }
@@ -52,9 +53,10 @@ function printUsage(): void {
     '  --status <code>     Optional response status code',
     '  --workspace <path>  Workspace root (default: cwd)',
     '  --format <fmt>      json | table (default: json)',
+    '  --json              Short for --format json',
     '  --help              Show this help',
     '',
-    'Exit codes: 0 valid, 1 invalid response, 2 invalid arguments or missing files.',
+    'Exit codes: 0 valid, 2 invalid arguments or missing files, 3 invalid response.',
   ].join('\n') + '\n');
 }
 
@@ -91,7 +93,7 @@ export async function handleValidateResponse(args: string[]): Promise<void> {
         (result.truncated ? `\n… ${result.totalErrors - result.errors.length} more error(s) omitted` : '') + '\n',
       );
     }
-    if (!result.valid) process.exitCode = 1;
+    if (!result.valid) process.exitCode = 3;
   } catch (error) {
     console.error(`Error: ${error instanceof Error ? error.message : String(error)}`);
     process.exitCode = 2;

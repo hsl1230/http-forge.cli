@@ -180,9 +180,9 @@ Run the deterministic review rules over a suite run's results and emit a
 ReviewReport (Phase 3 review gate). Fail-safe for CI with --exit-code.
 
 Options:
-  --run-results <file>     JSON file with run results (McpRunRecord { allResults }
+  -r, --run-results <file> JSON file with run results (McpRunRecord { allResults }
                            or a bare array of request results)
-  --suite <id|name>        Optional suite to carry suite context into the review
+  -s, --suite <id|name>    Optional suite to carry suite context into the review
   --severity <level>       Gate bar for --exit-code: error | warn | info (default: error)
   --exit-code              Exit 3 when findings at/above --severity are present
   --slow-response-ms <n>   Slow-response threshold in ms (default: 2000)
