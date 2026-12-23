@@ -1,6 +1,6 @@
 {
   "name": "@http-forge/cli",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "description": "Standalone HTTP Forge launcher and Postman alternative for UI mode, API testing, CI/CD, and MCP server automation",
   "main": "dist/index.js",
   "bin": {
@@ -13,6 +13,7 @@
     "LICENSE"
   ],
   "scripts": {
+    "test": "node test-cli.js && node test-cli-contract.js",
     "build": "tsc && node scripts/copy-monaco.js && chmod +x dist/cli.js",
     "build:no-assets": "tsc && node scripts/copy-monaco.js --optional && chmod +x dist/cli.js",
     "dev": "tsc --watch",

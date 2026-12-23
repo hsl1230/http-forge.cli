@@ -112,7 +112,7 @@ http-forge generate-ai-config --tool all --apply
 
 Add `--agent` to any `run` mode (`request`, `collection`, `folder`, `suite`) for the shared redacted, byte-bounded agent envelope (`status`, `summary`, `data`, `artifacts`, `warnings`, `truncated`, `nextActions`). Use `--detail summary|full`, `--offset`, and `--limit` to control payload size and page failed requests.
 
-Canonical groups are `generate <collection|suite|workflow|client|docs|ai-agent|ai-config>`, `check <qa|review|diagnose|drift|maintain|response>`, `env <list|get|set|unset|import|suggest>`, and `import <collection|env>`. Legacy top-level commands remain as deprecated aliases. Run `http-forge help <command>` for details; exit codes are `0` success, `1` runtime error, `2` usage/config error, `3` check/gate failure.
+Canonical groups are `generate <collection|suite|workflow|client|docs|ai-agent|ai-config>`, `check <qa|review|diagnose|drift|maintain|response>`, `env <list|get|set|unset|import|suggest>`, and `import <collection|env>`. Legacy top-level commands remain as deprecated aliases. Run `http-forge help <command>` for details; exit codes are `0` success, `1` runtime error, `2` usage/config error, `3` check/gate failure. Shell completion is available via `http-forge completion <bash|zsh|fish>`, and preview-first writers return a `previewHash` for `--preview-hash` apply binding.
 
 ### The HTTP Forge loop (AI-driven)
 

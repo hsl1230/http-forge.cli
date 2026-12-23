@@ -23,12 +23,14 @@ interface DocsArgs {
   title?: string;
   generatedAt?: string;
   check: boolean;
+  json: boolean;
 }
 
 function parseArgs(args: string[]): DocsArgs {
   const parsed: DocsArgs = {
     workspace: process.env.HTTP_FORGE_WORKSPACE ?? process.cwd(),
     check: false,
+    json: false,
   };
 
   for (let i = 0; i < args.length; i++) {
@@ -45,6 +47,8 @@ function parseArgs(args: string[]): DocsArgs {
       parsed.generatedAt = args[++i];
     } else if (arg === '--check') {
       parsed.check = true;
+    } else if (arg === '--json') {
+      parsed.json = true;
     }
   }
 
@@ -99,9 +103,25 @@ export async function handleDocs(args: string[]): Promise<void> {
         }
       }
       if (stale.length > 0) {
-        for (const entry of stale) console.error(entry);
-        console.error(`Docs check failed: ${stale.length} file(s) need regeneration. Run without --check.`);
-        process.exitCode = 1;
+        if (parsed.json) {
+          process.stdout.write(JSON.stringify({
+            ok: false,
+            collection: collection.name,
+            outDir,
+            stale,
+          }, null, 2) + '\n');
+        } else {
+          for (const entry of stale) console.error(entry);
+          console.error(`Docs check failed: ${stale.length} file(s) need regeneration. Run without --check.`);
+        }
+        process.exitCode = 3;
+      } else if (parsed.json) {
+        process.stdout.write(JSON.stringify({
+          ok: true,
+          collection: collection.name,
+          outDir,
+          stale: [],
+        }, null, 2) + '\n');
       } else {
         console.log(`Docs are up to date: ${outDir}`);
       }
@@ -114,8 +134,17 @@ export async function handleDocs(args: string[]): Promise<void> {
       fs.writeFileSync(target, file.content, 'utf-8');
     }
 
-    console.log(`Documented ${bundle.files.length - 1} request(s) to ${outDir}`);
-    console.log(`Open ${path.join(outDir, 'index.html')}`);
+    if (parsed.json) {
+      process.stdout.write(JSON.stringify({
+        documented: bundle.files.length - 1,
+        collection: collection.name,
+        outDir,
+        files: bundle.files.map((file) => file.path),
+      }, null, 2) + '\n');
+    } else {
+      console.log(`Documented ${bundle.files.length - 1} request(s) to ${outDir}`);
+      console.log(`Open ${path.join(outDir, 'index.html')}`);
+    }
   } catch (error) {
     console.error('Error:', (error as Error).message);
     process.exitCode = 1;
@@ -136,6 +165,7 @@ Options:
   --title <title>       Page title (default: collection name)
   --generated-at <iso>  Optional generation timestamp shown in the footer
   --check               Verify generated docs are current without writing (CI)
+  --json                Emit a machine-readable summary
   --workspace <path>    Workspace folder (default: \$HTTP_FORGE_WORKSPACE or cwd)
   -h, --help            Show this help
 

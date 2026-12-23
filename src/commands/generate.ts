@@ -20,6 +20,7 @@ export async function handleGenerate(args: string[]): Promise<void> {
     let overwrite = false;
     let typesOnly = false;
     let updateBarrel = true;
+    let jsonOutput = false;
 
     for (let i = 0; i < args.length; i++) {
         const arg = args[i];
@@ -48,6 +49,9 @@ export async function handleGenerate(args: string[]): Promise<void> {
                 break;
             case '--no-barrel':
                 updateBarrel = false;
+                break;
+            case '--json':
+                jsonOutput = true;
                 break;
             case '-h':
             case '--help':
@@ -80,12 +84,30 @@ export async function handleGenerate(args: string[]): Promise<void> {
 
     if (request) {
         await codegen.generateSingleRequest({ input, output, request, overwrite, updateBarrel });
-        console.log(`Generated: ${request}`);
     } else if (collection) {
         await codegen.generateCollection({ input, output, collection, overwrite, updateBarrel });
-        console.log(`Generated collection: ${collection}`);
     } else {
         await codegen.generateClients({ input, output, overwrite, typesOnly });
+    }
+
+    if (jsonOutput) {
+        process.stdout.write(JSON.stringify({
+            generated: true,
+            input,
+            output,
+            collection: collection ?? null,
+            request: request ?? null,
+            overwrite,
+            typesOnly,
+            updateBarrel,
+        }, null, 2) + '\n');
+        return;
+    }
+    if (request) {
+        console.log(`Generated: ${request}`);
+    } else if (collection) {
+        console.log(`Generated collection: ${collection}`);
+    } else {
         console.log(`Generated all collections → ${output}`);
     }
 }
@@ -103,6 +125,7 @@ OPTIONS:
       --overwrite           Overwrite existing generated files
       --types-only          Emit only TypeScript type definitions, no runtime functions
       --no-barrel           Skip index.ts barrel file generation
+      --json                Emit a machine-readable summary
   -h, --help               Show this help
 
 EXAMPLES:

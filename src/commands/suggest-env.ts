@@ -17,6 +17,7 @@ import {
     resolveCollectionRef,
     scanCollectionForEnvVarsWithAi,
 } from '@http-forge/core';
+import { createHash } from 'node:crypto';
 import { outputListResult } from '../output/format';
 
 export async function handleSuggestEnv(args: string[]): Promise<void> {
@@ -32,6 +33,7 @@ export async function handleSuggestEnv(args: string[]): Promise<void> {
   let minOccurrences = 1;
   let workspace = process.env.HTTP_FORGE_WORKSPACE ?? process.cwd();
   let outputFormat: 'json' | 'table' = 'json';
+  let expectedPreviewHash: string | undefined;
 
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
@@ -49,6 +51,8 @@ export async function handleSuggestEnv(args: string[]): Promise<void> {
       workspace = args[++i];
     } else if (arg === '--json') {
       outputFormat = 'json';
+    } else if (arg === '--preview-hash' && i + 1 < args.length) {
+      expectedPreviewHash = args[++i];
     } else if (arg === '--output' && i + 1 < args.length) {
       outputFormat = args[++i] === 'table' ? 'table' : 'json';
     }
@@ -79,10 +83,17 @@ export async function handleSuggestEnv(args: string[]): Promise<void> {
       suggestions = detectEnvSuggestions(collection, minOccurrences);
     }
 
+    const previewHash = createHash('sha256').update(JSON.stringify(suggestions.map((s) => ({
+      varName: s.varName,
+      value: s.value,
+      reason: s.reason,
+      locations: s.occurrences.map((o) => `${o.requestName} [${o.field}]`),
+    })))).digest('hex');
+
     if (suggestions.length === 0) {
       if (outputFormat === 'json') {
         process.stdout.write(
-          JSON.stringify({ suggestions: [], message: 'No hardcoded values detected.' }, null, 2) + '\n'
+          JSON.stringify({ suggestions: [], previewHash, message: 'No hardcoded values detected.' }, null, 2) + '\n'
         );
       } else {
         console.log('No hardcoded values detected in this collection.');
@@ -95,20 +106,24 @@ export async function handleSuggestEnv(args: string[]): Promise<void> {
       if (outputFormat === 'json') {
         process.stdout.write(
           JSON.stringify(
-            suggestions.map((s) => ({
-              varName: s.varName,
-              value: s.value.length > 60 ? s.value.slice(0, 60) + '...' : s.value,
-              reason: s.reason,
-              occurrences: s.occurrences.length,
-              locations: s.occurrences.map((o) => `${o.requestName} [${o.field}]`),
-            })),
+            {
+              preview: true,
+              previewHash,
+              suggestions: suggestions.map((s) => ({
+                varName: s.varName,
+                value: s.value.length > 60 ? s.value.slice(0, 60) + '...' : s.value,
+                reason: s.reason,
+                occurrences: s.occurrences.length,
+                locations: s.occurrences.map((o) => `${o.requestName} [${o.field}]`),
+              })),
+            },
             null,
             2
           ) + '\n'
         );
       } else {
-        console.log(`\nSuggested environment variables for "${collection.name}":`);
-        console.log('(run with --apply --env <name> to replace values in the collection)\n');
+        console.log(`\nSuggested environment variables for "${collection.name}" (previewHash: ${previewHash}):`);
+        console.log('(run with --apply --env <name> --preview-hash <hash> to replace values in the collection)\n');
         outputListResult(
           suggestions.map((s) => ({
             varName: `{{${s.varName}}}`,
@@ -121,6 +136,11 @@ export async function handleSuggestEnv(args: string[]): Promise<void> {
         );
       }
       return;
+    }
+
+    if (expectedPreviewHash && expectedPreviewHash !== previewHash) {
+      console.error('Error: preview hash is stale; suggestions changed since the preview. Request a new preview.');
+      process.exit(3);
     }
 
     // -- Apply mode (delegated to @http-forge/core) ------------------------
@@ -164,6 +184,7 @@ export async function handleSuggestEnv(args: string[]): Promise<void> {
           {
             collection: collection.name,
             environment: targetEnv,
+            previewHash,
             applied,
             totalReplacements: Object.values(counts).reduce((a, b) => a + b, 0),
           },
@@ -203,6 +224,7 @@ Required:
 
 Options:
   --apply                   Replace hardcoded values in the collection and write
+  --preview-hash <hash>     Apply only if suggestions still match the preview
                             original values to the target environment
   --env <name>              Target environment for --apply (default: active env)
   --ai                      Use AI for detection instead of heuristic rules

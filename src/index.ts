@@ -44,7 +44,8 @@ import {
   handleInit,
   handleGenerateFromHar,
   handleMockServer,
-  handleSkills
+  handleSkills,
+  handleCompletion
 } from './commands';
 
 import { normalizeCliArgs, validateCliArgs, warnDeprecated } from './output/cli-contract';
@@ -166,6 +167,10 @@ export async function main(): Promise<void> {
 
       case 'help':
         await handleHelp(subArgs);
+        break;
+
+      case 'completion':
+        handleCompletion(subArgs);
         break;
 
       case 'import': {
@@ -532,6 +537,7 @@ async function handleHelp(args: string[]): Promise<void> {
     'generate-collection': handleGenerateCollectionFromDiscovery,
     'generate-suite': handleGenerateSuite,
     'generate-workflow': handleGenerateWorkflow,
+    completion: handleCompletion,
   };
   const handler = commandHelp[target];
   if (!handler) {
@@ -612,6 +618,7 @@ COMMANDS:
                           Types: qa, review, diagnose, drift, maintain, response
   import <target>         Import collections and environment files
   help [command]          Show general or command-specific help
+  completion <shell>      Print bash/zsh/fish completion script
 
   run <type> [name]       Execute requests
     Types:

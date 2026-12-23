@@ -30,6 +30,7 @@ export async function handleSchedule(args: string[]): Promise<void> {
   let mode: 'suite' | 'maintenance' = 'suite';
   let policy: string | undefined;
   let timeoutMinutes = 30;
+  let jsonOutput = false;
 
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
@@ -66,6 +67,8 @@ export async function handleSchedule(args: string[]): Promise<void> {
       policy = args[++i];
     } else if (arg === '--timeout-minutes' && i + 1 < args.length) {
       timeoutMinutes = Math.max(1, Number(args[++i]) || 30);
+    } else if (arg === '--json') {
+      jsonOutput = true;
     }
   }
 
@@ -80,6 +83,16 @@ export async function handleSchedule(args: string[]): Promise<void> {
     const dir = path.dirname(outPath);
     if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(outPath, yaml, 'utf8');
+    if (jsonOutput) {
+      process.stdout.write(JSON.stringify({
+        mode: 'maintenance',
+        workflow: outPath,
+        policy,
+        cron,
+        timeoutMinutes,
+      }, null, 2) + '\n');
+      return;
+    }
     console.log(`\nMaintenance workflow written to: ${outPath}`);
     console.log('It runs only when the policy file has enabled:true and never auto-applies suite changes.');
     return;
@@ -91,23 +104,42 @@ export async function handleSchedule(args: string[]): Promise<void> {
     process.exit(2);
   }
 
+  let cronCmd: string | undefined;
   if (printCron || format === 'cron' || format === 'both') {
-    const cronCmd = buildCronEntry(suite, environment, workspace, reporter, reporterPath, exitCode);
-    console.log('\n# Cron entry (add to crontab -e):');
-    console.log(cronCmd);
+    cronCmd = buildCronEntry(suite, environment, workspace, reporter, reporterPath, exitCode);
+    if (!jsonOutput) {
+      console.log('\n# Cron entry (add to crontab -e):');
+      console.log(cronCmd);
+    }
   }
 
+  let workflowPath: string | undefined;
   if (format === 'github-actions' || format === 'both') {
     const yaml = buildGitHubActionsWorkflow(suite, environment, workspace, cron, reporter, reporterPath, exitCode);
     const outPath = output ?? `.github/workflows/http-forge-${slugify(suite)}.yml`;
     const dir = path.dirname(outPath);
     if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(outPath, yaml, 'utf8');
-    console.log(`\nGitHub Actions workflow written to: ${outPath}`);
-    console.log(`\nNext steps:`);
-    console.log(`  1. Commit ${outPath} to your repository`);
-    console.log(`  2. Set any required secrets in GitHub → Settings → Secrets and variables → Actions`);
-    console.log(`  3. The workflow runs on push and on the schedule: ${cron} (UTC)`);
+    workflowPath = outPath;
+    if (!jsonOutput) {
+      console.log(`\nGitHub Actions workflow written to: ${outPath}`);
+      console.log(`\nNext steps:`);
+      console.log(`  1. Commit ${outPath} to your repository`);
+      console.log(`  2. Set any required secrets in GitHub → Settings → Secrets and variables → Actions`);
+      console.log(`  3. The workflow runs on push and on the schedule: ${cron} (UTC)`);
+    }
+  }
+
+  if (jsonOutput) {
+    process.stdout.write(JSON.stringify({
+      mode: 'suite',
+      suite,
+      environment,
+      cron,
+      format,
+      workflow: workflowPath,
+      cronEntry: cronCmd,
+    }, null, 2) + '\n');
   }
 }
 
@@ -260,6 +292,7 @@ Options:
   --format <type>            Output format: github-actions | cron | both (default: github-actions)
   --mode <mode>              suite | maintenance (default: suite)
   --policy <file>            Maintenance policy file (required for maintenance mode)
+  --json                     Emit a machine-readable summary
   --timeout-minutes <n>      Job timeout for maintenance mode (default: 30)
   --print-cron               Print a cron entry to stdout (alias for --format cron)
   --workspace <path>         Workspace folder (default: \$HTTP_FORGE_WORKSPACE or cwd)

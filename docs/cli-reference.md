@@ -89,6 +89,13 @@ stderr (`generate-suite` → `generate suite`, `qa` → `check qa`,
 `generate-from-har` → `import collection --har`, `env list` → `list environments`,
 `skills list` → `list skills`).
 
+`http-forge completion <bash|zsh|fish>` prints a completion script. Preview-first
+writers (`env set`/`unset`, `generate ai-agent`, `generate ai-config`,
+`suggest-env`/`env suggest`) return a SHA-256 `previewHash`; pass it back with
+`--preview-hash` to reject stale changes. Machine-readable commands default to
+`table` on a TTY and `json` when piped; pass `--json`/`--format` explicitly to
+override.
+
 Global conventions:
 
 - `--workspace` / `-w` and `--help` are common options; `--json` is available on every command with machine-readable output.

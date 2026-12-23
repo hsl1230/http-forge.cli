@@ -47,4 +47,5 @@ export { handleSkills } from './commands/skills';
 export { handleMockServer } from './commands/mock-server';
 export { handleGenerateFromHar } from './commands/generate-from-har';
 export { handleInit } from './commands/init';
+export { handleCompletion } from './commands/completion';
 

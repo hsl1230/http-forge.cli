@@ -8,11 +8,13 @@ export async function handleInit(args: string[]): Promise<void> {
   let workspace = process.cwd();
   let template: WorkspaceTemplate = 'default';
   let examples = false;
+  let jsonOutput = false;
 
   for (let i = 0; i < args.length; i++) {
     if (args[i] === '--workspace' && i + 1 < args.length) workspace = args[++i];
     else if (args[i] === '--template' && i + 1 < args.length) template = parseTemplate(args[++i]);
     else if (args[i] === '--examples') examples = true;
+    else if (args[i] === '--json') jsonOutput = true;
     else if (args[i] === '--help' || args[i] === '-h') {
       console.log(`
 Usage: http-forge init [options]
@@ -23,6 +25,7 @@ Options:
   --workspace <path>   Workspace folder (default: cwd)
   --template <name>    Template: default, examples, openapi (default: default)
   --examples           Include example collections and suites (same as --template examples)
+  --json               Emit a machine-readable summary
   -h, --help           Show this help
 `);
       return;
@@ -90,6 +93,24 @@ Options:
     seedOpenApiTemplate(forgeDir);
   }
 
+  if (jsonOutput) {
+    process.stdout.write(JSON.stringify({
+      initialized: true,
+      workspace,
+      template,
+      paths: {
+        agents: path.join(forgeDir, 'AGENTS.md'),
+        collections: collectionsDir,
+        environments: environmentsDir,
+        suites: suitesDir,
+        knowledge: knowledgeDir,
+        skills: skillsDir,
+      },
+      examples: template === 'examples',
+      openapiStarter: template === 'openapi' ? path.join(forgeDir, 'openapi', 'starter.json') : undefined,
+    }, null, 2) + '\n');
+    return;
+  }
   console.log(`HTTP Forge workspace initialized at: ${workspace}`);
   console.log(`  .http-forge/AGENTS.md  — AI agent guide`);
   console.log(`  assets/collections/     — collections`);

@@ -1,0 +1,105 @@
+#!/usr/bin/env node
+/**
+ * Contract tests for the CLI consistency layer. Run after `npm run build`.
+ * Uses only Node built-ins so it works without adding a test framework.
+ */
+
+const { spawnSync } = require('child_process');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+
+const cli = path.join(__dirname, 'dist', 'cli.js');
+let failed = 0;
+
+function run(args, options = {}) {
+  return spawnSync(process.execPath, [cli, ...args], {
+    cwd: options.cwd ?? __dirname,
+    encoding: 'utf-8',
+    env: { ...process.env, HTTP_FORGE_CLI_NO_DEPRECATION_WARNINGS: '1', ...(options.env ?? {}) },
+  });
+}
+
+function check(name, condition, detail) {
+  if (condition) {
+    console.log(`✅ ${name}`);
+    return;
+  }
+  failed++;
+  console.log(`❌ ${name}${detail ? `\n   ${detail}` : ''}`);
+}
+
+function json(result) {
+  try {
+    return JSON.parse(result.stdout);
+  } catch {
+    return undefined;
+  }
+}
+
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'http-forge-cli-contract-'));
+
+try {
+  let result = run(['help', 'generate']);
+  check('help group works', result.status === 0 && result.stdout.includes('generate <type>'));
+
+  result = run(['check', '--help']);
+  check('check group help works', result.status === 0 && result.stdout.includes('check <type>'));
+
+  result = run(['list', 'collections', '--bogus']);
+  check('unknown flag rejected with usage exit 2',
+    result.status === 2 && result.stderr.includes('Unknown option "--bogus"'),
+    `status=${result.status} stderr=${result.stderr}`);
+
+  result = run(['qa', '--collection', 'nope', '--dry-run', '--workspace', tmp], {
+    env: { HTTP_FORGE_CLI_NO_DEPRECATION_WARNINGS: '' },
+  });
+  check('deprecated top-level command warns', result.stderr.includes('Deprecated: "qa"'), result.stderr);
+
+  result = run(['list', 'skills', '--json'], { cwd: __dirname });
+  check('list skills emits JSON', result.status === 0 && Array.isArray(json(result)), result.stderr);
+
+  result = run(['completion', 'bash']);
+  check('completion prints a bash script', result.status === 0 && result.stdout.includes('complete -F _http_forge_complete'));
+
+  result = run(['init', '--workspace', tmp, '--json']);
+  check('init --json emits a summary', result.status === 0 && json(result)?.initialized === true, result.stderr);
+
+  result = run(['list', 'environments', '--format', 'json', '--workspace', tmp]);
+  check('--format alias maps to command output format', result.status === 0 && Array.isArray(json(result)), result.stdout + result.stderr);
+
+  const preview = run(['env', 'set', 'dev', 'CONTRACT_TEST', 'one', '--dry-run', '--workspace', tmp]);
+  const previewBody = json(preview);
+  check('env set --dry-run returns previewHash',
+    preview.status === 0 && previewBody?.preview === true && /^[a-f0-9]{64}$/.test(previewBody?.previewHash ?? ''),
+    preview.stdout + preview.stderr);
+
+  const applied = run([
+    'env', 'set', 'dev', 'CONTRACT_TEST', 'one',
+    '--preview-hash', previewBody.previewHash, '--workspace', tmp,
+  ]);
+  check('env set applies with matching previewHash', applied.status === 0 && json(applied)?.set === true, applied.stderr);
+
+  const stalePreview = run(['env', 'set', 'dev', 'CONTRACT_TEST', 'two', '--dry-run', '--workspace', tmp]);
+  const stale = run([
+    'env', 'set', 'dev', 'CONTRACT_TEST', 'two',
+    '--preview-hash', previewBody.previewHash, '--workspace', tmp,
+  ]);
+  check('env set rejects a stale previewHash with exit 3',
+    stalePreview.status === 0 && stale.status === 3 && stale.stderr.includes('preview hash is stale'),
+    `status=${stale.status} stderr=${stale.stderr}`);
+
+  result = run(['env', 'list', '--format', 'json', '--workspace', tmp]);
+  check('env list alias forwards to list environments', result.status === 0 && Array.isArray(json(result)), result.stderr);
+
+  result = run(['generate', 'ai-agent', '--help']);
+  check('generate ai-agent help works', result.status === 0 && result.stdout.includes('refresh-agents-md'));
+} finally {
+  fs.rmSync(tmp, { recursive: true, force: true });
+}
+
+if (failed > 0) {
+  console.error(`\n${failed} CLI contract test(s) failed.`);
+  process.exit(1);
+}
+console.log('\nAll CLI contract tests passed.');

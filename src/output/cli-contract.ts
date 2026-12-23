@@ -18,19 +18,19 @@ const GLOBAL_FLAGS = ['--help', '--version'];
  */
 const COMMAND_FLAGS: Record<string, readonly string[]> = {
   architect: ['--apply', '--base-url', '--docs-out', '--env', '--flow-out', '--json', '--name', '--openapi-out', '--output', '--workspace'],
-  capture: ['--all', '--assertions', '--executable-path', '--filter', '--generate', '--har', '--headed', '--headless', '--interactive', '--name', '--out', '--playwright-path', '--run', '--timeout', '--url', '--wait', '--workspace'],
+  capture: ['--all', '--assertions', '--executable-path', '--filter', '--generate', '--har', '--headed', '--headless', '--interactive', '--json', '--name', '--out', '--playwright-path', '--run', '--timeout', '--url', '--wait', '--workspace'],
   'copy-as': ['--collection', '--env', '--environment', '--folder', '--lang', '--request', '--workspace'],
   diagnose: ['--agent', '--json', '--limit', '--offset', '--output', '--run-id', '--suite', '--workspace'],
   discover: ['--base-url', '--collection', '--dry-run', '--framework', '--generate-collection', '--json', '--output', '--path', '--workspace'],
-  docs: ['--check', '--collection', '--generated-at', '--out', '--title', '--workspace'],
+  docs: ['--check', '--collection', '--generated-at', '--json', '--out', '--title', '--workspace'],
   drift: ['--collection', '--json', '--output', '--path', '--stored-git-hash', '--stored-scanned-at', '--workspace'],
   env: [
     '--dry-run', '--env', '--environment', '--json', '--no-values', '--output', '--overwrite', '--postman', '--preview-hash', '--workspace',
     // env list forwards to `list environments`; env suggest forwards to suggest-env.
-    '--collection', '--folder', '--ai', '--apply', '--min-occurrences',
+    '--collection', '--folder', '--ai', '--apply', '--min-occurrences', '--preview-hash',
   ],
   'generate-ai-agent': ['--apply', '--json', '--output', '--refresh', '--workspace'],
-  'generate-ai-config': ['--apply', '--base-url', '--collection', '--env', '--json', '--output', '--path', '--template', '--tool', '--workspace'],
+  'generate-ai-config': ['--apply', '--base-url', '--collection', '--env', '--json', '--output', '--path', '--preview-hash', '--template', '--tool', '--workspace'],
   'generate-collection': ['--ai', '--assertions', '--base-url', '--collection', '--create-envs', '--curl', '--dry-run', '--env', '--environment', '--from-discovery', '--har', '--json', '--name', '--openapi', '--openapi-spec', '--output', '--path', '--postman', '--workspace'],
   'generate-from-har': ['--assertions', '--collection', '--har', '--workspace'],
   'generate-suite': ['--assert-body-schema', '--base-url', '--collection', '--dry-run', '--flow-out', '--json', '--output', '--path', '--run', '--workspace'],
@@ -40,25 +40,26 @@ const COMMAND_FLAGS: Record<string, readonly string[]> = {
     '--no-barrel', '--openapi', '--openapi-spec', '--out', '--output', '--overwrite', '--path', '--request',
     '--template', '--tool', '--types-only', '--workspace',
   ],
-  init: ['--examples', '--template', '--workspace'],
+  init: ['--examples', '--json', '--template', '--workspace'],
   inventory: ['--collection', '--curl', '--from', '--graphql', '--graphql-endpoint', '--har', '--inventory', '--json', '--name', '--openapi', '--out', '--output', '--path', '--workspace'],
-  launch: ['--both', '--clone-examples', '--collection', '--dev', '--env', '--environment', '--examples', '--help', '--host', '--no-open', '--open', '--port', '--test', '--view', '--vscode', '--with-examples', '--workspace'],
+  launch: ['--both', '--clone-examples', '--collection', '--dev', '--env', '--environment', '--examples', '--help', '--host', '--json', '--no-open', '--open', '--port', '--test', '--view', '--vscode', '--with-examples', '--workspace'],
   list: ['--collection', '--folder', '--json', '--output', '--workspace'],
   maintain: ['--output', '--policy', '--report', '--workspace'],
   mcp: ['--host', '--port', '--workspace'],
   'mock-server': ['--ai', '--collection', '--intent', '--json', '--port', '--spec', '--workspace'],
   mock: ['--ai', '--collection', '--intent', '--json', '--port', '--spec', '--workspace'],
   qa: ['--ai-assertions', '--assert-body-schema', '--base-url', '--collection', '--dry-run', '--env', '--environment', '--fail-on-drift', '--framework', '--json', '--output', '--path', '--report', '--stored-git-hash', '--stored-scanned-at', '--variables', '--workspace'],
-  'refresh-agents-md': ['--apply', '--json', '--output', '--workspace'],
-  'ensure-workspace': ['--apply', '--json', '--output', '--workspace'],
+  'refresh-agents-md': ['--apply', '--json', '--output', '--preview-hash', '--workspace'],
+  'ensure-workspace': ['--apply', '--json', '--output', '--preview-hash', '--workspace'],
   'release-notes': ['--from', '--json', '--output', '--path', '--to'],
   review: ['--exit-code', '--json', '--output', '--run-results', '--severity', '--slow-response-ms', '--suite'],
   run: ['--agent', '--all-suites', '--collection', '--concurrency', '--delay', '--detail', '--env', '--environment', '--exit-code', '--folder', '--include', '--iterations', '--json', '--limit', '--offset', '--out', '--output', '--reporter', '--request', '--request-filter', '--stop-on-error', '--suite', '--suite-folder', '--suites', '--var', '--workspace'],
-  schedule: ['--cron', '--env', '--environment', '--exit-code', '--format', '--mode', '--no-exit-code', '--output', '--policy', '--print-cron', '--report', '--reporter', '--suite', '--timeout-minutes', '--workspace'],
+  schedule: ['--cron', '--env', '--environment', '--exit-code', '--format', '--json', '--mode', '--no-exit-code', '--output', '--policy', '--print-cron', '--report', '--reporter', '--suite', '--timeout-minutes', '--workspace'],
   skills: ['--json', '--output', '--workspace'],
-  'suggest-env': ['--ai', '--apply', '--collection', '--env', '--environment', '--json', '--min-occurrences', '--output', '--workspace'],
+  'suggest-env': ['--ai', '--apply', '--collection', '--env', '--environment', '--json', '--min-occurrences', '--output', '--preview-hash', '--workspace'],
   'validate-response': ['--body', '--body-file', '--method', '--output', '--path', '--spec', '--status', '--workspace'],
-  view: ['--collection', '--env', '--environment', '--host', '--open', '--port', '--workspace'],
+  view: ['--collection', '--env', '--environment', '--host', '--json', '--open', '--port', '--workspace'],
+  completion: [],
 };
 
 // `check` is a group over the quality commands; accept their flags at the group level.
@@ -100,9 +101,38 @@ function usesFormatOutput(command: string, args: string[]): boolean {
  *   `--output`; commands with a native `--out` keep it.
  * - `--agent` acts as `--json` on commands without a dedicated agent renderer.
  */
+function warnFlag(flag: string, replacement: string): void {
+  if (process.env.HTTP_FORGE_CLI_NO_DEPRECATION_WARNINGS === '1') return;
+  console.error(`Deprecated: "${flag}" is deprecated; use "${replacement}" instead.`);
+}
+
+function shouldAutoOutput(command: string, args: string[], formatOutput: boolean): boolean {
+  if (!formatOutput) return false;
+  if (command === 'release-notes') return false;
+  const sub = args[0];
+  if (command === 'env' && (sub === 'set' || sub === 'unset')) return false;
+  if (command === 'skills' && sub !== 'list') return false;
+  return true;
+}
+
 export function normalizeCliArgs(command: string, args: string[]): string[] {
   const out: string[] = [];
   const formatOutput = usesFormatOutput(command, args);
+  const hasExplicitFormat = args.some((arg) => (
+    arg === '--json' || arg === '--agent' || arg === '--format' || arg === '--output'
+  ));
+
+  if (args.includes('--refresh')) warnFlag('--refresh', '--apply');
+  if (args.includes('--openapi-spec')) warnFlag('--openapi-spec', '--openapi');
+  if (args.includes('--flow-out')) {
+    if (process.env.HTTP_FORGE_CLI_NO_DEPRECATION_WARNINGS !== '1') {
+      console.error('Deprecated: "--flow-out" writes a legacy .flow.js artifact; prefer .suite.json.');
+    }
+  }
+  if (args.includes('--output')) {
+    if (formatOutput) warnFlag('--output', '--format');
+    else if (command === 'generate' || command === 'schedule') warnFlag('--output', '--out');
+  }
 
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
@@ -133,6 +163,10 @@ export function normalizeCliArgs(command: string, args: string[]): string[] {
     } else {
       out.push(arg);
     }
+  }
+
+  if (!hasExplicitFormat && shouldAutoOutput(command, args, formatOutput)) {
+    out.push('--output', process.stdout.isTTY ? 'table' : 'json');
   }
   return out;
 }

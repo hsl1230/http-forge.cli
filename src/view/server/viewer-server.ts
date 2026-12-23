@@ -1280,12 +1280,25 @@ export async function startViewer(parsed: ViewArgs): Promise<void> {
       const port = typeof address === 'object' && address ? address.port : parsed.port;
       const viewerUrl = `http://${parsed.host}:${port}/`;
       const runnerUrl = `${viewerUrl}runner.html`;
-      console.log(`HTTP Forge viewer for "${collection.name}"`);
-      console.log(`  Runner:   ${runnerUrl}`);
-      console.log(`  Docs:     ${viewerUrl}`);
-      console.log(`  Requests: ${flattenRequests(collection).length}`);
-      console.log(`  Envs:     ${environments.length ? environments.join(', ') : '(none)'}`);
-      console.log('Press Ctrl+C to stop.');
+      if (parsed.json) {
+        console.log(JSON.stringify({
+          viewer: true,
+          collection: collection.name,
+          host: parsed.host,
+          port,
+          url: viewerUrl,
+          runnerUrl,
+          requests: flattenRequests(collection).length,
+          environments,
+        }));
+      } else {
+        console.log(`HTTP Forge viewer for "${collection.name}"`);
+        console.log(`  Runner:   ${runnerUrl}`);
+        console.log(`  Docs:     ${viewerUrl}`);
+        console.log(`  Requests: ${flattenRequests(collection).length}`);
+        console.log(`  Envs:     ${environments.length ? environments.join(', ') : '(none)'}`);
+        console.log('Press Ctrl+C to stop.');
+      }
       if (!['127.0.0.1', 'localhost', '::1'].includes(parsed.host)) {
         console.warn(`Warning: bound to ${parsed.host}; the runner can execute requests for anyone who can reach it.`);
       }
