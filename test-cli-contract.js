@@ -82,8 +82,26 @@ try {
     result.status === 0 && result.stdout.includes('Usage: http-forge list environments'));
 
   result = run(['help', 'env', 'get']);
-  check('help env get shows subcommand usage',
-    result.status === 0 && result.stdout.includes('Usage: http-forge env get <name>'));
+  check('help env get shows only get options',
+    result.status === 0
+    && result.stdout.includes('Usage: http-forge env get <name>')
+    && result.stdout.includes('--no-values')
+    && !result.stdout.includes('--dry-run'));
+
+  result = run(['help', 'env', 'set']);
+  check('help env set shows write-safety options',
+    result.status === 0
+    && result.stdout.includes('Usage: http-forge env set <env> <key> <value>')
+    && result.stdout.includes('--dry-run')
+    && result.stdout.includes('--preview-hash')
+    && !result.stdout.includes('--no-values'));
+
+  result = run(['help', 'env', 'unset']);
+  check('help env unset shows write-safety options',
+    result.status === 0
+    && result.stdout.includes('Usage: http-forge env unset <env> <key>')
+    && result.stdout.includes('--dry-run')
+    && !result.stdout.includes('--no-values'));
 
   result = run(['help', 'run', 'collection']);
   check('help run collection shows subcommand usage',

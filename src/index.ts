@@ -660,29 +660,45 @@ Use "http-forge help env suggest" or "http-forge suggest-env --help" for the ful
 `);
     return;
   }
-  const usage: Record<string, [string, string]> = {
-    get: ['http-forge env get <name>', 'Show all variables for an environment.'],
-    set: ['http-forge env set <env> <key> <value>', 'Permanently write a variable to the env JSON file.'],
-    unset: ['http-forge env unset <env> <key>', 'Remove a variable from the env JSON file.'],
-  };
-  const entry = usage[sub];
-  if (!entry) {
-    console.error(`Unknown env subcommand: "${sub}". Valid: list, get, set, unset, import, suggest`);
-    process.exit(2);
-  }
-  console.log(`
-Usage: ${entry[0]}
+  if (sub === 'get') {
+    console.log(`
+Usage: http-forge env get <name> [options]
 
-${entry[1]}
+Show all variables for an environment.
 
 Options:
   --workspace <path>    Workspace folder (default: $HTTP_FORGE_WORKSPACE or cwd)
   --output json|table   Output format (default: json)
   --json                Short for --output json
-  --dry-run             Preview the change and print its previewHash without writing (set/unset)
-  --preview-hash <hash> Apply only if it still matches the previewed change (set/unset)
+  --no-values           Omit variable values (show only key names)
   -h, --help            Show this help
 `);
+    return;
+  }
+  if (sub === 'set' || sub === 'unset') {
+    const setHelp = sub === 'set'
+      ? `Usage: http-forge env set <env> <key> <value>
+   or: http-forge env set <env> <key>=<value>
+
+Permanently write a variable to the env JSON file.`
+      : `Usage: http-forge env unset <env> <key>
+
+Remove a variable from the env JSON file.`;
+    console.log(`
+${setHelp}
+
+Options:
+  --workspace <path>    Workspace folder (default: $HTTP_FORGE_WORKSPACE or cwd)
+  --dry-run             Preview the change and print its previewHash without writing
+  --preview-hash <hash> Apply only if it still matches the previewed change
+  -h, --help            Show this help
+
+Output is always JSON.
+`);
+    return;
+  }
+  console.error(`Unknown env subcommand: "${sub}". Valid: list, get, set, unset, import, suggest`);
+  process.exit(2);
 }
 
 function printRunSubcommandHelp(sub: string): void {
