@@ -27,6 +27,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `docs --check` fails with exit code 3 and emits JSON when `--json` is set.
 - `http-forge help generate collection` now shows the discovery command usage instead of the `import collection` usage.
+- `http-forge help <group> <subcommand>` now shows subcommand-specific help for `env`, `list`, `run`, `mcp`, and `skills` (e.g. `help env list` shows the deprecated alias and `list environments` usage, `help env get` shows get options).
 
 ## 1.3.0 - 2026-12-19
 

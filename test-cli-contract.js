@@ -71,6 +71,32 @@ try {
   result = run(['import', 'env', '--help']);
   check('import env help works', result.status === 0 && result.stdout.includes('import env'));
 
+  result = run(['help', 'env', 'list']);
+  check('help env list shows the list environments usage with deprecation',
+    result.status === 0
+    && result.stderr.includes('Deprecated: "env list"')
+    && result.stdout.includes('Usage: http-forge list environments'));
+
+  result = run(['help', 'list', 'environments']);
+  check('help list environments shows subcommand usage',
+    result.status === 0 && result.stdout.includes('Usage: http-forge list environments'));
+
+  result = run(['help', 'env', 'get']);
+  check('help env get shows subcommand usage',
+    result.status === 0 && result.stdout.includes('Usage: http-forge env get <name>'));
+
+  result = run(['help', 'run', 'collection']);
+  check('help run collection shows subcommand usage',
+    result.status === 0 && result.stdout.includes('Usage: http-forge run collection'));
+
+  result = run(['help', 'mcp', 'start']);
+  check('help mcp start shows subcommand usage',
+    result.status === 0 && result.stdout.includes('Usage: http-forge mcp start'));
+
+  result = run(['help', 'skills', 'run']);
+  check('help skills run shows subcommand usage',
+    result.status === 0 && result.stdout.includes('Usage: http-forge skills run'));
+
   result = run(['list', 'collections', '--bogus']);
   check('unknown flag rejected with usage exit 2',
     result.status === 2 && result.stderr.includes('Unknown option "--bogus"'),

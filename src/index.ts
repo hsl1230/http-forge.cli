@@ -509,15 +509,29 @@ async function handleHelp(args: string[]): Promise<void> {
     return;
   }
 
-  const groupHelp: Record<string, (args: string[]) => Promise<void>> = {
-    run: handleRunGroup,
-    list: handleList,
-    env: handleEnv,
-    mcp: handleMcpGroup,
-    skills: handleSkills,
-  };
-  if (groupHelp[target]) {
-    await groupHelp[target](['--help']);
+  if (target === 'run') {
+    if (rest[0]) printRunSubcommandHelp(rest[0]);
+    else await handleRunGroup(['--help']);
+    return;
+  }
+  if (target === 'list') {
+    if (rest[0]) printListSubcommandHelp(rest[0]);
+    else await handleList(['--help']);
+    return;
+  }
+  if (target === 'env') {
+    if (rest[0]) printEnvSubcommandHelp(rest[0]);
+    else await handleEnv(['--help']);
+    return;
+  }
+  if (target === 'mcp') {
+    if (rest[0]) printMcpSubcommandHelp(rest[0]);
+    else await handleMcpGroup(['--help']);
+    return;
+  }
+  if (target === 'skills') {
+    if (rest[0]) printSkillsSubcommandHelp(rest[0]);
+    else await handleSkills(['--help']);
     return;
   }
 
@@ -581,6 +595,186 @@ Examples:
 
 Run "http-forge help generate <type>" for command-specific options.
 `);
+}
+
+function printListSubcommandHelp(sub: string): void {
+  const common = `
+Options:
+  --workspace <path>  Workspace folder (default: $HTTP_FORGE_WORKSPACE or cwd)
+  --collection <ref>  Collection name, slug, or id (required for requests/folders)
+  --folder <path>     Filter to a folder path (requests/folders)
+  --output json|table Output format (default: json)
+  --json              Short for --output json
+  -h, --help          Show this help`;
+  const usage: Record<string, [string, string]> = {
+    collections: ['http-forge list collections', 'List all collections (id, name, description, request count).'],
+    suites: ['http-forge list suites', 'List all test suites (id, name, request count, iterations).'],
+    environments: ['http-forge list environments', 'List all environments (name, active, variable count).'],
+    requests: ['http-forge list requests --collection <ref>', 'List requests in a collection.'],
+    folders: ['http-forge list folders --collection <ref>', 'List folders in a collection.'],
+    skills: ['http-forge list skills', 'List AI agent skills from .http-forge/skills/.'],
+  };
+  const entry = usage[sub];
+  if (!entry) {
+    console.error(`Unknown list subcommand: "${sub}". Valid: collections, suites, environments, requests, folders, skills`);
+    process.exit(2);
+  }
+  console.log(`
+Usage: ${entry[0]} [options]
+
+${entry[1]}
+${common}
+`);
+}
+
+function printEnvSubcommandHelp(sub: string): void {
+  if (sub === 'list') {
+    console.error('Deprecated: "env list" is deprecated; use "list environments" instead.');
+    printListSubcommandHelp('environments');
+    return;
+  }
+  if (sub === 'import') {
+    console.log(`
+Usage: http-forge env import --postman <file> [options]
+
+Import a Postman environment JSON export.
+
+Options:
+  --postman <file>    Postman environment JSON file (required)
+  --env <name>        Target environment name override
+  --environment <name> Same as --env (long form)
+  --overwrite         Replace target env variables if it already exists
+  --workspace <path>  Workspace folder (default: $HTTP_FORGE_WORKSPACE or cwd)
+  --output json|table Output format (default: json)
+  --json              Short for --output json
+  -h, --help          Show this help
+`);
+    return;
+  }
+  if (sub === 'suggest') {
+    console.log(`
+Usage: http-forge env suggest --collection <ref> [options]
+
+Detect hardcoded values and suggest (or apply) environment variables.
+Use "http-forge help env suggest" or "http-forge suggest-env --help" for the full option list.
+`);
+    return;
+  }
+  const usage: Record<string, [string, string]> = {
+    get: ['http-forge env get <name>', 'Show all variables for an environment.'],
+    set: ['http-forge env set <env> <key> <value>', 'Permanently write a variable to the env JSON file.'],
+    unset: ['http-forge env unset <env> <key>', 'Remove a variable from the env JSON file.'],
+  };
+  const entry = usage[sub];
+  if (!entry) {
+    console.error(`Unknown env subcommand: "${sub}". Valid: list, get, set, unset, import, suggest`);
+    process.exit(2);
+  }
+  console.log(`
+Usage: ${entry[0]}
+
+${entry[1]}
+
+Options:
+  --workspace <path>    Workspace folder (default: $HTTP_FORGE_WORKSPACE or cwd)
+  --output json|table   Output format (default: json)
+  --json                Short for --output json
+  --dry-run             Preview the change and print its previewHash without writing (set/unset)
+  --preview-hash <hash> Apply only if it still matches the previewed change (set/unset)
+  -h, --help            Show this help
+`);
+}
+
+function printRunSubcommandHelp(sub: string): void {
+  const details: Record<string, [string, string]> = {
+    collection: [
+      'http-forge run collection <name|slug|id> [options]',
+      'Run all requests in a collection.',
+    ],
+    suite: [
+      'http-forge run suite <name|id> [options]',
+      'Run a test suite (accepts name or id).',
+    ],
+    request: [
+      'http-forge run request <name|slug|id> --collection <ref> [options]',
+      'Run a single request (collection is required).',
+    ],
+    folder: [
+      'http-forge run folder <path|slug|id> --collection <ref> [options]',
+      'Run requests under a folder (collection is required).',
+    ],
+  };
+  const entry = details[sub];
+  if (!entry) {
+    console.error(`Unknown run type: "${sub}". Valid: collection, suite, request, folder`);
+    process.exit(2);
+  }
+  console.log(`
+Usage: ${entry[0]}
+
+${entry[1]}
+
+Options:
+  --env <name>          Environment to activate (default: $HTTP_FORGE_ENV)
+  --environment <name>  Same as --env (long form)
+  --workspace <path>    Workspace folder (default: $HTTP_FORGE_WORKSPACE or cwd)
+  --collection <ref>    Collection name or id (required for request/folder)
+  --folder <path>       Folder scope (for request)
+  --iterations <num>    Number of iterations
+  --concurrency <num>   Parallel virtual users
+  --stop-on-error       Stop on first failure
+  --exit-code           Exit 3 when any assertion fails
+  --reporter <spec>     Generate a report: html, junit, or name:path
+  --var <KEY=VALUE>     Override a variable (repeatable)
+  --include <field>     Extra output fields
+  --output json|table   Display format (default: json)
+  --json                Short for --output json
+  --agent               Shared redacted/bounded envelope
+  --detail <level>      summary (drop heavy bodies/results) or full
+  --offset <num>        Zero-based offset for paging failed requests
+  --limit <num>         Page size for failed requests (default 50, max 200)
+  -h, --help            Show this help
+`);
+}
+
+function printMcpSubcommandHelp(sub: string): void {
+  if (!['start', 'stop', 'status'].includes(sub)) {
+    console.error(`Unknown mcp action: "${sub}". Valid: start, stop, status`);
+    process.exit(2);
+  }
+  console.log(`
+Usage: http-forge mcp ${sub} [options]
+
+${sub === 'start' ? 'Start the MCP server.' : sub === 'stop' ? 'Stop the MCP server for the workspace.' : 'Show MCP server status.'}
+
+Options:
+  --port <num>        Port to listen on (overrides mcp.port in config)
+  --host <addr>       Host to bind to (default: 127.0.0.1; start/status)
+  --workspace <path>  Workspace folder (default: current directory)
+  -h, --help          Show this help
+`);
+}
+
+function printSkillsSubcommandHelp(sub: string): void {
+  if (sub === 'list') {
+    console.error('Deprecated: "skills list" is deprecated; use "list skills" instead.');
+    printListSubcommandHelp('skills');
+    return;
+  }
+  if (sub === 'run') {
+    console.log(`
+Usage: http-forge skills run <name> [options]
+
+Print a skill's content (by name or relative path) from .http-forge/skills/.
+
+Options:
+  --workspace <path>  Workspace folder (default: $HTTP_FORGE_WORKSPACE or cwd)
+  -h, --help          Show this help
+`);
+    return;
+  }
+  console.error(`Unknown skills subcommand: "${sub}". Valid: list, run`);
+  process.exit(2);
 }
 
 function printImportGroupHelp(): void {
