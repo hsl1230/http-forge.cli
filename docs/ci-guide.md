@@ -17,6 +17,7 @@ This guide explains how to run HTTP Forge API tests in continuous integration pi
 - [Environment variables and secrets](#environment-variables-and-secrets)
 - [Running a folder instead of a full suite](#running-a-folder-instead-of-a-full-suite)
 - [Multi-environment matrix](#multi-environment-matrix)
+- [Maintenance and contract checks](#maintenance-and-contract-checks)
 - [Troubleshooting](#troubleshooting)
 
 ---
@@ -504,6 +505,37 @@ If you already have a workflow and only want to add AI analysis on failure:
 ```
 
 ---
+
+## Maintenance and contract checks
+
+Two 1.3.0 commands are designed for CI jobs that should report, not auto-fix:
+
+### Contract validation
+
+```bash
+http-forge validate-response --spec openapi.json --method GET --path /users/1 \
+  --body-file test-results/response.json --output json
+```
+
+Exit code `0` = valid, `1` = schema violation, `2` = invalid input or unreadable file. Errors include bounded schema paths (`$.field`).
+
+### Scheduled, report-only maintenance
+
+Create a policy file (for example `maintenance-policy.json`) with `enabled: true`, `projectPath`, optional `storedGitHash`/`storedScannedAt`, `staleEndpointIds`, `suites`, `baseContent`, `regeneratedContent`, `reportPath`, and `timeoutMs`. Then run:
+
+```bash
+http-forge maintain --policy maintenance-policy.json --output json \
+  --report test-results/maintenance-report.json
+```
+
+`maintain` never writes merged suite changes. Conflicts block automatic application and produce exit code `1`; invalid input/timeouts produce exit code `2` with an actionable JSON error. Generate the scheduled job with:
+
+```bash
+http-forge schedule --mode maintenance --policy maintenance-policy.json \
+  --cron "0 6 * * 1" --timeout-minutes 30
+```
+
+The generated workflow uploads the report artifact and is opt-in: the policy must set `enabled: true`. Approval/application remains a separate human-reviewed step.
 
 ## Troubleshooting
 

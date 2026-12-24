@@ -21,6 +21,7 @@ interface DiagnoseOptions {
   offset: number;
   limit: number;
   help: boolean;
+  invalidOption?: string;
 }
 
 const MAX_FAILURES = 50;
@@ -32,6 +33,7 @@ function parseOptions(args: string[]): DiagnoseOptions {
     offset: 0,
     limit: 50,
     help: false,
+    invalidOption: undefined,
   };
   for (let index = 0; index < args.length; index += 1) {
     const arg = args[index];
@@ -170,7 +172,7 @@ async function buildDiagnosis(
     diagnoses: classifications,
     truncated: hasMore || evidencePage.truncated,
     nextActions: hasMore ? [{
-      command: `http-forge diagnose --run-id ${manifest.runId} --suite ${suite.id} --offset ${offset + shownSummaries.length} --limit ${limit} --agent`,
+      command: `http-forge check diagnose --run-id ${manifest.runId} --suite ${suite.id} --offset ${offset + shownSummaries.length} --limit ${limit} --agent`,
       why: 'Fetch the next bounded page of failures from this saved run.',
     }] : [],
   };
@@ -194,17 +196,20 @@ function renderTable(result: Awaited<ReturnType<typeof buildDiagnosis>>): string
 
 function printUsage(): void {
   process.stdout.write([
-    'Usage: http-forge diagnose --run-id <id> [--suite <id|name>] [options]',
+    'Usage: http-forge check diagnose --run-id <id> [--suite <id|name>] [options]',
+    '',
+    'Alias: http-forge diagnose (deprecated).',
     '',
     'Options:',
     '  --workspace <path>  Workspace root (default: HTTP_FORGE_WORKSPACE or cwd)',
     '  --offset <n>         Skip this many failed requests (default: 0)',
     '  --limit <n>          Failures per page, capped at 50 (default: 50)',
-    '  --output <format>   table | json (default: table)',
+    '  --format <format>   table | json (default: table)',
+    '  --json              Short for --format json',
     '  --agent             Emit structured JSON for agent/CI consumption',
     '  --help              Show this help',
     '',
-    'Exit codes: 0 no failed requests; 1 failures diagnosed; 2 invalid arguments or missing run.',
+    'Exit codes: 0 no failed requests; 2 invalid arguments or missing run; 3 failures diagnosed.',
   ].join('\n') + '\n');
 }
 
@@ -212,6 +217,11 @@ export async function handleDiagnose(args: string[]): Promise<void> {
   const options = parseOptions(args);
   if (options.help) {
     printUsage();
+    return;
+  }
+  if (options.invalidOption) {
+    console.error(`Error: invalid option or argument "${options.invalidOption}".`);
+    process.exitCode = 2;
     return;
   }
   if (!options.runId) {
@@ -227,7 +237,7 @@ export async function handleDiagnose(args: string[]): Promise<void> {
     process.stdout.write(options.output === 'json'
       ? `${JSON.stringify(result, null, 2)}\n`
       : `${renderTable(result)}\n`);
-    process.exitCode = manifest.stats.failed > 0 ? 1 : 0;
+    process.exitCode = manifest.stats.failed > 0 ? 3 : 0;
   } catch (error) {
     console.error(`Error: ${error instanceof Error ? error.message : String(error)}`);
     process.exitCode = 2;

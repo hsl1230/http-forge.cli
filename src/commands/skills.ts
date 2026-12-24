@@ -63,7 +63,7 @@ Usage: http-forge skills [list|run <name>] [options]
 List and run AI agent skills from .http-forge/skills/
 
 Subcommands:
-  list              List all available skills (default)
+  list              (deprecated alias) use "list skills"
   run <name>        Print a skill's content (by name or relative path)
 
 Options:
@@ -71,7 +71,7 @@ Options:
   -h, --help          Show this help
 
 Examples:
-  http-forge skills list
+  http-forge list skills
   http-forge skills run generate-tests
 `);
 }

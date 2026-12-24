@@ -11,6 +11,7 @@
  * --template writes a richer shim with tool-specific frontmatter.
  */
 
+import { createHash } from 'node:crypto';
 import * as fs from 'fs';
 import * as path from 'path';
 
@@ -32,7 +33,7 @@ Quick reference:
 - Run a collection: \`http-forge run collection <name> --env <env> --json\`
 - Run a suite: \`http-forge run suite <name> --json\`
 - Design an API from intent: \`http-forge architect "<intent>" --apply\`
-- QA gate: \`http-forge qa --path <project> --collection <ref> --base-url <url>\`
+- QA gate: \`http-forge check qa --path <project> --collection <ref> --base-url <url>\`
 `;
 
 const RICH: Record<string, string> = {
@@ -80,6 +81,7 @@ export async function handleGenerateAiConfig(args: string[]): Promise<void> {
   let outputFormat: 'json' | 'table' = 'json';
   let apply = false;
   let template = false;
+  let expectedPreviewHash: string | undefined;
 
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
@@ -87,12 +89,32 @@ export async function handleGenerateAiConfig(args: string[]): Promise<void> {
     else if ((arg === '--workspace' || arg === '-w') && i + 1 < args.length) workspace = args[++i];
     else if (arg === '--apply') apply = true;
     else if (arg === '--template') template = true;
+    else if (arg === '--preview-hash' && i + 1 < args.length) expectedPreviewHash = args[++i];
     else if (arg === '--json') outputFormat = 'json';
     else if (arg === '--output' && i + 1 < args.length) outputFormat = args[++i] === 'table' ? 'table' : 'json';
   }
 
   const root = workspace ?? process.env.HTTP_FORGE_WORKSPACE ?? process.cwd();
   const tools = tool === 'all' ? ALL_TOOLS : [tool];
+
+  const previewHash = createHash('sha256').update(JSON.stringify({
+    tool,
+    template,
+    parts: tools.map((t) => {
+      const shimPath = FILES[t];
+      if (!shimPath) return { tool: t, path: '', content: '' };
+      const target = path.join(root, shimPath);
+      return {
+        tool: t,
+        path: target,
+        content: fs.existsSync(target) ? fs.readFileSync(target, 'utf-8') : '',
+      };
+    }),
+  })).digest('hex');
+  if (apply && expectedPreviewHash && expectedPreviewHash !== previewHash) {
+    console.error('Error: preview hash is stale; the shim targets changed since the preview. Request a new preview.');
+    process.exit(3);
+  }
 
   const results: Array<{ tool: string; path: string; status: string }> = [];
 
@@ -125,7 +147,7 @@ export async function handleGenerateAiConfig(args: string[]): Promise<void> {
   }
 
   if (outputFormat === 'json') {
-    process.stdout.write(JSON.stringify({ tool, apply, template, results }, null, 2) + '\n');
+    process.stdout.write(JSON.stringify({ tool, apply, template, previewHash, results }, null, 2) + '\n');
     return;
   }
   console.log(`Tool: ${tool}`);
@@ -141,7 +163,9 @@ export async function handleGenerateAiConfig(args: string[]): Promise<void> {
 
 function printUsage(): void {
   process.stdout.write(`
-Usage: http-forge generate-ai-config --tool <name> [options]
+Usage: http-forge generate ai-config --tool <name> [options]
+
+Alias: http-forge generate-ai-config (deprecated).
 
 Create thin pointer files so AI tools discover the HTTP Forge guide in
 .http-forge/AGENTS.md. Dry-run by default; pass --apply to write files.
@@ -152,12 +176,14 @@ Options:
   --template              Write a richer shim with tool-specific frontmatter
   --workspace, -w <path>  Workspace root (default: $HTTP_FORGE_WORKSPACE or cwd)
   --apply                 Write the shim files (default: status only)
-  --output, --json        Output format: json (default) or table
+  --preview-hash <hash>   Apply only if the shim targets still match the preview
+  --format json|table     Output format (default: json)
+  --json                  Short for --format json
 
 Examples:
-  http-forge generate-ai-config --tool claude --apply
-  http-forge generate-ai-config --tool all --apply
-  http-forge generate-ai-config --tool cursor --template --apply
-  http-forge generate-ai-config --tool copilot
+  http-forge generate ai-config --tool claude --apply
+  http-forge generate ai-config --tool all --apply
+  http-forge generate ai-config --tool cursor --template --apply
+  http-forge generate ai-config --tool copilot
 `);
 }

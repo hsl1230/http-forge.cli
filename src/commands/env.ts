@@ -2,7 +2,7 @@
  * Env command — read and write environment variables in the workspace config.
  *
  *   http-forge env list
- *   http-forge env get <name> [--output table] [--no-values]
+ *   http-forge env get <name> [--format table] [--no-values]
  *   http-forge env set <env> <key> <value>
  *   http-forge env set <env> <key>=<value>
  *   http-forge env unset <env> <key>
@@ -12,9 +12,15 @@
  */
 
 import { createNodeContainer, parsePostmanEnvironment } from '@http-forge/core';
+import { createHash } from 'node:crypto';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { outputListResult } from '../output/format';
+
+/** Deterministic preview hash for binding a reviewed env change to its apply. */
+function previewHashOf(parts: unknown): string {
+  return createHash('sha256').update(JSON.stringify(parts)).digest('hex');
+}
 
 export async function handleEnv(args: string[]): Promise<void> {
   const subcommand = args[0];
@@ -24,16 +30,22 @@ export async function handleEnv(args: string[]): Promise<void> {
 Usage: http-forge env <subcommand> [options]
 
 Subcommands:
-  list                  List all environments (name, active, variable count)
+  list                  (deprecated alias) use "list environments"
   get <name>            Show all variables for an environment
   set <env> <key> <val> Write a variable permanently to the env JSON file
   unset <env> <key>     Remove a variable from the env JSON file
+  import --postman <file>  Import a Postman environment JSON export
+  suggest --collection <ref>  Suggest environment variables from hardcoded values
 
 Options:
   --workspace <path>    Workspace folder (default: $HTTP_FORGE_WORKSPACE or cwd)
-  --output json|table   Output format for list/get (default: json)
-  --json                Short for --output json
+  --format json|table   Output format for list/get (default: json)
+  --json                Short for --format json
   --no-values           Omit variable values in 'get' (shows only keys)
+
+Write safety for set/unset:
+  --dry-run             Preview the change and print its previewHash without writing
+  --preview-hash <hash> Apply only if it still matches the previewed change
 `);
     return;
   }
@@ -41,6 +53,8 @@ Options:
   let workspace = process.env.HTTP_FORGE_WORKSPACE ?? process.cwd();
   let outputFormat: 'json' | 'table' = 'json';
   let showValues = true;
+  let dryRun = false;
+  let expectedPreviewHash: string | undefined;
 
   const positionals: string[] = [];
   for (let i = 1; i < args.length; i++) {
@@ -53,6 +67,10 @@ Options:
       outputFormat = args[++i] === 'table' ? 'table' : 'json';
     } else if (arg === '--no-values') {
       showValues = false;
+    } else if (arg === '--dry-run') {
+      dryRun = true;
+    } else if (arg === '--preview-hash' && i + 1 < args.length) {
+      expectedPreviewHash = args[++i];
     } else if (!arg.startsWith('--')) {
       positionals.push(arg);
     }
@@ -134,10 +152,29 @@ Options:
         if (names) console.error(`Available environments: ${names}`);
         process.exit(1);
       }
+      const previewHash = previewHashOf({ tool: 'env set', environment: envName, key, value });
+      if (dryRun) {
+        process.stdout.write(`${JSON.stringify({
+          preview: true,
+          dryRun: true,
+          environment: envName,
+          key,
+          value,
+          previewHash,
+          hint: 'Re-run without --dry-run (optionally with --preview-hash) to apply.',
+        }, null, 2)}\n`);
+        container.dispose();
+        process.exit(0);
+      }
+      if (expectedPreviewHash && expectedPreviewHash !== previewHash) {
+        console.error('Error: preview hash is stale; the reviewed change no longer matches. Request a new --dry-run preview.');
+        container.dispose();
+        process.exit(3);
+      }
       shared.environments[envName].variables = shared.environments[envName].variables ?? {};
       shared.environments[envName].variables[key] = value;
       container.environmentConfig.saveSharedConfig(shared);
-      process.stdout.write(`${JSON.stringify({ set: true, environment: envName, key, value }, null, 2)}\n`);
+      process.stdout.write(`${JSON.stringify({ set: true, environment: envName, key, value, previewHash }, null, 2)}\n`);
       container.dispose();
       process.exit(0);
 
@@ -154,12 +191,32 @@ Options:
         process.exit(1);
       }
       const wasPresent = key in (shared.environments[envName].variables ?? {});
+      const currentValue = shared.environments[envName].variables?.[key];
+      const previewHash = previewHashOf({ tool: 'env unset', environment: envName, key, currentValue });
+      if (dryRun) {
+        process.stdout.write(`${JSON.stringify({
+          preview: true,
+          dryRun: true,
+          unset: wasPresent,
+          environment: envName,
+          key,
+          previewHash,
+          hint: 'Re-run without --dry-run (optionally with --preview-hash) to apply.',
+        }, null, 2)}\n`);
+        container.dispose();
+        process.exit(0);
+      }
+      if (expectedPreviewHash && expectedPreviewHash !== previewHash) {
+        console.error('Error: preview hash is stale; the reviewed change no longer matches. Request a new --dry-run preview.');
+        container.dispose();
+        process.exit(3);
+      }
       if (wasPresent) {
         delete shared.environments[envName].variables![key];
         container.environmentConfig.saveSharedConfig(shared);
       }
       process.stdout.write(
-        `${JSON.stringify({ unset: wasPresent, environment: envName, key }, null, 2)}\n`
+        `${JSON.stringify({ unset: wasPresent, environment: envName, key, previewHash }, null, 2)}\n`
       );
       container.dispose();
       process.exit(0);
@@ -186,6 +243,8 @@ export async function handleEnvImport(args: string[]): Promise<void> {
   let postmanEnvFile: string | undefined;
   let importEnvName: string | undefined;
   let overwriteImport = false;
+  let dryRun = false;
+  let expectedPreviewHash: string | undefined;
 
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
@@ -201,6 +260,10 @@ export async function handleEnvImport(args: string[]): Promise<void> {
       importEnvName = args[++i];
     } else if (arg === '--overwrite') {
       overwriteImport = true;
+    } else if (arg === '--dry-run') {
+      dryRun = true;
+    } else if (arg === '--preview-hash' && i + 1 < args.length) {
+      expectedPreviewHash = args[++i];
     }
   }
 
@@ -215,7 +278,8 @@ export async function handleEnvImport(args: string[]): Promise<void> {
     process.exit(1);
   }
 
-  const parsed = parsePostmanEnvironment(fs.readFileSync(filePath, 'utf-8'));
+  const rawEnv = fs.readFileSync(filePath, 'utf-8');
+  const parsed = parsePostmanEnvironment(rawEnv);
   if (!parsed) {
     console.error(`Error: failed to parse Postman environment file: ${filePath}`);
     process.exit(1);
@@ -240,6 +304,38 @@ export async function handleEnvImport(args: string[]): Promise<void> {
       process.exit(1);
     }
 
+    const previewHash = previewHashOf({
+      command: 'import env',
+      raw: rawEnv,
+      targetEnv,
+      overwrite: overwriteImport,
+      workspace,
+    });
+    if (expectedPreviewHash && expectedPreviewHash !== previewHash) {
+      console.error('Error: preview hash is stale; the environment file or target changed since the preview. Request a new preview.');
+      process.exit(3);
+    }
+    if (dryRun) {
+      const preview = {
+        preview: true,
+        dryRun: true,
+        source: 'postman-environment',
+        file: filePath,
+        environment: targetEnv,
+        variableCount: Object.keys(parsed.variables).length,
+        overwritten: alreadyExists,
+        previewHash,
+      };
+      if (outputFormat === 'table') {
+        console.log(`[dry-run] Would import Postman environment: ${targetEnv}`);
+        console.log(`Variables: ${preview.variableCount}`);
+        console.log(`previewHash: ${previewHash}`);
+      } else {
+        process.stdout.write(`${JSON.stringify(preview, null, 2)}\n`);
+      }
+      return;
+    }
+
     shared.environments[targetEnv] = shared.environments[targetEnv] ?? {};
     shared.environments[targetEnv].variables = parsed.variables;
     if (parsed.description) {
@@ -254,6 +350,7 @@ export async function handleEnvImport(args: string[]): Promise<void> {
       environment: targetEnv,
       variableCount: Object.keys(parsed.variables).length,
       overwritten: alreadyExists,
+      previewHash,
     };
 
     if (outputFormat === 'table') {
@@ -276,6 +373,8 @@ function printEnvImportUsage(): void {
   console.log(`
 Usage: http-forge import env --postman <file> [options]
 
+(Also available as: http-forge env import --postman <file>)
+
 Import a Postman environment JSON export into an HTTP Forge environment.
 
 Required:
@@ -285,9 +384,11 @@ Options:
   --env <name>            Target environment name override
   --environment <name>    Same as --env (long form)
   --overwrite             Replace target env variables if it already exists
+  --dry-run               Preview the import and print previewHash without writing
+  --preview-hash <hash>   Apply only if the file/target match the preview
   --workspace <path>      Workspace folder (default: $HTTP_FORGE_WORKSPACE or cwd)
-  --output json|table     Output format (default: json)
-  --json                  Short for --output json
+  --format json|table     Output format (default: json)
+  --json                  Short for --format json
   -h, --help              Show this help
 
 Examples:

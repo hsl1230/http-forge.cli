@@ -16,6 +16,7 @@ import * as readline from 'node:readline';
 import { createNodeContainer, runCollection } from '@http-forge/core';
 import { importHarContent } from '../services/collection-import-service';
 import { filterHarFile } from '../services/har-filter';
+import { installStdoutGuard } from '../output/format';
 
 interface HarCapturePage {
   goto(url: string, options?: { waitUntil?: string; timeout?: number }): Promise<unknown>;
@@ -56,6 +57,7 @@ interface CaptureArgs {
   all: boolean;
   /** Optional case-insensitive URL substring filter (Chrome DevTools style). */
   filter?: string;
+  json: boolean;
 }
 
 function parseArgs(args: string[]): CaptureArgs {
@@ -68,6 +70,7 @@ function parseArgs(args: string[]): CaptureArgs {
     generate: false,
     run: false,
     all: false,
+    json: false,
   };
 
   for (let i = 0; i < args.length; i++) {
@@ -104,6 +107,8 @@ function parseArgs(args: string[]): CaptureArgs {
       parsed.all = true;
     } else if (arg === '--filter' && i + 1 < args.length) {
       parsed.filter = args[++i];
+    } else if (arg === '--json') {
+      parsed.json = true;
     }
   }
 
@@ -163,6 +168,7 @@ export async function handleCapture(args: string[]): Promise<void> {
     process.exit(2);
   }
   const outPath = path.resolve(parsed.out ?? 'capture.har');
+  const restoreStdout = parsed.json ? installStdoutGuard() : undefined;
   fs.mkdirSync(path.dirname(outPath), { recursive: true });
   if (fs.existsSync(outPath)) fs.rmSync(outPath);
 
@@ -225,6 +231,23 @@ export async function handleCapture(args: string[]): Promise<void> {
     console.log('Next steps:');
     console.log(`  http-forge inventory build --har "${outPath}"`);
     console.log(`  http-forge import collection --har "${outPath}" --name "Captured API" --assertions`);
+  }
+  if (parsed.json) {
+    restoreStdout?.();
+    process.stdout.write(JSON.stringify({
+      captured: true,
+      url: parsed.url,
+      har: outPath,
+      kept: summary.kept,
+      total: summary.total,
+      skipped,
+      hosts: summary.hosts,
+      generated: parsed.generate,
+      ran: parsed.run,
+      collection: parsed.collectionName ?? null,
+    }, null, 2) + '\n');
+  } else {
+    restoreStdout?.();
   }
   if (navigationError) process.exitCode = 1;
 }
@@ -321,6 +344,7 @@ Options:
                            assertions derived from the observed responses
   --run                    Run the generated collection after import (implies --generate)
   --name, -n <name>        Collection name for --generate (default: "Captured API")
+  --json                   Emit a machine-readable summary (progress goes to stderr)
   --all                    Keep all requests (images, scripts, CSS, documents…)
   --filter <text>          Only keep requests whose URL contains <text>
                            (case-insensitive; matches Chrome DevTools filter)

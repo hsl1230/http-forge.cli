@@ -5,7 +5,7 @@
  *   http-forge qa --path ./backend --collection "My API" --base-url http://localhost:3000 --dry-run
  *
  * Discover → generate → run → report, reusing the @http-forge/core QA service.
- * Exit codes: 0 pass/dry-run, 1 assertion failures, 2 infra error, 3 drift
+ * Exit codes: 0 pass/dry-run, 2 infra/usage error, 3 gate failure (assertions or drift)
  * (with --fail-on-drift). This file is a thin CLI adapter: arg parsing,
  * output formatting, and exit codes only.
  */
@@ -134,7 +134,7 @@ export async function handleQa(args: string[]): Promise<void> {
       }
     }
 
-    if (report.status === 'fail') process.exit(1);
+    if (report.status === 'fail') process.exit(3);
     if (report.status === 'drift') process.exit(3);
   } finally {
     container.dispose();
@@ -143,19 +143,21 @@ export async function handleQa(args: string[]): Promise<void> {
 
 function printUsage(): void {
   process.stdout.write(`
-Usage: http-forge qa --collection <ref> [options]
+Usage: http-forge check qa --collection <ref> [options]
+
+Alias: http-forge qa (deprecated).
 
 One-shot API quality gate: discover endpoints from backend source code,
 generate (or reuse) requests in the target collection, run the deterministic
 QA suite against a live server, and report per-endpoint results.
 
 Options:
-  --path <path>           Project root to scan (default: $HTTP_FORGE_WORKSPACE or cwd)
-  --collection <ref>      Target collection (id, slug, or name; default: first collection)
+  -p, --path <path>       Project root to scan (default: $HTTP_FORGE_WORKSPACE or cwd)
+  -c, --collection <ref>  Target collection (id, slug, or name; default: first collection)
   --base-url <url>        Running server to execute against (required unless --dry-run)
   --env, --environment <n> Environment for variable resolution (default: selected)
   --variables <json>      Extra variables as a JSON object (e.g. '{"TOKEN":"abc"}')
-  --framework <name>      Restrict discovery (express, nestjs, fastify, lambda,
+  -f, --framework <name>  Restrict discovery (express, nestjs, fastify, lambda,
                           spring, fastapi; default: all)
   --dry-run               Preview the plan without creating requests or running
   --ai-assertions         Propose LLM-written assertions after the run (needs
@@ -165,15 +167,15 @@ Options:
   --stored-git-hash <sha> Git HEAD from a prior scan (enables git-based drift)
   --stored-scanned-at <iso> Scan time from a prior scan (mtime-based drift)
   --report <path>         Write the full JSON report to this file
-  --output json|table     Stdout format (default: table)
-  --json                  Short for --output json
+  --format json|table     Stdout format (default: table)
+  --json                  Short for --format json
   --workspace <path>      Workspace folder (default: $HTTP_FORGE_WORKSPACE or cwd)
   -h, --help              Show this help
 
-Exit codes: 0 pass/dry-run, 1 assertion failures, 2 infra error, 3 drift.
+Exit codes: 0 pass/dry-run, 2 infra/usage error, 3 gate failure (assertions or drift).
 
 Examples:
-  http-forge qa --path ./backend --collection "My API" --base-url http://localhost:3000 --dry-run
-  http-forge qa --path ./backend --collection "My API" --base-url http://localhost:3000 --env staging --report ./qa-report.json
+  http-forge check qa --path ./backend --collection "My API" --base-url http://localhost:3000 --dry-run
+  http-forge check qa --path ./backend --collection "My API" --base-url http://localhost:3000 --env staging --report ./qa-report.json
 `);
 }

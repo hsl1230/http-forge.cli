@@ -25,6 +25,9 @@ Command-line interface for executing HTTP Forge collections, test suites, and MC
   - [generate-workflow](#generate-workflow)
   - [drift](#drift)
   - [qa](#qa)
+  - [diagnose](#diagnose-command)
+  - [validate-response](#validate-response-command)
+  - [maintain](#maintain-command)
   - [schedule](#schedule)
   - [mcp](#5-manage-mcp-server)
   - [copy-as](#6-copy-as-code-snippet)
@@ -69,11 +72,62 @@ The CLI delegates to `@http-forge/core` `ConfigService` — same rules as the ex
 
 ---
 
+## Command Groups and Conventions
+
+Canonical entry points:
+
+```text
+http-forge generate <collection|suite|workflow|client|docs|ai-agent|ai-config>
+http-forge check <qa|review|diagnose|drift|maintain|response>
+http-forge env <list|get|set|unset|import|suggest>
+http-forge import <collection|env>
+```
+
+Legacy top-level commands remain as deprecated aliases and print a warning on
+stderr (`generate-suite` → `generate suite`, `qa` → `check qa`,
+`refresh-agents-md` → `generate ai-agent`, `suggest-env` → `env suggest`,
+`generate-from-har` → `import collection --har`, `env list` → `list environments`,
+`skills list` → `list skills`).
+
+`http-forge completion <bash|zsh|fish>` prints a completion script. Preview-first
+writers (`env set`/`unset`, `env import`/`import env`, `import collection`,
+`generate ai-agent`, `generate ai-config`, `suggest-env`/`env suggest`,
+`architect`, `generate collection|suite|workflow`, `generate docs`/`docs`,
+`generate-from-har`, `init`, `schedule`) return a SHA-256 `previewHash`; pass it
+back with `--preview-hash` to reject stale plans/changes. `architect
+--preview-hash <hash> --apply` applies the exact previewed design package without
+calling the AI provider again. Machine-readable commands default to `table` on
+a TTY and `json` when piped; pass `--json`/`--format` explicitly to override.
+`--agent` wraps the JSON output of read/check/write commands in the shared agent
+envelope (except `run`/`diagnose`, which already emit their own agent output),
+with boundary redaction, `--detail summary|full` projection, and the 64 KiB
+budget. `--profile read-only` (or `HTTP_FORGE_CLI_PROFILE=read-only`) blocks
+mutating commands while allowing reads, previews, and `--dry-run`/`--check`
+flows. `--profile preview-required` (or `HTTP_FORGE_CLI_REQUIRE_PREVIEW_HASH=1`)
+requires `--preview-hash` only for non-deterministic apply flows
+(`architect --apply`, `suggest-env`/`env suggest --ai --apply`). Deterministic
+commands — imports (`import collection`, `import env`), `generate
+collection|suite|workflow|client|docs|ai-agent|ai-config`, `docs`, `init`,
+`schedule`, `env set`/`unset`, and `generate-from-har` — remain direct-write
+exempt. `http-forge metrics` reads local opt-in AI-loop counts
+(`HTTP_FORGE_AI_METRICS=1` enables recording; counts only, no upload).
+
+Global conventions:
+
+- `--workspace` / `-w` and `--help` are common options; `--json` is available on every command with machine-readable output.
+- `--format json|table|markdown` is the canonical output-format flag; `--output`
+  remains accepted for compatibility.
+- `--out <path>` is the canonical file/directory output flag where supported.
+- `--agent` emits the shared `{status, summary, data, artifacts, warnings, truncated, nextActions}` envelope on machine-readable commands; `run`/`diagnose` keep their native agent output. Non-JSON/interactive commands leave output unchanged.
+- Unknown long flags are rejected with exit code `2` and a "did you mean" hint.
+- `http-forge help <command>` (and `<group> <subcommand>`) shows help anywhere.
+
 ## Commands
 
 ### `import` / `generate-collection`
 
-`generate-collection` is an alias for `import collection` (same flags, including `--from-discovery`).
+`generate-collection` is a deprecated alias for the source-discovery path of
+`generate collection`; use `import collection` for curl/Postman/OpenAPI/HAR files.
 
 
 Import collections and Postman environment files.
@@ -218,19 +272,26 @@ If a folder name itself contains `/`, separate folder levels with ` / ` in the u
 
 `--env` is a short form of `--environment`. Both default to `$HTTP_FORGE_ENV` when not set.
 
-`--agent` works in every run mode (`request`, `collection`, `folder`, `suite`, and `run suite --suites/--all-suites/--suite-folder`). It implies `--output json` and prints a compact JSON object for LLM consumption:
+`--agent` works in every run mode (`request`, `collection`, `folder`, `suite`, and `run suite --suites/--all-suites/--suite-folder`). It implies `--output json` and prints the shared agent envelope after boundary redaction and byte bounding:
 
 ```json
 {
-  "status": "failed",
+  "status": "success",
   "summary": "0/2 passed, 0 warned, 2 failed",
-  "warnedCount": 0,
-  "failedRequests": [{ "name": "Get user", "method": "GET", "url": "…", "status": 404, "error": "HTTP 404", "suggestion": "" }],
-  "nextSteps": ["Fix 2 failed request(s): Get user", "Re-run with: http-forge run collection \"Users API\" --env <env> --agent"]
+  "data": {
+    "summary": { "total": 2, "passed": 0, "warned": 0, "failed": 2, "allPassed": false },
+    "failedRequests": [{ "name": "Get user", "method": "GET", "url": "…", "status": 404, "error": "HTTP 404", "suggestion": "" }]
+  },
+  "artifacts": [],
+  "warnings": [],
+  "truncated": false,
+  "nextActions": [{ "tool": "http-forge", "args": { "command": "http-forge run collection \"Users API\" --env <env> --agent" }, "why": "Fix 2 failed request(s), then re-run to verify." }]
 }
 ```
 
-Single-request results are normalized to the same shape (`0/1 passed` or `1/1 passed`), and the `nextSteps` re-run hint matches the executed target.
+- `--detail summary|full` — `summary` drops heavy bodies/headers/results (default for `--agent`); `full` keeps them until the 64 KiB budget.
+- `--offset <n>` / `--limit <n>` — page `data.failedRequests` (default 50, max 200); truncation is reported in `truncated`/`warnings`.
+- Run output is redacted at the CLI boundary (`redactMcpResult`), and `--json` run output uses the same redaction, detail, and byte budget.
 
 #### Suite storage and external content
 
@@ -269,7 +330,38 @@ http-forge diagnose --run-id <run-id> --suite "Payments Regression" --offset 50 
 The command searches saved suite runs in the workspace. `--limit` is capped at
 50, and truncated responses include a next-page command. Exit code `0` means no
 failed requests, `1` means failures were diagnosed, and `2` means arguments or
-saved-run lookup failed.
+saved-run lookup failed. Unknown options/arguments are rejected with exit code 2.
+
+### `validate-response` command
+
+Validate a JSON response body against an OpenAPI success-response schema using
+the shared deterministic JSON-schema validator.
+
+```bash
+http-forge validate-response --spec openapi.json --method GET --path /users/1 \
+  --body-file response.json --output json
+```
+
+Options: `--spec <file>`, `--method <METHOD>`, `--path <path>`, `--body <json>`
+or `--body-file <file>`, optional `--status <code>`, `--workspace <path>`, and
+`--output json|table`. Exit code `0` valid, `1` invalid response, `2` invalid
+input or file error.
+
+### `maintain` command
+
+Opt-in, report-only drift-maintenance workflow. It never auto-applies suite
+changes and blocks proposals with user-edit conflicts.
+
+```bash
+http-forge maintain --policy maintenance-policy.json --output json \
+  --report maintenance-report.json
+```
+
+The policy must set `enabled: true`; fields include `projectPath`,
+`storedGitHash`, `storedScannedAt`, `staleEndpointIds`, `suites`,
+`baseContent`, `regeneratedContent`, `reportPath`, and `timeoutMs`. Exit code
+`0` clean/disabled, `1` conflicts or actionable failures, `2` invalid input or
+timeout.
 
 ### `mock` command
 
@@ -391,7 +483,9 @@ http-forge run request "get-users" \
 - `--include <field>` — Extra response fields: `headers`, `cookies`, `tests`, `consoleOutput`
 - `--reporter <spec>` — Generate a report (see [Reporters](#reporters))
 - `--exit-code` — Exit 1 when any assertion fails
-- `--agent` — LLM-friendly JSON output (`status`, `summary`, `failedRequests`, `nextSteps`); implies `--output json`
+- `--agent` — shared redacted/bounded agent envelope (`status`, `summary`, `data`, `artifacts`, `warnings`, `truncated`, `nextActions`); implies `--output json`
+- `--detail summary|full` — detail projection for run results
+- `--offset <n>` / `--limit <n>` — page `data.failedRequests` in `--agent` output
 - `--output <fmt>` — `json` (default) or `table`
 
 ### 2. `run collection`
@@ -417,7 +511,9 @@ http-forge run collection my-api \
 - `--include <field>` — Extra fields: `perRequest`, `failedOnly`, `consoleOutput`
 - `--reporter <spec>` — Generate a report (see [Reporters](#reporters))
 - `--exit-code` — Exit 1 when any assertion fails
-- `--agent` — LLM-friendly JSON output (`status`, `summary`, `failedRequests`, `nextSteps`); implies `--output json`
+- `--agent` — shared redacted/bounded agent envelope (`status`, `summary`, `data`, `artifacts`, `warnings`, `truncated`, `nextActions`); implies `--output json`
+- `--detail summary|full` — detail projection for run results
+- `--offset <n>` / `--limit <n>` — page `data.failedRequests` in `--agent` output
 - `--output <fmt>` — `json` or `table`
 
 ### 3. `run folder`
@@ -447,7 +543,9 @@ http-forge run folder "Auth/Login" \
 - `--include <field>` — Extra fields: `perRequest`, `failedOnly`, `consoleOutput`
 - `--reporter <spec>` — Generate a report (see [Reporters](#reporters))
 - `--exit-code` — Exit 1 when any assertion fails
-- `--agent` — LLM-friendly JSON output (`status`, `summary`, `failedRequests`, `nextSteps`); implies `--output json`
+- `--agent` — shared redacted/bounded agent envelope (`status`, `summary`, `data`, `artifacts`, `warnings`, `truncated`, `nextActions`); implies `--output json`
+- `--detail summary|full` — detail projection for run results
+- `--offset <n>` / `--limit <n>` — page `data.failedRequests` in `--agent` output
 - `--output <fmt>` — `json` or `table`
 
 ```bash
@@ -472,7 +570,9 @@ http-forge run suite smoke-tests \
 - `--include <field>` — Extra fields: `perRequest`, `failedOnly`, `consoleOutput`
 - `--reporter <spec>` — Generate a report (see [Reporters](#reporters))
 - `--exit-code` — Exit 1 when any assertion fails
-- `--agent` — LLM-friendly JSON output (`status`, `summary`, `failedRequests`, `nextSteps`); implies `--output json`
+- `--agent` — shared redacted/bounded agent envelope (`status`, `summary`, `data`, `artifacts`, `warnings`, `truncated`, `nextActions`); implies `--output json`
+- `--detail summary|full` — detail projection for run results
+- `--offset <n>` / `--limit <n>` — page `data.failedRequests` in `--agent` output
 - `--output <fmt>` — `json` or `table`
 
 > **Suite flow notes:** `if`/`switch`/`for`/`while` condition expressions and script nodes all accept `pm`/`ctx`/`hf` interchangeably (`hf.variables.get('x')` ≡ `pm.variables.get('x')` ≡ `ctx.variables.get('x')`). The performance helper `http-forge run` respects the same alias parity – e.g. a `for` loop with `hf.variables.get("__i") < 100` behaves identically to `pm`/`ctx`.
@@ -994,7 +1094,7 @@ http-forge qa --path ./backend --collection "My API" --base-url $STAGING_URL \
 - `--json` — Short for `--output json`
 - `--workspace <path>` — Workspace folder (default: `$HTTP_FORGE_WORKSPACE` or cwd)
 
-**Exit codes:** `0` pass/dry-run, `1` assertion failures, `2` infra error (server unreachable, unknown collection/framework), `3` drift (with `--fail-on-drift`).
+**Exit codes:** `0` pass/dry-run, `2` infra/usage error (server unreachable, unknown collection/framework), `3` gate failure (assertion failures or drift with `--fail-on-drift`).
 
 ---
 
@@ -1089,6 +1189,9 @@ http-forge schedule --suite e2e --reporter "junit:test-results/e2e.xml"
 - `--format github-actions|cron|both` — Output format (default: `github-actions`)
 - `--print-cron` — Print a cron entry to stdout (alias for `--format cron`)
 - `--workspace <path>` — Workspace folder (default: `$HTTP_FORGE_WORKSPACE` or cwd)
+- `--mode suite|maintenance` — Generate a suite run workflow or an opt-in maintenance workflow (default: `suite`)
+- `--policy <file>` — Maintenance policy file (required for `--mode maintenance`)
+- `--timeout-minutes <n>` — Job timeout for maintenance mode (default: `30`)
 
 The generated GitHub Actions workflow includes: Node 20 setup, `npm install -g @http-forge/cli`, the run step with configurable reporter and exit-code gate, artifact upload (30-day retention), and an optional JUnit publish step.
 
@@ -1213,8 +1316,10 @@ http-forge import env --postman ./MyEnv.postman_environment.json --env staging -
 - `--workspace <path>` — Workspace folder (default: `$HTTP_FORGE_WORKSPACE` or cwd)
 - `--output <fmt>` — `json` (default) or `table` (for `list` and `get`)
 - `--no-values` — Show only key names, not values (for `get`)
+- `--dry-run` — Preview `set`/`unset` and print a SHA-256 `previewHash` without writing
+- `--preview-hash <hash>` — Apply `set`/`unset` only if it still matches the previewed change
 
-> **Note:** `env set` writes permanently to the env JSON file on disk. Changes are picked up immediately by subsequent CLI runs in the same workspace.
+> **Note:** `env set` writes permanently to the env JSON file on disk. Changes are picked up immediately by subsequent CLI runs in the same workspace. Preview first with `--dry-run`, then apply with `--preview-hash <hash>` to reject stale changes.
 >
 > To set the active environment for a session, use the `HTTP_FORGE_ENV` environment variable instead of a CLI subcommand (e.g. `export HTTP_FORGE_ENV=staging`).
 
@@ -1325,9 +1430,10 @@ http-forge run suite smoke-tests \
 
 | Code | Meaning |
 |---|---|
-| `0` | Success — all assertions passed (or `--exit-code` not set) |
-| `1` | Test failures — one or more assertions failed (only when `--exit-code` is set) |
-| `2` | Invalid arguments, missing required options, or runtime error |
+| `0` | Success |
+| `1` | Runtime or operation error |
+| `2` | Invalid arguments, missing required options, or configuration error |
+| `3` | Check/gate failed — assertion failures (`--exit-code`), review findings, drift, or stale preview hash |
 
 ---
 

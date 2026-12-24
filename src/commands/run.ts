@@ -25,6 +25,7 @@ import {
   outputResult,
   parseArgs,
   formatAgentOutput,
+  prepareRunResult,
 } from '../output/format';
 
 // ────────────────────────────────────────────────────────
@@ -280,11 +281,20 @@ export async function handleRunSuite(args: string[]): Promise<void> {
 // ────────────────────────────────────────────────────────
 
 /** Emit a run result in plain/table/JSON or `--agent` format. */
-function emitRunResult(result: unknown, opts: { agent?: boolean; output?: 'json' | 'table' }): void {
+function emitRunResult(
+  result: unknown,
+  opts: {
+    agent?: boolean;
+    output?: 'json' | 'table';
+    detail?: 'summary' | 'full';
+    offset?: number;
+    limit?: number;
+  },
+): void {
   if (opts.agent) {
-    console.log(formatAgentOutput(result));
+    console.log(formatAgentOutput(result, opts));
   } else {
-    outputResult(result, opts.output ?? 'table');
+    outputResult(prepareRunResult(result, opts), opts.output ?? 'table');
   }
 }
 
@@ -494,13 +504,16 @@ Options:
   --iterations <num>   Number of iterations
   --concurrency <num>  Parallel virtual users
   --stop-on-error      Stop on first failure
-  --exit-code          Exit 1 when any assertion fails
+  --exit-code          Exit 3 when any assertion fails
   --reporter <spec>    Generate a report: html, junit, or name:path
   --var <KEY=VALUE>    Override a variable
   --include <field>    Extra output fields
-  --output json|table  Display format (default: json)
-  --json               Short for --output json
-  --agent              LLM-friendly structured output with next steps
+  --format json|table  Display format (default: json)
+  --json               Short for --format json
+  --agent              Shared redacted/bounded envelope for agent consumption
+  --detail <level>     summary (drop heavy bodies/results) or full
+  --offset <num>       Zero-based offset for paging failed requests
+  --limit <num>        Page size for failed requests (default 50, max 200)
 
 Examples:
   http-forge run collection "Auth Flow" --env staging

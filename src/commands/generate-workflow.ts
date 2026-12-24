@@ -22,6 +22,7 @@ import {
     discoverWorkflows,
     suiteIdFromName,
 } from '@http-forge/core';
+import { previewHashOf } from '../output/preview-hash';
 
 export async function handleGenerateWorkflow(args: string[]): Promise<void> {
   if (args[0] === '--help' || args[0] === '-h') {
@@ -34,12 +35,14 @@ export async function handleGenerateWorkflow(args: string[]): Promise<void> {
   let dryRun = false;
   let outputFormat: 'json' | 'table' = 'json';
   let workspace = process.env.HTTP_FORGE_WORKSPACE ?? process.cwd();
+  let expectedPreviewHash: string | undefined;
 
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
     if ((arg === '--path' || arg === '-p') && i + 1 < args.length) projectPath = args[++i];
     else if ((arg === '--collection' || arg === '-c') && i + 1 < args.length) collectionRef = args[++i];
     else if (arg === '--dry-run') dryRun = true;
+    else if (arg === '--preview-hash' && i + 1 < args.length) expectedPreviewHash = args[++i];
     else if (arg === '--json') outputFormat = 'json';
     else if (arg === '--output' && i + 1 < args.length) outputFormat = args[++i] === 'table' ? 'table' : 'json';
     else if (arg === '--workspace' && i + 1 < args.length) workspace = args[++i];
@@ -76,6 +79,17 @@ export async function handleGenerateWorkflow(args: string[]): Promise<void> {
     if (result.endpoints.length === 0) {
       console.log(`No endpoints discovered in ${root}.`);
       return;
+    }
+
+    const previewHash = previewHashOf({
+      command: 'generate workflow',
+      collectionId: col.id,
+      collectionName: col.name,
+      endpoints: result.endpoints,
+    });
+    if (expectedPreviewHash && expectedPreviewHash !== previewHash) {
+      console.error('Error: preview hash is stale; the discovered plan changed since the preview. Request a new preview.');
+      process.exit(3);
     }
 
     // Create a request per endpoint (unless dry-run) so suite nodes reference real ids.
@@ -156,6 +170,7 @@ export async function handleGenerateWorkflow(args: string[]): Promise<void> {
               dependents: c.dependents,
             })),
             requestsCreated: dryRun ? undefined : created,
+            previewHash,
           },
           null,
           2
@@ -169,7 +184,8 @@ export async function handleGenerateWorkflow(args: string[]): Promise<void> {
         console.log(`  - [${c.kind}] ${c.name} (${c.dependents.length} dependent${c.dependents.length !== 1 ? 's' : ''})`);
       }
       if (dryRun) {
-        console.log('\n  dry-run — no requests were created. Re-run without --dry-run to persist.');
+        console.log(`\n  previewHash: ${previewHash}`);
+        console.log('  dry-run — no requests were created. Re-run with --preview-hash <hash> to persist.');
       } else {
         console.log(`\n  created ${created.length} request(s)`);
       }
@@ -181,23 +197,26 @@ export async function handleGenerateWorkflow(args: string[]): Promise<void> {
 
 function printUsage(): void {
   process.stdout.write(`
-Usage: http-forge generate-workflow --collection <ref> [options]
+Usage: http-forge generate workflow --collection <ref> [options]
+
+Alias: http-forge generate-workflow (deprecated).
 
 Scan a backend project from source code and generate a test suite whose flow
 graph encodes the discovered workflow chains (auth: token-producer -> protected
 endpoints; CRUD: create -> id-scoped operations).
 
 Options:
-  --path <path>           Project root to scan (default: $HTTP_FORGE_WORKSPACE or cwd)
-  --collection <ref>      Target collection (id or name; default: first collection)
+  -p, --path <path>       Project root to scan (default: $HTTP_FORGE_WORKSPACE or cwd)
+  -c, --collection <ref>  Target collection (id or name; default: first collection)
   --dry-run               Preview the generated suite without creating requests or saving
-  --output json|table     Output format (default: json)
-  --json                  Short for --output json
+  --preview-hash <hash>   Apply only if the discovered plan still matches the preview
+  --format json|table     Output format (default: json)
+  --json                  Short for --format json
   --workspace <path>      Workspace folder (default: $HTTP_FORGE_WORKSPACE or cwd)
   -h, --help              Show this help
 
 Examples:
-  http-forge generate-workflow --path ./backend --collection "My API" --dry-run
-  http-forge generate-workflow --path ./backend --collection "My API"
+  http-forge generate workflow --path ./backend --collection "My API" --dry-run
+  http-forge generate workflow --path ./backend --collection "My API"
 `);
 }

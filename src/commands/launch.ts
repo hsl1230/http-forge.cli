@@ -166,14 +166,17 @@ function printLaunchHelp(): void {
   console.log(`
 HTTP Forge Launcher
 
-USAGE:
+Usage:
   http-forge launch [options] [workspace-path]
   http-forge launch --vscode [--test|--dev|--both|--examples]
 
 By default, \`launch\` starts the local web workbench (same as \`http-forge view\`)
 and opens it in the browser. Use --vscode for the VS Code profile launcher.
 
-OPTIONS:
+Arguments:
+  [workspace-path]    Workspace folder to open (positional alternative to --workspace)
+
+Options:
   --vscode     Use the VS Code launcher (test/dev/both profiles)
   --view       Force the web workbench (default)
   --test       [VS Code] Launch HTTP Forge profile (isolated)
@@ -184,14 +187,15 @@ OPTIONS:
                the web workbench. Aliases: --with-examples, --clone-examples
   --workspace <path>  Workspace folder (viewer; default $HTTP_FORGE_WORKSPACE or cwd)
   --collection <ref>  Initially selected collection (viewer)
-  --env <name>        Initial runner environment (viewer)
+  --env, --environment <name> Initial runner environment (viewer)
   --host <host>       Viewer bind host (default 127.0.0.1)
   --port, -p <port>   Viewer bind port (default 4173)
   --open              Open the viewer in the browser (default for launch)
   --no-open           Do not open the browser (viewer)
+  --json              Print viewer startup metadata as JSON (web workbench)
   --help              Show this help
 
-NOTES:
+Notes:
   - The VS Code launcher detects your shell/OS and picks the matching script.
   - The VS Code launcher installs GitHub Copilot + Copilot Chat alongside
     HTTP Forge (idempotent).

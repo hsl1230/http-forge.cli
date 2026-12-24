@@ -109,7 +109,7 @@ function writeInventory(filePath: string, inventory: ApiInventory): void {
   const absolute = path.resolve(process.cwd(), filePath);
   fs.mkdirSync(path.dirname(absolute), { recursive: true });
   fs.writeFileSync(absolute, JSON.stringify(inventory, null, 2) + '\n', 'utf-8');
-  console.log(`Inventory written to ${absolute}`);
+  console.error(`Inventory written to ${absolute}`);
 }
 
 function printInventory(inventory: ApiInventory, output: 'json' | 'table'): void {
@@ -284,31 +284,31 @@ Actions:
   list                      Read a saved inventory JSON file
 
 Build/add options:
-  --path <path>             Source-code project root (default: workspace)
-  --collection <ref>        Include an existing collection (id, slug, or name)
+  -p, --path <path>         Source-code project root (default: workspace)
+  -c, --collection <ref>    Include an existing collection (id, slug, or name)
   --openapi <file|url>      Include an OpenAPI spec
   --har <file>              Include a HAR 1.2 capture
   --curl <command>          Include an inline cURL request
   --graphql <file>          Include GraphQL operations from a document
   --graphql-endpoint <url>  GraphQL endpoint URL (default: /graphql)
-  --name <name>             Collection name for OpenAPI/HAR/cURL/GraphQL sources
-  --out <file>              Write the inventory JSON snapshot
+  -n, --name <name>         Collection name for OpenAPI/HAR/cURL/GraphQL sources
+  -o, --out <file>          Write the inventory JSON snapshot
 
 Inventory file options:
-  --inventory <file>        Existing inventory to merge (add) or read (list)
+  --inventory, --from <file> Existing inventory to merge (add) or read (list)
                             (default: .http-forge/inventory.json)
 
 Common options:
   --workspace <path>        Workspace folder (default: \$HTTP_FORGE_WORKSPACE or cwd)
-  --output json|table       Output format (default: json)
-  --json                    Short for --output json
+  --format json|table       Output format (default: json)
+  --json                    Short for --format json
   -h, --help                Show this help
 
 Examples:
   http-forge inventory build --path ./backend
   http-forge inventory build --openapi ./openapi.yaml --out .http-forge/inventory.json
   http-forge inventory build --har ./capture.har --collection "Legacy API"
-  http-forge inventory list --inventory .http-forge/inventory.json --output table
+  http-forge inventory list --inventory .http-forge/inventory.json --format table
 
 `);
 }

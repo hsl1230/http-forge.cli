@@ -18,20 +18,20 @@ export async function handleGenerateAiAgent(args: string[]): Promise<void> {
 
 function printUsage(): void {
   process.stdout.write(`
-Usage: http-forge generate-ai-agent [--workspace <root>] [--apply] [--refresh] [--output json|table]
+Usage: http-forge generate ai-agent [--workspace <root>] [--apply] [--format json|table]
 
-Alias for refresh-agents-md. Check whether .http-forge/AGENTS.md is stale,
-or generate/refresh it with --apply (or --refresh).
+Alias: http-forge generate-ai-agent (deprecated; --refresh == --apply).
+Check whether .http-forge/AGENTS.md is stale, or generate/refresh it with --apply.
 
 Options:
   --workspace, -w <path>  Workspace root (default: $HTTP_FORGE_WORKSPACE or cwd)
   --apply                 Back up and rewrite the guide (default: status only)
-  --refresh               Alias for --apply
-  --output, --json        Output format: json (default) or table
+  --refresh               Deprecated alias for --apply
+  --format json|table     Output format (default: json)
+  --json                  Short for --format json
 
 Examples:
-  http-forge generate-ai-agent --workspace ./my-project
-  http-forge generate-ai-agent --apply
-  http-forge generate-ai-agent --refresh
+  http-forge generate ai-agent --workspace ./my-project
+  http-forge generate ai-agent --apply
 `);
 }

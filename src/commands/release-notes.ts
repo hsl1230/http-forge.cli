@@ -6,7 +6,7 @@
  * ships the diff, this renders it.
  *
  *   http-forge release-notes --path <root>
- *   http-forge release-notes --path <root> --from <sha> --to <sha> --output markdown
+ *   http-forge release-notes --path <root> --from <sha> --to <sha> --format markdown
  */
 
 import { generateReleaseNotes, renderReleaseNotesMarkdown } from '@http-forge/core';
@@ -69,16 +69,16 @@ Derive a release-notes artifact from a project's git history (conventional
 commits between two refs). Layer 6 docs as a byproduct of drift.
 
 Options:
-  --path <root>    Project root (default: cwd)
+  -p, --path <root> Project root (default: cwd)
   --from <ref>     Lower bound (exclusive). Defaults to the beginning of history.
   --to <ref>       Upper bound (inclusive). Defaults to HEAD.
-  --output <fmt>   Output format: markdown | json (default: markdown)
-  --json           Short for --output json
+  --format <fmt>   Output format: markdown | json (default: markdown)
+  --json           Short for --format json
   -h, --help       Show this help
 
 Examples:
   http-forge release-notes --path .
   http-forge release-notes --path ./http-forge.core --from v0.6.0 --to HEAD
-  http-forge release-notes --path . --output json
+  http-forge release-notes --path . --format json
 `);
 }

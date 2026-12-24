@@ -7,6 +7,7 @@ export interface ViewArgs {
   port: number;
   open: boolean;
   environment?: string;
+  json?: boolean;
 }
 
 export interface RunnerRequest {

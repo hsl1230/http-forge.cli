@@ -10,11 +10,26 @@
  * `@http-forge/core` (agents-md).
  */
 
+import { createHash } from 'node:crypto';
+import * as fs from 'node:fs';
 import * as path from 'path';
 import {
   getAgentsMdStatus,
   refreshAgentsMd,
 } from '@http-forge/core';
+
+function guidePreviewHash(forgeDir: string): string {
+  const status = getAgentsMdStatus(forgeDir);
+  const current = status.exists && fs.existsSync(status.path)
+    ? fs.readFileSync(status.path, 'utf-8')
+    : '';
+  return createHash('sha256').update(JSON.stringify({
+    path: status.path,
+    exists: status.exists,
+    current,
+    latestVersion: status.latestVersion,
+  })).digest('hex');
+}
 
 export async function handleRefreshAgentsMd(args: string[]): Promise<void> {
   if (args[0] === '--help' || args[0] === '-h') {
@@ -25,11 +40,13 @@ export async function handleRefreshAgentsMd(args: string[]): Promise<void> {
   let workspace: string | undefined;
   let outputFormat: 'json' | 'table' = 'json';
   let apply = false;
+  let expectedPreviewHash: string | undefined;
 
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
     if ((arg === '--workspace' || arg === '-w') && i + 1 < args.length) workspace = args[++i];
-    else if (arg === '--apply') apply = true;
+    else if (arg === '--apply' || arg === '--refresh') apply = true;
+    else if (arg === '--preview-hash' && i + 1 < args.length) expectedPreviewHash = args[++i];
     else if (arg === '--json') outputFormat = 'json';
     else if (arg === '--output' && i + 1 < args.length) outputFormat = args[++i] === 'table' ? 'table' : 'json';
   }
@@ -39,6 +56,7 @@ export async function handleRefreshAgentsMd(args: string[]): Promise<void> {
 
   if (!apply) {
     const status = getAgentsMdStatus(forgeDir);
+    const previewHash = guidePreviewHash(forgeDir);
     if (outputFormat === 'json') {
       process.stdout.write(
         JSON.stringify({
@@ -47,8 +65,9 @@ export async function handleRefreshAgentsMd(args: string[]): Promise<void> {
           currentVersion: status.currentVersion,
           latestVersion: status.latestVersion,
           stale: status.stale,
+          previewHash,
           hint: status.stale
-            ? 'Re-run with --apply to back up the current guide to AGENTS.md.bak and write the latest template.'
+            ? 'Re-run with --apply --preview-hash <hash> to back up the current guide to AGENTS.md.bak and write the latest template.'
             : undefined,
         }, null, 2) + '\n'
       );
@@ -64,6 +83,11 @@ export async function handleRefreshAgentsMd(args: string[]): Promise<void> {
     return;
   }
 
+    const previewHash = guidePreviewHash(forgeDir);
+    if (expectedPreviewHash && expectedPreviewHash !== previewHash) {
+      console.error('Error: preview hash is stale; the guide changed since the preview. Request a new preview.');
+      process.exit(3);
+    }
   const result = refreshAgentsMd(forgeDir);
   if (outputFormat === 'json') {
     process.stdout.write(
@@ -89,7 +113,9 @@ export async function handleRefreshAgentsMd(args: string[]): Promise<void> {
 
 function printUsage(): void {
   process.stdout.write(`
-Usage: http-forge refresh-agents-md|ensure-workspace [--workspace <root>] [--apply] [--output json|table]
+Usage: http-forge generate ai-agent [--workspace <root>] [--apply] [--format json|table]
+
+Aliases: http-forge refresh-agents-md, http-forge ensure-workspace, http-forge generate-ai-agent (deprecated).
 
 Refresh or create the versioned .http-forge workspace guide and supporting files.
 Dry-run by default (nothing is written); pass --apply to back up the current
@@ -101,12 +127,14 @@ guide to AGENTS.md.bak and write the latest template. --apply also ensures
 Options:
   --workspace, -w <path>  Workspace root (default: $HTTP_FORGE_WORKSPACE or cwd)
   --apply                 Back up and rewrite the guide; ensure support files
-  --output json|table     Output format (default: json)
-  --json                  Short for --output json
+  --refresh               Deprecated alias for --apply
+  --preview-hash <hash>   Apply only if the guide state still matches the preview
+  --format json|table     Output format (default: json)
+  --json                  Short for --format json
   -h, --help              Show this help
 
 Examples:
-  http-forge refresh-agents-md --workspace ./my-project
-  http-forge refresh-agents-md --apply
+  http-forge generate ai-agent --workspace ./my-project
+  http-forge generate ai-agent --apply
 `);
 }

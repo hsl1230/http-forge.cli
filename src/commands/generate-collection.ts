@@ -25,13 +25,15 @@ import {
   SpringDiscoveryProvider,
   type IOpenApiImporter,
 } from '@http-forge/core';
+import * as fs from 'node:fs';
 import * as path from 'path';
 import { outputResult } from '../output/format';
+import { previewHashOf } from '../output/preview-hash';
 import { importHarContent } from '../services/collection-import-service';
 
 export async function handleGenerateCollection(args: string[]): Promise<void> {
   if (args[0] === '--help' || args[0] === '-h') {
-    printUsage();
+    printImportUsage();
     return;
   }
 
@@ -49,6 +51,7 @@ export async function handleGenerateCollection(args: string[]): Promise<void> {
   let dryRun = false;
   let workspace = process.env.HTTP_FORGE_WORKSPACE ?? process.cwd();
   let outputFormat: 'json' | 'table' = 'json';
+  let expectedPreviewHash: string | undefined;
 
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
@@ -78,6 +81,8 @@ export async function handleGenerateCollection(args: string[]): Promise<void> {
       baseUrl = args[++i].replace(/\/+$/, '');
     } else if (arg === '--dry-run') {
       dryRun = true;
+    } else if (arg === '--preview-hash' && i + 1 < args.length) {
+      expectedPreviewHash = args[++i];
     } else if (arg === '--json') {
       outputFormat = 'json';
     } else if (arg === '--output' && i + 1 < args.length) {
@@ -88,12 +93,49 @@ export async function handleGenerateCollection(args: string[]): Promise<void> {
   const sourceCount = [curlCommand, postmanFile, openapiFile, harFile].filter(Boolean).length;
   if (sourceCount === 0) {
     console.error('Error: one of --curl, --postman, --openapi, or --har is required');
-    printUsage();
+    printImportUsage();
     process.exit(2);
   }
   if (sourceCount > 1) {
     console.error('Error: --curl, --postman, --openapi, and --har are mutually exclusive');
     process.exit(2);
+  }
+
+  const readSource = (file?: string): string | undefined => {
+    if (!file) return undefined;
+    const resolved = path.resolve(process.cwd(), file);
+    return fs.existsSync(resolved) ? fs.readFileSync(resolved, 'utf-8') : undefined;
+  };
+  const sourcePreviewHash = previewHashOf({
+    command: 'import collection',
+    curl: curlCommand,
+    postman: readSource(postmanFile),
+    openapi: readSource(openapiFile),
+    har: readSource(harFile),
+    name: collectionName,
+    env: envName,
+    createEnvs,
+    ai: aiEnhance,
+    assertions: generateAssertions,
+    workspace,
+  });
+  if (expectedPreviewHash && expectedPreviewHash !== sourcePreviewHash) {
+    console.error('Error: preview hash is stale; the import source or options changed since the preview. Request a new preview.');
+    process.exit(3);
+  }
+  if (dryRun) {
+    const source = curlCommand !== undefined ? 'curl'
+      : postmanFile !== undefined ? 'postman'
+        : openapiFile !== undefined ? 'openapi'
+          : 'har';
+    if (outputFormat === 'json') {
+      outputResult({ preview: true, dryRun: true, source, previewHash: sourcePreviewHash, workspace }, 'json');
+    } else {
+      console.log(`[dry-run] Would import ${source} into "${collectionName ?? '(derived name)'}".`);
+      console.log(`  previewHash: ${sourcePreviewHash}`);
+      console.log('  Re-run with --preview-hash <hash> to apply.');
+    }
+    return;
   }
 
   const container = createNodeContainer(workspace);
@@ -284,9 +326,9 @@ export async function handleGenerateCollection(args: string[]): Promise<void> {
   }
 }
 
-function printUsage(): void {
+function printImportUsage(): void {
   process.stdout.write(`
-Usage: http-forge import collection <source> [options]
+Usage: http-forge import collection (--curl <cmd> | --postman <file> | --openapi <file> | --har <file>) [options]
 
 Create an HTTP Forge collection from a curl command, a Postman collection file,
 an OpenAPI spec, or a HAR archive.
@@ -295,9 +337,12 @@ Sources (exactly one required):
   --curl <cmd>            curl command to parse (quote the whole string)
   --postman <file>        Postman Collection v2.x JSON file
   --openapi <file>        OpenAPI 3.0 spec file (.json, .yaml, .yml)
+  --openapi-spec <file>   Deprecated alias for --openapi
   --har <file>            HAR 1.2 archive file (.har)
 
 Options:
+  --dry-run               Preview the import and print previewHash without writing
+  --preview-hash <hash>   Apply only if the source/options match the preview
   --assertions            HAR: derive post-response assertions from each observed
                           response (status, content type, body shape)
   --name <name>           Collection name
@@ -314,8 +359,8 @@ Options:
                           Override model via OPENAI_MODEL or ANTHROPIC_MODEL
                           Force provider: HTTP_FORGE_AI_PROVIDER=openai|anthropic
   --workspace <path>      Workspace folder (default: \$HTTP_FORGE_WORKSPACE or cwd)
-  --output json|table     Output format (default: json)
-  --json                  Short for --output json
+  --format json|table     Output format (default: json)
+  --json                  Short for --format json
   -h, --help              Show this help
 
 Examples:
@@ -341,9 +386,32 @@ Examples:
   # From a HAR archive with assertions derived from observed responses
   http-forge import collection --har ./capture.har --name "Session Traces" --assertions
 
-  # From discovered backend endpoints (requests only, no suite)
-  http-forge generate-collection --from-discovery --path ./backend --collection "My API" --base-url https://api.example.com
+`);
+}
 
+function printDiscoveryUsage(): void {
+  process.stdout.write(`
+Usage: http-forge generate collection [options]
+
+Discover backend endpoints from source code and create HTTP Forge requests in an
+existing collection. (Deprecated alias: http-forge generate-collection)
+
+Options:
+  -c, --collection <ref> Target collection (id, slug, or name; default: first collection)
+  -p, --path <path>      Project root to scan (default: \$HTTP_FORGE_WORKSPACE or cwd)
+  --base-url <url>      Base URL to prefix discovered paths
+  --dry-run             Preview without creating requests
+  --preview-hash <hash> Apply only if the discovered plan still matches the preview
+  --from-discovery      Legacy compatibility flag (no-op; discovery is the default)
+  --workspace <path>    Workspace folder (default: \$HTTP_FORGE_WORKSPACE or cwd)
+  --format json|table   Output format (default: json)
+  --json                Short for --format json
+  -h, --help            Show this help
+
+Examples:
+  http-forge generate collection --path ./backend --collection "My API"
+  http-forge generate collection --path ./backend --collection "My API" --base-url https://api.example.com
+  http-forge generate collection --path ./backend --collection "My API" --dry-run
 `);
 }
 
@@ -369,7 +437,7 @@ async function runAiEnhancement(
 
 export async function handleGenerateCollectionFromDiscovery(args: string[]): Promise<void> {
   if (args[0] === '--help' || args[0] === '-h') {
-    printUsage();
+    printDiscoveryUsage();
     return;
   }
   let collectionName: string | undefined;
@@ -378,6 +446,7 @@ export async function handleGenerateCollectionFromDiscovery(args: string[]): Pro
   let dryRun = false;
   let outputFormat: 'json' | 'table' = 'json';
   let workspace = process.env.HTTP_FORGE_WORKSPACE ?? process.cwd();
+  let expectedPreviewHash: string | undefined;
 
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
@@ -385,6 +454,7 @@ export async function handleGenerateCollectionFromDiscovery(args: string[]): Pro
     else if ((arg === '--path' || arg === '-p') && i + 1 < args.length) projectPath = args[++i];
     else if (arg === '--base-url' && i + 1 < args.length) baseUrl = args[++i].replace(/\/+$/, '');
     else if (arg === '--dry-run') dryRun = true;
+    else if (arg === '--preview-hash' && i + 1 < args.length) expectedPreviewHash = args[++i];
     else if (arg === '--json') outputFormat = 'json';
     else if (arg === '--output' && i + 1 < args.length) outputFormat = args[++i] === 'table' ? 'table' : 'json';
     else if (arg === '--workspace' && i + 1 < args.length) workspace = args[++i];
@@ -419,6 +489,18 @@ export async function handleGenerateCollectionFromDiscovery(args: string[]): Pro
           if (result.endpoints.length === 0) {
             console.log(`No endpoints discovered in ${root}.`);
             return;
+          }
+
+          const previewHash = previewHashOf({
+            command: 'generate collection',
+            collectionId: col.id,
+            collectionName: col.name,
+            baseUrl,
+            endpoints: result.endpoints,
+          });
+          if (expectedPreviewHash && expectedPreviewHash !== previewHash) {
+            console.error('Error: preview hash is stale; the discovered plan changed since the preview. Request a new preview.');
+            process.exit(3);
           }
 
           const created: Array<{ name: string; id: string }> = [];
@@ -468,11 +550,13 @@ export async function handleGenerateCollectionFromDiscovery(args: string[]): Pro
               dryRun,
               endpointCount: result.endpoints.length,
               requestsCreated: dryRun ? undefined : created,
+              previewHash,
             }, null, 2) + '\n');
           } else {
             console.log(`\n${dryRun ? '[dry-run] ' : ''}Created ${dryRun ? 0 : created.length} request(s) in collection "${col.name}" from ${result.endpoints.length} discovered endpoint(s).`);
             if (dryRun) {
-              console.log('  dry-run — no requests were created. Re-run without --dry-run to persist.');
+              console.log(`  previewHash: ${previewHash}`);
+              console.log('  dry-run — no requests were created. Re-run with --preview-hash <hash> to persist.');
             }
           }
 

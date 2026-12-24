@@ -13,6 +13,7 @@
 
 import * as path from 'path';
 import type { KeyValueEntry } from '@http-forge/core';
+import { previewHashOf } from '../output/preview-hash';
 import {
     ApiDiscoveryService,
     DiscoveryConfig,
@@ -44,6 +45,7 @@ export async function handleGenerateSuite(args: string[]): Promise<void> {
   let flowOut: string | undefined;
   let outputFormat: 'json' | 'table' = 'json';
   let workspace = process.env.HTTP_FORGE_WORKSPACE ?? process.cwd();
+  let expectedPreviewHash: string | undefined;
 
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
@@ -51,6 +53,7 @@ export async function handleGenerateSuite(args: string[]): Promise<void> {
     else if ((arg === '--collection' || arg === '-c') && i + 1 < args.length) collectionRef = args[++i];
     else if (arg === '--base-url' && i + 1 < args.length) baseUrl = args[++i].replace(/\/+$/, '');
     else if (arg === '--dry-run') dryRun = true;
+    else if (arg === '--preview-hash' && i + 1 < args.length) expectedPreviewHash = args[++i];
     else if (arg === '--assert-body-schema') assertBodySchema = true;
     else if (arg === '--run') runAfter = true;
     else if (arg === '--flow-out' && i + 1 < args.length) flowOut = args[++i];
@@ -90,6 +93,19 @@ export async function handleGenerateSuite(args: string[]): Promise<void> {
     if (result.endpoints.length === 0) {
       console.log(`No endpoints discovered in ${root}.`);
       return;
+    }
+
+    const previewHash = previewHashOf({
+      command: 'generate suite',
+      collectionId: col.id,
+      collectionName: col.name,
+      baseUrl,
+      assertBodySchema,
+      endpoints: result.endpoints,
+    });
+    if (expectedPreviewHash && expectedPreviewHash !== previewHash) {
+      console.error('Error: preview hash is stale; the discovered plan changed since the preview. Request a new preview.');
+      process.exit(3);
     }
 
     // Create a request per endpoint in the collection (unless dry-run), so the
@@ -166,7 +182,7 @@ export async function handleGenerateSuite(args: string[]): Promise<void> {
     // ── Phase 2 loop: generate → run against the live server ─────────────
     let runResult: unknown;
     if (runAfter && !dryRun) {
-      console.log(`\nRunning suite "${suite.name}" against the configured environment...\n`);
+      process.stderr.write(`\nRunning suite "${suite.name}" against the configured environment...\n`);
       runResult = await runSuite({ workspaceFolder: workspace, suiteId: suite.id });
     }
 
@@ -183,6 +199,7 @@ export async function handleGenerateSuite(args: string[]): Promise<void> {
             endpointCount: suite.nodes.length,
             requestsCreated: dryRun ? undefined : created,
             flowSource,
+            previewHash,
             run: runAfter && !dryRun ? runResult : undefined,
           },
           null,
@@ -196,7 +213,8 @@ export async function handleGenerateSuite(args: string[]): Promise<void> {
       console.log(`  ai_generated: ${suite.ai_generated}`);
       console.log('');
       if (dryRun) {
-        console.log('  dry-run — no requests were created. Re-run without --dry-run to persist.');
+        console.log(`  previewHash: ${previewHash}`);
+        console.log('  dry-run — no requests were created. Re-run with --preview-hash <hash> to persist.');
       } else {
         console.log(`  created ${created.length} request(s)`);
       }
@@ -220,27 +238,30 @@ export async function handleGenerateSuite(args: string[]): Promise<void> {
 
 function printUsage(): void {
   process.stdout.write(`
-Usage: http-forge generate-suite --collection <ref> [options]
+Usage: http-forge generate suite --collection <ref> [options]
+
+Alias: http-forge generate-suite (deprecated).
 
 Scan a backend project from source code and generate a runnable test suite
 ({suite-id}/suite.json) from the discovered endpoints. Requests are created in
 the target collection first; generated suites are tagged ai_generated:true.
 
 Options:
-  --path <path>           Project root to scan (default: $HTTP_FORGE_WORKSPACE or cwd)
-  --collection <ref>      Target collection (id or name; default: first collection)
+  -p, --path <path>       Project root to scan (default: $HTTP_FORGE_WORKSPACE or cwd)
+  -c, --collection <ref>  Target collection (id or name; default: first collection)
   --base-url <url>        Base URL to prefix discovered paths (e.g. https://api.example.com)
   --dry-run               Preview the generated suite without creating requests or saving
+  --preview-hash <hash>   Apply only if the discovered plan still matches the preview
   --assert-body-schema    Also assert JSON array response bodies
   --run                   Execute the generated suite against the configured environment after saving
   --flow-out <path>       Write the legacy .flow.js artifact to this file
-  --output json|table     Output format (default: json)
-  --json                  Short for --output json
+  --format json|table     Output format (default: json)
+  --json                  Short for --format json
   --workspace <path>      Workspace folder (default: $HTTP_FORGE_WORKSPACE or cwd)
   -h, --help              Show this help
 
 Examples:
-  http-forge generate-suite --path ./backend --collection "My API" --dry-run
-  http-forge generate-suite --path ./backend --collection "My API" --base-url https://api.example.com
+  http-forge generate suite --path ./backend --collection "My API" --dry-run
+  http-forge generate suite --path ./backend --collection "My API" --base-url https://api.example.com
 `);
 }

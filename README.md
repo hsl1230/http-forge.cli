@@ -110,7 +110,11 @@ http-forge refresh-agents-md --apply
 http-forge generate-ai-config --tool all --apply
 ```
 
-Add `--agent` to any `run` mode (`request`, `collection`, `folder`, `suite`) for LLM-friendly JSON output with `summary`, `failedRequests`, and `nextSteps`.
+Add `--agent` to any `run` mode (`request`, `collection`, `folder`, `suite`) for the shared redacted, byte-bounded agent envelope (`status`, `summary`, `data`, `artifacts`, `warnings`, `truncated`, `nextActions`). Use `--detail summary|full`, `--offset`, and `--limit` to control payload size and page failed requests.
+
+Canonical groups are `generate <collection|suite|workflow|client|docs|ai-agent|ai-config>`, `check <qa|review|diagnose|drift|maintain|response>`, `env <list|get|set|unset|import|suggest>`, and `import <collection|env>`. Legacy top-level commands remain as deprecated aliases. Run `http-forge help <command>` for details; exit codes are `0` success, `1` runtime error, `2` usage/config error, `3` check/gate failure. Shell completion is available via `http-forge completion <bash|zsh|fish>`, and preview-first writers return a `previewHash` for `--preview-hash` apply binding. Capability profiles: `--profile read-only` blocks writes, while `--profile preview-required` requires `--preview-hash` only for non-deterministic apply flows; deterministic imports and generators remain direct-write.
+
+Why both file editing and MCP/CLI exist: see [Agent Surfaces vs. Direct File Editing](../http-forge.core/docs/developer/AGENT-SURFACES-VS-FILE-EDITING.md).
 
 ### The HTTP Forge loop (AI-driven)
 
@@ -200,7 +204,10 @@ npm run build
 | `http-forge refresh-agents-md` | Check `.http-forge/AGENTS.md` staleness (`--apply` refreshes with backup) |
 | `http-forge generate-ai-agent` | Alias for `refresh-agents-md` (`--refresh` == `--apply`) |
 | `http-forge generate-ai-config` | Create thin pointer files so AI tools discover `.http-forge/AGENTS.md` (`--tool claude\|copilot\|opencode\|cursor\|all`) |
-| `http-forge schedule ...` | Generate scheduled CI workflow/cron config |
+| `http-forge diagnose ...` | Diagnose a persisted suite run with deterministic clusters/evidence (`--agent` supported) |
+| `http-forge validate-response ...` | Validate a JSON response against an OpenAPI success-response schema |
+| `http-forge maintain --policy <file>` | Opt-in report-only drift maintenance workflow (conflict blocking, timeouts, exit codes; no auto-apply) |
+| `http-forge schedule ...` | Generate scheduled CI workflow/cron config (`--mode maintenance --policy <file>` for maintenance) |
 | `http-forge copy-as ...` | Export request as curl/fetch/python snippet |
 
 ## Test suite storage

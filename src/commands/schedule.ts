@@ -10,6 +10,7 @@
 
 import * as fs from 'fs';
 import * as path from 'path';
+import { previewHashOf } from '../output/preview-hash';
 
 export async function handleSchedule(args: string[]): Promise<void> {
   if (args[0] === '--help' || args[0] === '-h') {
@@ -27,6 +28,12 @@ export async function handleSchedule(args: string[]): Promise<void> {
   let reporterPath = 'test-results/api-results.xml';
   let exitCode = true;
   let format: string = 'github-actions';
+  let mode: 'suite' | 'maintenance' = 'suite';
+  let policy: string | undefined;
+  let timeoutMinutes = 30;
+  let jsonOutput = false;
+  let dryRun = false;
+  let expectedPreviewHash: string | undefined;
 
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
@@ -57,7 +64,79 @@ export async function handleSchedule(args: string[]): Promise<void> {
     } else if (arg === '--format' && i + 1 < args.length) {
       const f = args[++i];
       if (f === 'github-actions' || f === 'cron' || f === 'both') format = f;
+    } else if (arg === '--mode' && i + 1 < args.length) {
+      mode = args[++i] === 'maintenance' ? 'maintenance' : 'suite';
+    } else if (arg === '--policy' && i + 1 < args.length) {
+      policy = args[++i];
+    } else if (arg === '--timeout-minutes' && i + 1 < args.length) {
+      timeoutMinutes = Math.max(1, Number(args[++i]) || 30);
+    } else if (arg === '--json') {
+      jsonOutput = true;
+    } else if (arg === '--dry-run') {
+      dryRun = true;
+    } else if (arg === '--preview-hash' && i + 1 < args.length) {
+      expectedPreviewHash = args[++i];
     }
+  }
+
+  if (mode === 'maintenance') {
+    if (!policy) {
+      console.error('Error: --policy is required for --mode maintenance');
+      printUsage();
+      process.exit(2);
+    }
+    const outPath = output ?? `.github/workflows/http-forge-maintenance.yml`;
+    const yaml = buildMaintenanceWorkflow(policy, workspace, cron, timeoutMinutes, reporterPath);
+    const previewHash = previewHashOf({
+      command: 'schedule',
+      mode: 'maintenance',
+      policy,
+      outPath,
+      cron,
+      timeoutMinutes,
+      yaml,
+    });
+    if (expectedPreviewHash && expectedPreviewHash !== previewHash) {
+      console.error('Error: preview hash is stale; the generated workflow changed since the preview. Request a new preview.');
+      process.exit(3);
+    }
+    if (dryRun) {
+      if (jsonOutput) {
+        process.stdout.write(JSON.stringify({
+          preview: true,
+          dryRun: true,
+          mode: 'maintenance',
+          workflow: outPath,
+          policy,
+          cron,
+          timeoutMinutes,
+          previewHash,
+          content: yaml,
+        }, null, 2) + '\n');
+      } else {
+        console.log(`[dry-run] Would write maintenance workflow to: ${outPath}`);
+        console.log(`previewHash: ${previewHash}`);
+        console.log(yaml);
+      }
+      return;
+    }
+    const dir = path.dirname(outPath);
+    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(outPath, yaml, 'utf8');
+    if (jsonOutput) {
+      process.stdout.write(JSON.stringify({
+        mode: 'maintenance',
+        workflow: outPath,
+        policy,
+        cron,
+        timeoutMinutes,
+        previewHash,
+      }, null, 2) + '\n');
+      return;
+    }
+    console.log(`\nMaintenance workflow written to: ${outPath}`);
+    console.log('It runs only when the policy file has enabled:true and never auto-applies suite changes.');
+    return;
   }
 
   if (!suite) {
@@ -66,23 +145,90 @@ export async function handleSchedule(args: string[]): Promise<void> {
     process.exit(2);
   }
 
+  let cronCmd: string | undefined;
   if (printCron || format === 'cron' || format === 'both') {
-    const cronCmd = buildCronEntry(suite, environment, workspace, reporter, reporterPath, exitCode);
+    cronCmd = buildCronEntry(suite, environment, workspace, reporter, reporterPath, exitCode);
+  }
+
+  let workflowPath: string | undefined;
+  let workflowYaml: string | undefined;
+  if (format === 'github-actions' || format === 'both') {
+    workflowYaml = buildGitHubActionsWorkflow(suite, environment, workspace, cron, reporter, reporterPath, exitCode);
+    workflowPath = output ?? `.github/workflows/http-forge-${slugify(suite)}.yml`;
+  }
+  const previewHash = previewHashOf({
+    command: 'schedule',
+    mode: 'suite',
+    suite,
+    environment,
+    cron,
+    format,
+    reporter,
+    reporterPath,
+    exitCode,
+    workflowPath,
+    workflowYaml,
+    cronEntry: cronCmd,
+  });
+  if (expectedPreviewHash && expectedPreviewHash !== previewHash) {
+    console.error('Error: preview hash is stale; the generated workflow changed since the preview. Request a new preview.');
+    process.exit(3);
+  }
+  if (dryRun) {
+    if (jsonOutput) {
+      process.stdout.write(JSON.stringify({
+        preview: true,
+        dryRun: true,
+        mode: 'suite',
+        suite,
+        environment,
+        cron,
+        format,
+        workflow: workflowPath,
+        cronEntry: cronCmd,
+        previewHash,
+        content: workflowYaml,
+      }, null, 2) + '\n');
+    } else {
+      if (cronCmd) {
+        console.log('\n# Cron entry (add to crontab -e):');
+        console.log(cronCmd);
+      }
+      if (workflowPath) console.log(`\n[dry-run] Would write workflow to: ${workflowPath}`);
+      console.log(`previewHash: ${previewHash}`);
+      if (workflowYaml) console.log(workflowYaml);
+    }
+    return;
+  }
+
+  if (cronCmd && !jsonOutput) {
     console.log('\n# Cron entry (add to crontab -e):');
     console.log(cronCmd);
   }
-
-  if (format === 'github-actions' || format === 'both') {
-    const yaml = buildGitHubActionsWorkflow(suite, environment, workspace, cron, reporter, reporterPath, exitCode);
-    const outPath = output ?? `.github/workflows/http-forge-${slugify(suite)}.yml`;
-    const dir = path.dirname(outPath);
+  if (workflowPath && workflowYaml) {
+    const dir = path.dirname(workflowPath);
     if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(outPath, yaml, 'utf8');
-    console.log(`\nGitHub Actions workflow written to: ${outPath}`);
-    console.log(`\nNext steps:`);
-    console.log(`  1. Commit ${outPath} to your repository`);
-    console.log(`  2. Set any required secrets in GitHub → Settings → Secrets and variables → Actions`);
-    console.log(`  3. The workflow runs on push and on the schedule: ${cron} (UTC)`);
+    fs.writeFileSync(workflowPath, workflowYaml, 'utf8');
+    if (!jsonOutput) {
+      console.log(`\nGitHub Actions workflow written to: ${workflowPath}`);
+      console.log(`\nNext steps:`);
+      console.log(`  1. Commit ${workflowPath} to your repository`);
+      console.log(`  2. Set any required secrets in GitHub → Settings → Secrets and variables → Actions`);
+      console.log(`  3. The workflow runs on push and on the schedule: ${cron} (UTC)`);
+    }
+  }
+
+  if (jsonOutput) {
+    process.stdout.write(JSON.stringify({
+      mode: 'suite',
+      suite,
+      environment,
+      cron,
+      format,
+      workflow: workflowPath,
+      cronEntry: cronCmd,
+      previewHash,
+    }, null, 2) + '\n');
   }
 }
 
@@ -158,7 +304,7 @@ jobs:
               --workspace ${workspace} \\
               --suite "${suite}" \\${envArg}
               --reporter ${reporter}:${reporterPath} \\${exitCodeArg}
-              --output json
+              --format json
         env:
           # Add secrets your collection needs, e.g.:
           # API_KEY: \${{ secrets.API_KEY }}
@@ -180,6 +326,43 @@ ${reporter === 'junit' ? `
 ` : ''}`;
 }
 
+function buildMaintenanceWorkflow(policy: string, workspace: string, cron: string, timeoutMinutes: number, reportPath: string): string {
+  return `# Generated by http-forge schedule --mode maintenance — review before committing
+name: HTTP Forge — scheduled maintenance
+
+on:
+  schedule:
+    - cron: '${cron}'
+  workflow_dispatch:
+
+jobs:
+  maintain:
+    name: Drift maintenance (report only, no auto-apply)
+    runs-on: ubuntu-latest
+    timeout-minutes: ${timeoutMinutes}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Install HTTP Forge CLI
+        run: npm install -g @http-forge/cli
+      - name: Run maintenance policy
+        run: http-forge maintain --policy "${policy}" --workspace "${workspace}" --format json --report "${reportPath}"
+        env:
+          HTTP_FORGE_WORKSPACE: ${workspace}
+      - name: Upload maintenance report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: http-forge-maintenance-report
+          path: "${reportPath}"
+          retention-days: 30
+`;
+}
+
 function printUsage(): void {
   console.log(`
 Usage: http-forge schedule [options]
@@ -187,16 +370,22 @@ Usage: http-forge schedule [options]
 Generate a CI/cron schedule configuration for running an HTTP Forge suite.
 
 Required:
-  --suite <name>             Test suite name (or id/slug)
+  -s, --suite <name>         Test suite name (or id/slug)
 
 Options:
-  --env <name>               Environment to pass to the suite run
+  --env, --environment <name> Environment to pass to the suite run
   --cron <expr>              Cron expression for scheduled runs (default: "0 */6 * * *")
-  --output <path>            Output file path (default: .github/workflows/http-forge-<suite>.yml)
+  -o, --out <path>           Output file path (default: .github/workflows/http-forge-<suite>.yml)
   --reporter <spec>          Reporter to use, e.g. "junit:results/junit.xml" (default: junit)
   --no-exit-code             Do not fail the job on test assertion failures
   --format <type>            Output format: github-actions | cron | both (default: github-actions)
+  --mode <mode>              suite | maintenance (default: suite)
+  --policy <file>            Maintenance policy file (required for maintenance mode)
+  --json                     Emit a machine-readable summary
+  --timeout-minutes <n>      Job timeout for maintenance mode (default: 30)
   --print-cron               Print a cron entry to stdout (alias for --format cron)
+  --dry-run                  Preview the workflow and print previewHash without writing
+  --preview-hash <hash>      Apply only if the generated workflow still matches the preview
   --workspace <path>         Workspace folder (default: \$HTTP_FORGE_WORKSPACE or cwd)
 
 Examples:
@@ -210,7 +399,7 @@ Examples:
   http-forge schedule --suite smoke-tests --print-cron
 
   # Custom output path and JUnit reporter
-  http-forge schedule --suite e2e --output .github/workflows/e2e-monitor.yml \\
+  http-forge schedule --suite e2e --out .github/workflows/e2e-monitor.yml \\
     --reporter "junit:test-results/e2e.xml"
 `);
 }

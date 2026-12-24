@@ -1,21 +1,29 @@
 import * as fs from 'fs';
 import { createNodeContainer } from '@http-forge/core';
 import { importHarContent } from '../services/collection-import-service';
+import { previewHashOf } from '../output/preview-hash';
 
 export async function handleGenerateFromHar(args: string[]): Promise<void> {
   let workspace = process.cwd();
   let harPath = '';
   let collectionName = 'Generated from HAR';
   let generateAssertions = false;
+  let dryRun = false;
+  let expectedPreviewHash: string | undefined;
 
   for (let i = 0; i < args.length; i++) {
     if (args[i] === '--workspace' && i + 1 < args.length) workspace = args[++i];
     else if (args[i] === '--har' && i + 1 < args.length) harPath = args[++i];
-    else if (args[i] === '--collection' && i + 1 < args.length) collectionName = args[++i];
+    else if ((args[i] === '--collection' || args[i] === '--name') && i + 1 < args.length) collectionName = args[++i];
     else if (args[i] === '--assertions') generateAssertions = true;
+    else if (args[i] === '--dry-run') dryRun = true;
+    else if (args[i] === '--preview-hash' && i + 1 < args.length) expectedPreviewHash = args[++i];
     else if (args[i] === '--help' || args[i] === '-h') {
       console.log(`
 Usage: http-forge generate-from-har [options]
+
+Canonical replacement: http-forge import collection --har <path> --name <name> [options]
+Alias: http-forge generate-from-har (deprecated).
 
 Generate a collection from a HAR (HTTP Archive) file. Captures matching existing
 requests are recorded as history under the host-matching environment; only
@@ -23,8 +31,11 @@ unmatched captures are added to the new collection.
 
 Options:
   --har <path>           Path to the HAR file (required)
-  --collection <name>    Collection name (default: "Generated from HAR")
+  --name <name>          Collection name (default: "Generated from HAR")
+  --collection <name>    Deprecated alias for --name (generate-from-har only)
   --assertions           Derive post-response assertions from observed responses
+  --dry-run              Preview without importing and print previewHash
+  --preview-hash <hash>  Apply only if the HAR/options match the preview
   --workspace <path>     Workspace folder (default: cwd)
   -h, --help             Show this help
 `);
@@ -38,6 +49,23 @@ Options:
   }
 
   const harRaw = fs.readFileSync(harPath, 'utf-8');
+  const previewHash = previewHashOf({
+    command: 'import collection --har',
+    raw: harRaw,
+    name: collectionName,
+    assertions: generateAssertions,
+    workspace,
+  });
+  if (expectedPreviewHash && expectedPreviewHash !== previewHash) {
+    console.error('Error: preview hash is stale; the HAR file or options changed since the preview. Request a new preview.');
+    process.exit(3);
+  }
+  if (dryRun) {
+    console.log(`[dry-run] Would import HAR: ${harPath}`);
+    console.log(`  collection: ${collectionName}`);
+    console.log(`  previewHash: ${previewHash}`);
+    return;
+  }
   const container = createNodeContainer(workspace);
   try {
     const result = await importHarContent(container, harRaw, {

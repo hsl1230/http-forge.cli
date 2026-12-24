@@ -3,12 +3,12 @@
  *
  * Delegates to @http-forge/codegen so users need only install @http-forge/cli globally.
  *
- *   http-forge generate --input ./collections --output ./api-clients
- *   http-forge generate --input ./collections --output ./api-clients --collection forgerock-login
- *   http-forge generate --input ./collections --output ./api-clients --request forgerock-login/login-request
- *   http-forge generate --input ./collections --output ./api-clients --overwrite
- *   http-forge generate --input ./collections --output ./api-clients --types-only
- *   http-forge generate --input ./collections --output ./api-clients --no-barrel
+ *   http-forge generate client --input ./collections --out ./api-clients
+ *   http-forge generate client --input ./collections --out ./api-clients --collection forgerock-login
+ *   http-forge generate client --input ./collections --out ./api-clients --request forgerock-login/login-request
+ *   http-forge generate client --input ./collections --out ./api-clients --overwrite
+ *   http-forge generate client --input ./collections --out ./api-clients --types-only
+ *   http-forge generate client --input ./collections --out ./api-clients --no-barrel
  */
 
 export async function handleGenerate(args: string[]): Promise<void> {
@@ -20,6 +20,7 @@ export async function handleGenerate(args: string[]): Promise<void> {
     let overwrite = false;
     let typesOnly = false;
     let updateBarrel = true;
+    let jsonOutput = false;
 
     for (let i = 0; i < args.length; i++) {
         const arg = args[i];
@@ -49,6 +50,9 @@ export async function handleGenerate(args: string[]): Promise<void> {
             case '--no-barrel':
                 updateBarrel = false;
                 break;
+            case '--json':
+                jsonOutput = true;
+                break;
             case '-h':
             case '--help':
                 printGenerateUsage();
@@ -61,7 +65,7 @@ export async function handleGenerate(args: string[]): Promise<void> {
     }
 
     if (!input || !output) {
-        console.error('Error: --input and --output are required');
+        console.error('Error: --input and --out are required');
         printGenerateUsage();
         process.exit(2);
     }
@@ -80,35 +84,56 @@ export async function handleGenerate(args: string[]): Promise<void> {
 
     if (request) {
         await codegen.generateSingleRequest({ input, output, request, overwrite, updateBarrel });
-        console.log(`Generated: ${request}`);
     } else if (collection) {
         await codegen.generateCollection({ input, output, collection, overwrite, updateBarrel });
-        console.log(`Generated collection: ${collection}`);
     } else {
         await codegen.generateClients({ input, output, overwrite, typesOnly });
+    }
+
+    if (jsonOutput) {
+        process.stdout.write(JSON.stringify({
+            generated: true,
+            input,
+            output,
+            collection: collection ?? null,
+            request: request ?? null,
+            overwrite,
+            typesOnly,
+            updateBarrel,
+        }, null, 2) + '\n');
+        return;
+    }
+    if (request) {
+        console.log(`Generated: ${request}`);
+    } else if (collection) {
+        console.log(`Generated collection: ${collection}`);
+    } else {
         console.log(`Generated all collections → ${output}`);
     }
 }
 
 function printGenerateUsage(): void {
     console.log(`
-USAGE:
-  http-forge generate --input <path> --output <path> [options]
+Usage:
+  http-forge generate client --input <path> --out <path> [options]
 
-OPTIONS:
+Alias: http-forge generate --input ... (deprecated).
+
+Options:
   -i, --input <path>       HTTP Forge collections folder (required)
-  -o, --output <path>      Output folder for generated clients (required)
+  -o, --out <path>         Output folder for generated clients (required)
   -c, --collection <name>  Generate a single collection only
   -r, --request <path>     Generate a single request (e.g. my-api/get-user)
       --overwrite           Overwrite existing generated files
       --types-only          Emit only TypeScript type definitions, no runtime functions
       --no-barrel           Skip index.ts barrel file generation
+      --json                Emit a machine-readable summary
   -h, --help               Show this help
 
-EXAMPLES:
-  http-forge generate -i ./collections -o ./api-clients
-  http-forge generate -i ./collections -o ./api-clients -c forgerock-login
-  http-forge generate -i ./collections -o ./api-clients -r forgerock-login/login-request
-  http-forge generate -i ./collections -o ./api-clients --overwrite --types-only
+Examples:
+  http-forge generate client -i ./collections -o ./api-clients
+  http-forge generate client -i ./collections -o ./api-clients -c forgerock-login
+  http-forge generate client -i ./collections -o ./api-clients -r forgerock-login/login-request
+  http-forge generate client -i ./collections -o ./api-clients --overwrite --types-only
 `);
 }
