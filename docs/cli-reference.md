@@ -26,6 +26,7 @@ Command-line interface for executing HTTP Forge collections, test suites, and MC
   - [drift](#drift)
   - [qa](#qa)
   - [diagnose](#diagnose-command)
+  - [proposals](#proposals-command)
   - [validate-response](#validate-response-command)
   - [maintain](#maintain-command)
   - [schedule](#schedule)
@@ -111,6 +112,29 @@ collection|suite|workflow|client|docs|ai-agent|ai-config`, `docs`, `init`,
 `schedule`, `env set`/`unset`, and `generate-from-har` — remain direct-write
 exempt. `http-forge metrics` reads local opt-in AI-loop counts
 (`HTTP_FORGE_AI_METRICS=1` enables recording; counts only, no upload).
+
+Write safety:
+
+- **Profile ceiling.** `HTTP_FORGE_CLI_PROFILE` (or `HTTP_FORGE_CLI_REQUIRE_PREVIEW_HASH=1`)
+  sets the ceiling; `--profile` can only narrow it. An agent running under
+  `HTTP_FORGE_CLI_PROFILE=read-only` cannot pass `--profile full` to write.
+  Profiles are a guardrail for cooperative agents, not a security boundary.
+- **State-bound previews.** A `previewHash` covers the arguments *and* the
+  current state of the target (the env value being replaced, the files being
+  overwritten). If someone else changes the target after the preview, the apply
+  is rejected with exit `3`.
+- **No silent overwrites.** `schedule`, `architect --apply` and
+  `generate suite --flow-out` refuse (exit `3`) to replace an existing file
+  whose content differs; review with `--dry-run`, then pass `--force`. Tool-owned
+  output folders (`docs`, `inventory`, `capture`) are regenerated without it.
+- **Values are not echoed.** `env set` reports `value: "(set)"` instead of the
+  value. Secret-looking values found by `import collection --curl` and
+  `suggest-env` are shown as `(hidden, N chars)`. `env get` still shows values
+  unless `--no-values` (or `--agent`, which redacts them).
+- **Audit trail.** Applied and rejected writes are appended to
+  `.http-forge/audit/mutations.jsonl` with `source: "cli"` — the same log the
+  extension and MCP server use. Entries hold the tool, target, hashes and a
+  summary, never values.
 
 Global conventions:
 
@@ -329,9 +353,53 @@ http-forge diagnose --run-id <run-id> --suite "Payments Regression" --offset 50 
 
 The command searches saved suite runs in the workspace. `--limit` is capped at
 50, and truncated responses include a next-page command. Exit code `0` means no
-failed requests, `1` means failures were diagnosed, and `2` means arguments or
-saved-run lookup failed. Unknown options/arguments are rejected with exit code 2.
+failed requests, `3` means failures were diagnosed, and `2` means arguments or
+saved-run lookup failed.
 
+Two additions help an agent avoid fixing the wrong thing. Neither removes a
+failure from `diagnoses`:
+
+- `cascadeGroups` — a failed request that sets a `{{variable}}` (for example a
+  login that stores `token`) and the later failed requests that use it. Fix the
+  root first. Requests with more than one possible producer are left ungrouped.
+- `flaky` — failed requests whose outcome alternated across at least three
+  comparable runs (same environment, target and runner settings). Those
+  diagnoses also carry `flaky: true`; re-run before changing assertions.
+
+Both also appear as `warnings` and as sections in the table output. Unknown options/arguments are rejected with exit code 2.
+
+### `proposals` command
+
+Review the proposals that MCP tools record in `.http-forge/proposals`, shared
+with the VS Code extension and the web workbench.
+
+```bash
+http-forge proposals list --state pending
+http-forge proposals get <id> --agent
+http-forge proposals reject <id> --reason "the 404 check is intended"
+
+# Structural improvements: preview, then apply exactly that preview
+http-forge proposals apply <id> --dry-run --json      # diff + previewHash
+http-forge proposals apply <id> --preview-hash <hash>
+```
+
+- `list` filters with `--kind assertion_repair|structural_improvement` and
+  `--state pending|applying|applied|rejected`.
+- `apply` handles `structural_improvement` only. The preview hash covers the
+  proposal and the target collection's current requests; if either changed
+  after the preview, the apply is refused with exit `3`. A proposal file edited
+  after it was created is also refused with exit `3`.
+- Assertion repairs are not applied from the CLI: they need the run held by the
+  MCP server and the host's approval prompt. Apply them with the MCP tool
+  `apply_assertion_repair`, or reject them here.
+- `reject` and `apply` are writes: blocked by the read-only profile and recorded
+  in `.http-forge/audit/mutations.jsonl`.
+- The CLI never rewrites proposal files just by listing them. A proposal left in
+  `applying` by a crashed MCP server shows as `applying` until an MCP server
+  starts again and resets it to `pending`.
+
+Exit codes: `0` success, `1` not found or not applicable (not pending, assertion
+repair), `2` usage, `3` preview missing or stale, or proposal modified.
 ### `validate-response` command
 
 Validate a JSON response body against an OpenAPI success-response schema using
@@ -622,6 +690,8 @@ http-forge import collection --openapi ./openapi.yaml --create-envs --ai
 - `--workspace <path>` — Workspace folder (default: `$HTTP_FORGE_WORKSPACE` or cwd)
 - `--output json|table` — Output format (default: `json`)
 
+**Exit codes:** `0` current or unknown, `2` usage error, `3` stale (the project drifted).
+
 ---
 
 ### `suggest-env`
@@ -656,6 +726,8 @@ http-forge suggest-env --collection my-api --min-occurrences 3 --output table
 - `--min-occurrences <n>` — Only suggest values appearing in ≥ N request locations (default: 1; heuristic mode only)
 - `--workspace <path>` — Workspace folder (default: `$HTTP_FORGE_WORKSPACE` or cwd)
 - `--output json|table` — Output format (default: `json`)
+
+**Exit codes:** `0` current or unknown, `2` usage error, `3` stale (the project drifted).
 
 ---
 
@@ -731,6 +803,8 @@ http-forge inventory list --inventory .http-forge/inventory.json --output table
 - `--inventory <file>` — Existing inventory to merge (`add`) or read (`list`) (default: `.http-forge/inventory.json`)
 - `--workspace <path>` — Workspace folder (default: `$HTTP_FORGE_WORKSPACE` or cwd)
 - `--output json|table` — Output format (default: `json`)
+
+**Exit codes:** `0` current or unknown, `2` usage error, `3` stale (the project drifted).
 
 ---
 
@@ -1058,6 +1132,8 @@ http-forge drift --path ./backend --output table
 - `--stored-scanned-at <iso>` — ScannedAt timestamp from a prior scan (mtime-based drift)
 - `--output json|table` — Output format (default: `json`)
 
+**Exit codes:** `0` current or unknown, `2` usage error, `3` stale (the project drifted).
+
 ---
 
 ### `qa`
@@ -1134,6 +1210,8 @@ http-forge generate-ai-agent --refresh
 - `--refresh` — Alias for `--apply`
 - `--output json|table` — Output format (default: `json`)
 
+**Exit codes:** `0` current or unknown, `2` usage error, `3` stale (the project drifted).
+
 ---
 
 ### `generate-ai-config`
@@ -1152,6 +1230,8 @@ http-forge generate-ai-config --tool copilot
 - `--workspace, -w <path>` — Workspace root (default: `$HTTP_FORGE_WORKSPACE` or cwd)
 - `--apply` — Write the shim files (default: status only)
 - `--output json|table` — Output format (default: `json`)
+
+**Exit codes:** `0` current or unknown, `2` usage error, `3` stale (the project drifted).
 
 ---
 
@@ -1433,7 +1513,7 @@ http-forge run suite smoke-tests \
 | `0` | Success |
 | `1` | Runtime or operation error |
 | `2` | Invalid arguments, missing required options, or configuration error |
-| `3` | Check/gate failed — assertion failures (`--exit-code`), review findings, drift, or stale preview hash |
+| `3` | Check/gate failed — assertion failures (`--exit-code`), review findings, drift (`check drift`, `check qa --fail-on-drift`), a stale preview hash, or an overwrite refused without `--force` |
 
 ---
 

@@ -62,6 +62,8 @@ export async function handleDrift(args: string[]): Promise<void> {
     gitHash: storedGitHash,
     scannedAt: storedScannedAt ?? new Date(0).toISOString(),
   });
+  // Report-only gate: a stale project fails the command so CI can block on it.
+  if (drift.status === 'stale') process.exitCode = 3;
 
   if (outputFormat === 'json') {
     process.stdout.write(
@@ -106,6 +108,8 @@ Options:
   --format json|table       Output format (default: json)
   --json                    Short for --format json
   -h, --help                Show this help
+
+Exit codes: 0 current or unknown, 2 usage error, 3 stale (the project drifted).
 
 Examples:
   http-forge check drift --path ./backend

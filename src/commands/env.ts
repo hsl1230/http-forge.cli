@@ -12,15 +12,14 @@
  */
 
 import { createNodeContainer, parsePostmanEnvironment } from '@http-forge/core';
-import { createHash } from 'node:crypto';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { outputListResult } from '../output/format';
+import { previewHashOf, valueStateOf } from '../output/preview-hash';
+import { auditCliWrite } from '../output/write-safety';
 
-/** Deterministic preview hash for binding a reviewed env change to its apply. */
-function previewHashOf(parts: unknown): string {
-  return createHash('sha256').update(JSON.stringify(parts)).digest('hex');
-}
+/** Values are never echoed by write commands; `env get --show-values` is the only way to read one. */
+const VALUE_PLACEHOLDER = '(set)';
 
 export async function handleEnv(args: string[]): Promise<void> {
   const subcommand = args[0];
@@ -152,21 +151,29 @@ Write safety for set/unset:
         if (names) console.error(`Available environments: ${names}`);
         process.exit(1);
       }
-      const previewHash = previewHashOf({ tool: 'env set', environment: envName, key, value });
+      const currentValue = shared.environments[envName].variables?.[key];
+      // The hash binds the new value and the value it replaces, so a change made
+      // after the preview makes the preview stale.
+      const previewHash = previewHashOf({
+        tool: 'env set', environment: envName, key, value, current: valueStateOf(currentValue),
+      });
       if (dryRun) {
         process.stdout.write(`${JSON.stringify({
           preview: true,
           dryRun: true,
           environment: envName,
           key,
-          value,
+          value: VALUE_PLACEHOLDER,
+          replaces: currentValue === undefined ? '(unset)' : VALUE_PLACEHOLDER,
           previewHash,
           hint: 'Re-run without --dry-run (optionally with --preview-hash) to apply.',
         }, null, 2)}\n`);
         container.dispose();
         process.exit(0);
       }
+      const audit = { tool: 'env set', target: `${envName}/${key}`, previewHash, expectedPreviewHash };
       if (expectedPreviewHash && expectedPreviewHash !== previewHash) {
+        await auditCliWrite(workspace, audit, true);
         console.error('Error: preview hash is stale; the reviewed change no longer matches. Request a new --dry-run preview.');
         container.dispose();
         process.exit(3);
@@ -174,7 +181,10 @@ Write safety for set/unset:
       shared.environments[envName].variables = shared.environments[envName].variables ?? {};
       shared.environments[envName].variables[key] = value;
       container.environmentConfig.saveSharedConfig(shared);
-      process.stdout.write(`${JSON.stringify({ set: true, environment: envName, key, value, previewHash }, null, 2)}\n`);
+      await auditCliWrite(workspace, audit);
+      process.stdout.write(`${JSON.stringify({
+        set: true, environment: envName, key, value: VALUE_PLACEHOLDER, previewHash,
+      }, null, 2)}\n`);
       container.dispose();
       process.exit(0);
 
@@ -192,7 +202,10 @@ Write safety for set/unset:
       }
       const wasPresent = key in (shared.environments[envName].variables ?? {});
       const currentValue = shared.environments[envName].variables?.[key];
-      const previewHash = previewHashOf({ tool: 'env unset', environment: envName, key, currentValue });
+      const previewHash = previewHashOf({
+        tool: 'env unset', environment: envName, key, current: valueStateOf(currentValue),
+      });
+      const audit = { tool: 'env unset', target: `${envName}/${key}`, previewHash, expectedPreviewHash };
       if (dryRun) {
         process.stdout.write(`${JSON.stringify({
           preview: true,
@@ -207,6 +220,7 @@ Write safety for set/unset:
         process.exit(0);
       }
       if (expectedPreviewHash && expectedPreviewHash !== previewHash) {
+        await auditCliWrite(workspace, audit, true);
         console.error('Error: preview hash is stale; the reviewed change no longer matches. Request a new --dry-run preview.');
         container.dispose();
         process.exit(3);
@@ -214,6 +228,7 @@ Write safety for set/unset:
       if (wasPresent) {
         delete shared.environments[envName].variables![key];
         container.environmentConfig.saveSharedConfig(shared);
+        await auditCliWrite(workspace, audit);
       }
       process.stdout.write(
         `${JSON.stringify({ unset: wasPresent, environment: envName, key, previewHash }, null, 2)}\n`
@@ -310,8 +325,12 @@ export async function handleEnvImport(args: string[]): Promise<void> {
       targetEnv,
       overwrite: overwriteImport,
       workspace,
+      // The variables this import replaces; a change after the preview makes it stale.
+      current: valueStateOf(shared.environments[targetEnv]?.variables),
     });
+    const audit = { tool: 'import env', target: targetEnv, previewHash, expectedPreviewHash };
     if (expectedPreviewHash && expectedPreviewHash !== previewHash) {
+      await auditCliWrite(workspace, audit, true);
       console.error('Error: preview hash is stale; the environment file or target changed since the preview. Request a new preview.');
       process.exit(3);
     }
@@ -342,6 +361,7 @@ export async function handleEnvImport(args: string[]): Promise<void> {
       shared.environments[targetEnv].description = parsed.description;
     }
     container.environmentConfig.saveSharedConfig(shared);
+    await auditCliWrite(workspace, audit);
 
     const result = {
       imported: true,

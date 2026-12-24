@@ -17,7 +17,7 @@ const GLOBAL_FLAGS = ['--help', '--version'];
  * commands (generate/check/import/env) so subcommand dispatch stays simple.
  */
 const COMMAND_FLAGS: Record<string, readonly string[]> = {
-  architect: ['--apply', '--base-url', '--docs-out', '--env', '--flow-out', '--json', '--name', '--openapi-out', '--output', '--preview-hash', '--workspace'],
+  architect: ['--apply', '--base-url', '--docs-out', '--env', '--flow-out', '--force', '--json', '--name', '--openapi-out', '--output', '--preview-hash', '--workspace'],
   capture: ['--all', '--executable-path', '--filter', '--generate', '--headed', '--headless', '--interactive', '--json', '--name', '--out', '--playwright-path', '--run', '--timeout', '--url', '--wait', '--workspace'],
   'copy-as': ['--collection', '--env', '--environment', '--folder', '--lang', '--request', '--workspace'],
   diagnose: ['--agent', '--json', '--limit', '--offset', '--output', '--run-id', '--suite', '--workspace'],
@@ -33,7 +33,7 @@ const COMMAND_FLAGS: Record<string, readonly string[]> = {
   'generate-ai-config': ['--apply', '--json', '--output', '--preview-hash', '--template', '--tool', '--workspace'],
   'generate-collection': ['--ai', '--assertions', '--base-url', '--collection', '--create-envs', '--curl', '--dry-run', '--env', '--environment', '--from-discovery', '--har', '--json', '--name', '--openapi', '--openapi-spec', '--output', '--path', '--postman', '--workspace'],
   'generate-from-har': ['--assertions', '--collection', '--dry-run', '--har', '--name', '--preview-hash', '--workspace'],
-  'generate-suite': ['--assert-body-schema', '--base-url', '--collection', '--dry-run', '--flow-out', '--json', '--output', '--path', '--preview-hash', '--run', '--workspace'],
+  'generate-suite': ['--assert-body-schema', '--base-url', '--collection', '--dry-run', '--flow-out', '--force', '--json', '--output', '--path', '--preview-hash', '--run', '--workspace'],
   'generate-workflow': ['--collection', '--dry-run', '--json', '--output', '--path', '--preview-hash', '--workspace'],
   generate: [
     '--collection', '--input', '--json', '--no-barrel', '--output', '--overwrite',
@@ -53,13 +53,14 @@ const COMMAND_FLAGS: Record<string, readonly string[]> = {
   'release-notes': ['--from', '--json', '--output', '--path', '--to'],
   review: ['--exit-code', '--json', '--output', '--run-results', '--severity', '--slow-response-ms', '--suite'],
   run: ['--agent', '--all-suites', '--collection', '--concurrency', '--delay', '--detail', '--env', '--environment', '--exit-code', '--folder', '--include', '--iterations', '--json', '--limit', '--offset', '--out', '--output', '--reporter', '--request', '--request-filter', '--stop-on-error', '--suite', '--suite-folder', '--suites', '--var', '--workspace'],
-  schedule: ['--cron', '--dry-run', '--env', '--environment', '--format', '--json', '--mode', '--no-exit-code', '--output', '--policy', '--preview-hash', '--print-cron', '--reporter', '--suite', '--timeout-minutes', '--workspace'],
+  schedule: ['--cron', '--dry-run', '--env', '--environment', '--force', '--format', '--json', '--mode', '--no-exit-code', '--output', '--policy', '--preview-hash', '--print-cron', '--reporter', '--suite', '--timeout-minutes', '--workspace'],
   skills: ['--workspace'],
   'suggest-env': ['--ai', '--apply', '--collection', '--env', '--environment', '--json', '--min-occurrences', '--output', '--preview-hash', '--workspace'],
   'validate-response': ['--body', '--body-file', '--json', '--method', '--output', '--path', '--spec', '--status', '--workspace'],
   view: ['--collection', '--env', '--environment', '--host', '--json', '--open', '--port', '--workspace'],
   completion: [],
   metrics: ['--json', '--workspace'],
+  proposals: ['--dry-run', '--json', '--kind', '--output', '--preview-hash', '--reason', '--state', '--workspace'],
 };
 
 // `check` is a group over the quality commands; accept their flags at the group level.
@@ -169,6 +170,7 @@ const FORMAT_OUTPUT_COMMANDS = new Set([
   'refresh-agents-md', 'ensure-workspace', 'generate-ai-config',
   'generate-ai-agent', 'generate-suite', 'generate-workflow',
   'generate-collection', 'import', 'run', 'check', 'skills', 'inventory',
+  'proposals',
 ]);
 
 const FORMAT_OUTPUT_GENERATE_SUBCOMMANDS = new Set([
@@ -297,13 +299,30 @@ function suggestFlag(unknown: string, allowed: readonly string[]): string | unde
  */
 export type CliProfileName = 'full' | 'read-only' | 'preview-required';
 
-/** Resolve the CLI capability profile (flag overrides the environment variable). */
-export function getCliProfile(rawArgs: string[]): CliProfileName {
-  if (process.env.HTTP_FORGE_CLI_REQUIRE_PREVIEW_HASH === '1') return 'preview-required';
-  const value = optionValue(rawArgs, '--profile') ?? process.env.HTTP_FORGE_CLI_PROFILE;
+/** Narrowest first: a later entry never overrides an earlier one. */
+const PROFILE_NARROWNESS: readonly CliProfileName[] = ['read-only', 'preview-required', 'full'];
+
+function parseCliProfile(value: string | undefined): CliProfileName | undefined {
   if (value === 'read-only' || value === 'readonly') return 'read-only';
   if (value === 'preview-required' || value === 'preview' || value === 'strict') return 'preview-required';
-  return 'full';
+  if (value === 'full') return 'full';
+  return undefined;
+}
+
+/**
+ * Resolve the CLI capability profile. The operator's environment
+ * (HTTP_FORGE_CLI_PROFILE, HTTP_FORGE_CLI_REQUIRE_PREVIEW_HASH) sets the
+ * ceiling; `--profile` can only narrow it, so a caller cannot widen its own
+ * profile with `--profile full`. Profiles guard against mistakes; they are not
+ * a security boundary, since anything with a shell can edit the files directly.
+ */
+export function getCliProfile(rawArgs: string[]): CliProfileName {
+  const fromEnv = process.env.HTTP_FORGE_CLI_REQUIRE_PREVIEW_HASH === '1'
+    ? 'preview-required'
+    : parseCliProfile(process.env.HTTP_FORGE_CLI_PROFILE) ?? 'full';
+  const fromFlag = parseCliProfile(optionValue(rawArgs, '--profile'));
+  if (!fromFlag) return fromEnv;
+  return PROFILE_NARROWNESS.indexOf(fromFlag) < PROFILE_NARROWNESS.indexOf(fromEnv) ? fromFlag : fromEnv;
 }
 
 /**
@@ -357,6 +376,7 @@ export function enforceCliProfile(command: string, rawArgs: string[]): void {
   };
 
   if (command === 'run' || command === 'capture' || command === 'architect') block();
+  if (command === 'proposals' && (sub === 'reject' || (sub === 'apply' && !dry))) block();
   if (command === 'qa' && !dry) block();
   if (command === 'env') {
     if ((sub === 'set' || sub === 'unset' || sub === 'import') && !dry) block();

@@ -4,7 +4,7 @@ const COMMANDS = [
   'run', 'list', 'env', 'generate', 'check', 'import', 'discover', 'inventory',
   'capture', 'docs', 'architect', 'mock', 'view', 'launch', 'schedule', 'mcp',
   'skills', 'init', 'diagnose', 'review', 'qa', 'drift', 'maintain',
-  'validate-response', 'release-notes', 'copy-as', 'help', 'completion',
+  'validate-response', 'release-notes', 'copy-as', 'help', 'completion', 'proposals',
 ];
 
 const COMMON_FLAGS = [

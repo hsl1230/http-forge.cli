@@ -14,6 +14,7 @@
 import * as path from 'path';
 import type { KeyValueEntry } from '@http-forge/core';
 import { previewHashOf } from '../output/preview-hash';
+import { auditCliWrite, findOverwrites, guardOverwrites } from '../output/write-safety';
 import {
     ApiDiscoveryService,
     DiscoveryConfig,
@@ -46,6 +47,7 @@ export async function handleGenerateSuite(args: string[]): Promise<void> {
   let outputFormat: 'json' | 'table' = 'json';
   let workspace = process.env.HTTP_FORGE_WORKSPACE ?? process.cwd();
   let expectedPreviewHash: string | undefined;
+  let force = false;
 
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
@@ -60,6 +62,7 @@ export async function handleGenerateSuite(args: string[]): Promise<void> {
     else if (arg === '--json') outputFormat = 'json';
     else if (arg === '--output' && i + 1 < args.length) outputFormat = args[++i] === 'table' ? 'table' : 'json';
     else if (arg === '--workspace' && i + 1 < args.length) workspace = args[++i];
+    else if (arg === '--force') force = true;
   }
 
   const root = projectPath ?? workspace;
@@ -104,6 +107,7 @@ export async function handleGenerateSuite(args: string[]): Promise<void> {
       endpoints: result.endpoints,
     });
     if (expectedPreviewHash && expectedPreviewHash !== previewHash) {
+      await auditCliWrite(workspace, { tool: 'generate suite', target: col.name, previewHash, expectedPreviewHash }, true);
       console.error('Error: preview hash is stale; the discovered plan changed since the preview. Request a new preview.');
       process.exit(3);
     }
@@ -169,7 +173,9 @@ export async function handleGenerateSuite(args: string[]): Promise<void> {
       name: `${suite.name} flow`,
     });
 
-    if (flowOut) {
+    // --dry-run never writes, including the legacy flow artifact.
+    if (flowOut && !dryRun) {
+      guardOverwrites('generate suite', findOverwrites([{ path: flowOut, content: flowSource }]), force);
       const fs = require('fs');
       fs.mkdirSync(require('path').dirname(flowOut), { recursive: true });
       fs.writeFileSync(flowOut, flowSource, 'utf-8');
@@ -177,6 +183,13 @@ export async function handleGenerateSuite(args: string[]): Promise<void> {
 
     if (!dryRun) {
       await container.testSuite.updateSuite(suite);
+      await auditCliWrite(workspace, {
+        tool: 'generate suite',
+        target: suite.name,
+        previewHash,
+        expectedPreviewHash,
+        summary: `suite ${suite.id}, ${created.length} request(s) in ${col.name}`,
+      });
     }
 
     // ── Phase 2 loop: generate → run against the live server ─────────────
@@ -254,7 +267,8 @@ Options:
   --preview-hash <hash>   Apply only if the discovered plan still matches the preview
   --assert-body-schema    Also assert JSON array response bodies
   --run                   Execute the generated suite against the configured environment after saving
-  --flow-out <path>       Write the legacy .flow.js artifact to this file
+  --flow-out <path>       Write the legacy .flow.js artifact to this file (skipped with --dry-run)
+  --force                 Replace an existing --flow-out file whose content differs
   --format json|table     Output format (default: json)
   --json                  Short for --format json
   --workspace <path>      Workspace folder (default: $HTTP_FORGE_WORKSPACE or cwd)

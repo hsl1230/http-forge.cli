@@ -19,6 +19,8 @@ import {
 } from '@http-forge/core';
 import { createHash } from 'node:crypto';
 import { outputListResult } from '../output/format';
+import { displayValue } from '../output/secret-display';
+import { auditCliWrite } from '../output/write-safety';
 
 export async function handleSuggestEnv(args: string[]): Promise<void> {
   if (args[0] === '--help' || args[0] === '-h') {
@@ -111,7 +113,7 @@ export async function handleSuggestEnv(args: string[]): Promise<void> {
               previewHash,
               suggestions: suggestions.map((s) => ({
                 varName: s.varName,
-                value: s.value.length > 60 ? s.value.slice(0, 60) + '...' : s.value,
+                value: displayValue(s.varName, s.value, 60),
                 reason: s.reason,
                 occurrences: s.occurrences.length,
                 locations: s.occurrences.map((o) => `${o.requestName} [${o.field}]`),
@@ -129,7 +131,7 @@ export async function handleSuggestEnv(args: string[]): Promise<void> {
             varName: `{{${s.varName}}}`,
             reason: s.reason,
             occurrences: s.occurrences.length,
-            value: s.value.length > 40 ? s.value.slice(0, 40) + '...' : s.value,
+            value: displayValue(s.varName, s.value, 40),
           })),
           'table',
           ['varName', 'reason', 'occurrences', 'value']
@@ -138,7 +140,9 @@ export async function handleSuggestEnv(args: string[]): Promise<void> {
       return;
     }
 
+    const audit = { tool: 'suggest-env apply', target: collection.name, previewHash, expectedPreviewHash };
     if (expectedPreviewHash && expectedPreviewHash !== previewHash) {
+      await auditCliWrite(workspace, audit, true);
       console.error('Error: preview hash is stale; suggestions changed since the preview. Request a new preview.');
       process.exit(3);
     }
@@ -171,11 +175,12 @@ export async function handleSuggestEnv(args: string[]): Promise<void> {
       envVars.variables[s.varName] = s.value;
     }
     container.environmentConfig.saveSharedConfig(shared);
+    await auditCliWrite(workspace, { ...audit, summary: `moved ${suggestions.length} value(s) into environment ${targetEnv}` });
 
     const applied = suggestions.map((s) => ({
       varName: s.varName,
       replacements: counts[s.varName] ?? 0,
-      value: s.value.length > 60 ? s.value.slice(0, 60) + '...' : s.value,
+      value: displayValue(s.varName, s.value, 60),
     }));
 
     if (outputFormat === 'json') {

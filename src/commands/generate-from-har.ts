@@ -2,6 +2,7 @@ import * as fs from 'fs';
 import { createNodeContainer } from '@http-forge/core';
 import { importHarContent } from '../services/collection-import-service';
 import { previewHashOf } from '../output/preview-hash';
+import { auditCliWrite } from '../output/write-safety';
 
 export async function handleGenerateFromHar(args: string[]): Promise<void> {
   let workspace = process.cwd();
@@ -56,7 +57,9 @@ Options:
     assertions: generateAssertions,
     workspace,
   });
+  const audit = { tool: 'import collection --har', target: collectionName ?? harPath, previewHash, expectedPreviewHash };
   if (expectedPreviewHash && expectedPreviewHash !== previewHash) {
+    await auditCliWrite(workspace, audit, true);
     console.error('Error: preview hash is stale; the HAR file or options changed since the preview. Request a new preview.');
     process.exit(3);
   }
@@ -74,6 +77,7 @@ Options:
       groupByHost: false,
       dedupe: true,
     });
+    await auditCliWrite(workspace, { ...audit, summary: `created ${result.createdRequestCount} request(s), matched ${result.matchedCount}` });
 
     if (result.matchedCount > 0) {
       console.log(
