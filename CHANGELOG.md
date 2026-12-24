@@ -5,20 +5,38 @@ All notable changes to @http-forge/cli will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-
-## Unreleased
-
-### Changed
-
-- **`env set` no longer echoes the value** in previews, results or `--agent` output; it reports `value: "(set)"`. Secret-looking values detected by `import collection --curl` and `suggest-env` are shown as `(hidden, N chars)`.
-- **Preview hashes cover the target's current state**, not just the arguments: the env value being replaced (`env set`/`unset`, `import env`) and the files being written (`schedule`, `docs`). A change made after the preview makes the apply stale (exit 3).
-- **`check drift` exits 3 when the project is stale** (was 0).
-- **`HTTP_FORGE_CLI_PROFILE` is a ceiling:** `--profile` can only narrow it, so `--profile full` no longer lifts a read-only environment profile.
+## 1.3.0 - 2026-12-19
 
 ### Added
 
 - `--force` for `schedule`, `architect --apply` and `generate suite --flow-out`: they now refuse (exit 3) to replace an existing file whose content differs.
 - `check diagnose` now reports `cascadeGroups` (failures downstream of a failed request whose `{{variable}}` they use) and `flaky` evidence (failures that alternated across at least three comparable runs), as JSON fields, warnings and table sections. Failures are never hidden.
+- Canonical CLI command groups: `generate <collection|suite|workflow|client|docs|ai-agent|ai-config>`, `check <qa|review|diagnose|drift|maintain|response>`, `env <list|get|set|unset|import|suggest>`, `list skills`, and `help [command]`.
+- Shell completion script command: `http-forge completion <bash|zsh|fish>`.
+- `--json` summaries for `capture`, `docs`, `init`, `schedule`, `view`, `launch` (viewer startup), and `generate client`.
+- `--preview-hash` binding for `generate ai-agent`, `generate ai-config`, and `suggest-env`/`env suggest`, joining `env set`/`env unset`.
+- Shared redacted/bounded `--agent` envelope for `run` (with `--detail`, `--offset`, `--limit`), extended to other machine-readable commands.
+- Unified CLI contract: unknown long flags are rejected with exit code 2 and "did you mean" hints; `--format`, `--out`, `--json`, `--help`, `--version`, and `--workspace` aliases are normalized centrally.
+- Legacy top-level commands and flags (`generate-suite`, `generate-workflow`, `generate-collection`, `refresh-agents-md`, `generate-ai-agent`, `generate-ai-config`, `generate-from-har`, `qa`, `review`, `diagnose`, `drift`, `maintain`, `validate-response`, `suggest-env`, `env list`, `skills list`, `--output`, `--refresh`, `--openapi-spec`, `--flow-out`) remain supported with deprecation warnings; main help lists them in a `DEPRECATED ALIASES` block and marks each legacy section with its canonical replacement.
+- Standardized exit codes: `0` success, `1` runtime error, `2` usage/config error, `3` check/gate failure (assertions, review findings, drift, stale preview).
+- TTY-aware default output format for commands that support `json`/`table` (terminal: table; piped: json).
+- Added CLI contract test script (`npm test`) covering help groups, unknown flags, deprecation warnings, aliases, JSON output, preview hashes, stale-preview rejection, and shell completion.
+- `--agent` now wraps JSON output from read/check/write commands in the shared `{status, summary, data, artifacts, warnings, truncated, nextActions}` envelope with boundary redaction, `--detail summary|full`, and the 64 KiB budget; `run`/`diagnose` keep their native agent output.
+- `--preview-hash` binding now covers `architect` (cached reviewed design package; apply does not call the AI provider again), `generate collection|suite|workflow` (hash of the discovered/generation plan), `import collection`, `import env`/`env import`, `docs`, `init`, `schedule`, and `generate-from-har`; stale hashes exit 3 before writes.
+- Added `--profile read-only` / `HTTP_FORCE_CLI_PROFILE=read-only`, which blocks mutating commands while allowing reads, previews, and `--dry-run`/`--check` flows.
+- Added `--profile preview-required` / `HTTP_FORCE_CLI_REQUIRE_PREVIEW_HASH=1`, which requires `--preview-hash` only for non-deterministic apply flows (`architect --apply`, AI-based `suggest-env`/`env suggest --apply`); deterministic imports/import-like and generated commands remain direct-write. Audited command/subcommand classification in `cli-reference.md`.
+- Added `http-forge metrics` to read local opt-in AI-loop counts from `.http-forge/metrics/ai-loop.json`; recording remains behind `HTTP_FORCE_AI_METRICS=1` and contains counts only.
+
+### Changed
+
+- Updated `@http-forge/core` dependency to `^1.3.0`.
+- Expanded CLI reference/README documentation for the new validation and maintenance commands.
+
+### Fixed
+
+- `diagnose` rejects unknown options/arguments with a clear error and exit code 2 instead of silently ignoring them.
+
+## 1.2.3 - 2026-12-16
 - `proposals` command: `list`, `get` and `reject` the proposals MCP tools record, and `apply` a structural improvement after a `--dry-run` preview (diff + `previewHash`; stale or modified proposals exit 3). Assertion repairs stay MCP-only.
 - CLI writes are appended to `.http-forge/audit/mutations.jsonl` with `source: "cli"` (applied and stale-rejected; tool, target, hashes and summary, never values).
 
