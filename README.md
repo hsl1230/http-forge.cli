@@ -105,12 +105,23 @@ http-forge generate-collection --from-discovery --path ./backend --collection "M
 # Run a QA gate with AI-written assertion suggestions
 http-forge qa --path ./backend --collection "My API" --base-url http://localhost:3000 --ai-assertions
 
+# Explain failures of a saved run: likely cascades and flaky evidence included (exit 3 when failures found)
+http-forge check diagnose --run-id <run-id> --agent
+
+# Review proposals recorded by MCP tools; apply a structural one only from its preview
+http-forge proposals list --state pending
+http-forge proposals apply <id> --dry-run --json        # diff + previewHash
+http-forge proposals apply <id> --preview-hash <hash>
+http-forge proposals reject <id> --reason "not needed"
+
 # Generate AI agent guide and tool-specific shims
 http-forge refresh-agents-md --apply
 http-forge generate-ai-config --tool all --apply
 ```
 
 Add `--agent` to any `run` mode (`request`, `collection`, `folder`, `suite`) for the shared redacted, byte-bounded agent envelope (`status`, `summary`, `data`, `artifacts`, `warnings`, `truncated`, `nextActions`). Use `--detail summary|full`, `--offset`, and `--limit` to control payload size and page failed requests.
+
+Write safety: `HTTP_FORGE_CLI_PROFILE` is a ceiling that `--profile` can only narrow; a `previewHash` covers the target's current state, so a change made after the preview exits 3; existing files are not overwritten without `--force`; `env set` never echoes the value; and CLI writes are recorded in `.http-forge/audit/mutations.jsonl`. Details: [Command groups and conventions](docs/cli-reference.md#command-groups-and-conventions).
 
 Canonical groups are `generate <collection|suite|workflow|client|docs|ai-agent|ai-config>`, `check <qa|review|diagnose|drift|maintain|response>`, `env <list|get|set|unset|import|suggest>`, and `import <collection|env>`. Legacy top-level commands remain as deprecated aliases. Run `http-forge help <command>` for details; exit codes are `0` success, `1` runtime error, `2` usage/config error, `3` check/gate failure. Shell completion is available via `http-forge completion <bash|zsh|fish>`, and preview-first writers return a `previewHash` for `--preview-hash` apply binding. Capability profiles: `--profile read-only` blocks writes, while `--profile preview-required` requires `--preview-hash` only for non-deterministic apply flows; deterministic imports and generators remain direct-write.
 
