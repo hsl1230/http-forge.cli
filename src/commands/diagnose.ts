@@ -2,12 +2,16 @@
 
 import {
   buildResultFileName,
+  buildRunCascadeGroups,
   buildRunFailureClusters,
   buildRunFailureEvidencePage,
+  classifyFlakyRequests,
   classifyRunFailures,
   createNodeContainer,
   ResultStorageService,
   type FullResultDetails,
+  type RunCascadeGroup,
+  type RunFailureClassification,
   type RunDiagnosticResult,
   type RunFailureEvidenceInput,
   type TestSuite,
@@ -25,6 +29,44 @@ interface DiagnoseOptions {
 }
 
 const MAX_FAILURES = 50;
+
+interface FlakyFailureEvidence {
+  requestId: string;
+  requestName: string;
+  comparableRuns: number;
+  transitions: number;
+  outcomes: Array<'passed' | 'failed' | 'unknown'>;
+  runIds: string[];
+  reason: string;
+}
+
+/**
+ * Flaky evidence for the requests that failed in this run. Core keys
+ * per-request run stats by request id, so its `requestName` field holds the id;
+ * the display name comes from the run's own request stats.
+ */
+async function flakyEvidenceFor(
+  storage: ResultStorageService,
+  suiteId: string,
+  manifest: Awaited<ReturnType<ResultStorageService['getManifest']>>,
+  classifications: RunFailureClassification[],
+): Promise<FlakyFailureEvidence[]> {
+  const failedIds = new Set(classifications.map((c) => c.requestId));
+  const flaky = classifyFlakyRequests(await storage.listRuns(suiteId));
+  return flaky
+    .filter((entry) => failedIds.has(entry.requestName) && entry.runIds.includes(manifest.runId))
+    .map((entry) => ({
+      requestId: entry.requestName,
+      requestName: manifest.requestStats?.[entry.requestName]?.name
+        ?? classifications.find((c) => c.requestId === entry.requestName)?.requestName
+        ?? entry.requestName,
+      comparableRuns: entry.comparableRuns,
+      transitions: entry.transitions,
+      outcomes: entry.outcomes,
+      runIds: entry.runIds,
+      reason: entry.reason,
+    }));
+}
 
 function parseOptions(args: string[]): DiagnoseOptions {
   const options: DiagnoseOptions = {
@@ -120,6 +162,7 @@ async function findRun(
 }
 
 async function buildDiagnosis(
+  container: ReturnType<typeof createNodeContainer>,
   suite: TestSuite,
   manifest: Awaited<ReturnType<ResultStorageService['getManifest']>>,
   storage: ResultStorageService,
@@ -155,6 +198,38 @@ async function buildDiagnosis(
     if (evidence) evidenceIdByRequest.set(`${detail.requestId}\u0000${detail.iteration}`, evidence.evidenceId);
   });
   const hasMore = offset + shownSummaries.length < manifest.stats.failed;
+
+  // Cascades and flaky evidence are additive: they never hide a failure, and a
+  // problem computing them never fails the diagnosis.
+  const warnings: string[] = [];
+  let cascadeGroups: RunCascadeGroup[] = [];
+  try {
+    const evidenceIdByFailure = new Map<string, string[]>();
+    for (const [key, id] of evidenceIdByRequest) evidenceIdByFailure.set(key, [id]);
+    cascadeGroups = buildRunCascadeGroups({
+      results: details.map(toDiagnosticInput),
+      classifications,
+      suite,
+      collections: container.collection,
+      evidenceIdByFailure,
+    });
+  } catch (error) {
+    warnings.push(`Cascade grouping skipped: ${error instanceof Error ? error.message : String(error)}`);
+  }
+  let flaky: FlakyFailureEvidence[] = [];
+  try {
+    flaky = await flakyEvidenceFor(storage, suite.id, manifest, classifications);
+  } catch (error) {
+    warnings.push(`Flaky-history check skipped: ${error instanceof Error ? error.message : String(error)}`);
+  }
+  if (cascadeGroups.length > 0) {
+    const downstream = cascadeGroups.reduce((sum, group) => sum + group.members.length, 0);
+    warnings.push(`${downstream} failure(s) look downstream of ${cascadeGroups.length} upstream failure(s); fix the root request first.`);
+  }
+  for (const entry of flaky) {
+    warnings.push(`${entry.requestName} looks flaky: ${entry.reason} Re-run before changing assertions.`);
+  }
+  const flakyIds = new Set(flaky.map((entry) => entry.requestId));
   return {
     suite: { id: suite.id, name: suite.name },
     runId: manifest.runId,
@@ -169,7 +244,13 @@ async function buildDiagnosis(
       offset,
     },
     clusters: buildRunFailureClusters(classifications, evidenceIdByRequest),
-    diagnoses: classifications,
+    cascadeGroups,
+    flaky,
+    diagnoses: classifications.map((classification) => ({
+      ...classification,
+      ...(flakyIds.has(classification.requestId) ? { flaky: true } : {}),
+    })),
+    warnings,
     truncated: hasMore || evidencePage.truncated,
     nextActions: hasMore ? [{
       command: `http-forge check diagnose --run-id ${manifest.runId} --suite ${suite.id} --offset ${offset + shownSummaries.length} --limit ${limit} --agent`,
@@ -190,6 +271,20 @@ function renderTable(result: Awaited<ReturnType<typeof buildDiagnosis>>): string
       lines.push(`  - ${request.requestName} (iteration ${request.iteration}) [${request.evidenceIds.join(', ')}]`);
     }
   }
+  if (result.cascadeGroups.length > 0) {
+    lines.push('', 'Likely cascades (fix the root first; every failure is still listed above):');
+    for (const group of result.cascadeGroups) {
+      const vars = [...new Set(group.dependencies.map((dep) => `{{${dep.variable}}}`))].join(', ');
+      lines.push(`  ${group.rootRequestName} (${group.rootCategory}, ${group.confidence} confidence) -> ${group.members.map((m) => m.requestName).join(', ')}`);
+      lines.push(`    via ${vars}`);
+    }
+  }
+  if (result.flaky.length > 0) {
+    lines.push('', 'Flaky evidence (re-run before changing assertions):');
+    for (const entry of result.flaky) {
+      lines.push(`  ${entry.requestName}: ${entry.outcomes.join(' ')} - ${entry.reason}`);
+    }
+  }
   if (result.truncated) lines.push('', `Truncated: ${result.evidencePage.shown} of ${result.evidencePage.total} failures shown.`);
   return lines.join('\n');
 }
@@ -208,6 +303,10 @@ function printUsage(): void {
     '  --json              Short for --format json',
     '  --agent             Emit structured JSON for agent/CI consumption',
     '  --help              Show this help',
+    '',
+    'Besides per-failure categories, the result lists likely cascades (a failed request whose',
+    '{{variable}} a later failed request uses) and flaky evidence (a failed request whose outcome',
+    'alternated across at least three comparable runs). Neither hides a failure.',
     '',
     'Exit codes: 0 no failed requests; 2 invalid arguments or missing run; 3 failures diagnosed.',
   ].join('\n') + '\n');
@@ -233,7 +332,7 @@ export async function handleDiagnose(args: string[]): Promise<void> {
   const container = createNodeContainer(options.workspace);
   try {
     const { suite, manifest, storage } = await findRun(container, options.suite, options.runId);
-    const result = await buildDiagnosis(suite, manifest, storage, options.offset, options.limit);
+    const result = await buildDiagnosis(container, suite, manifest, storage, options.offset, options.limit);
     process.stdout.write(options.output === 'json'
       ? `${JSON.stringify(result, null, 2)}\n`
       : `${renderTable(result)}\n`);

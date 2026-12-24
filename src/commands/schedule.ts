@@ -10,7 +10,13 @@
 
 import * as fs from 'fs';
 import * as path from 'path';
-import { previewHashOf } from '../output/preview-hash';
+import { fileStateOf, previewHashOf } from '../output/preview-hash';
+import { auditCliWrite, findOverwrites, guardOverwrites } from '../output/write-safety';
+
+/** Audit only inside an existing HTTP Forge workspace; schedule never creates one. */
+async function auditSchedule(workspace: string, entry: Parameters<typeof auditCliWrite>[1], rejected = false): Promise<void> {
+  if (fs.existsSync(path.join(workspace, '.http-forge'))) await auditCliWrite(workspace, entry, rejected);
+}
 
 export async function handleSchedule(args: string[]): Promise<void> {
   if (args[0] === '--help' || args[0] === '-h') {
@@ -34,6 +40,7 @@ export async function handleSchedule(args: string[]): Promise<void> {
   let jsonOutput = false;
   let dryRun = false;
   let expectedPreviewHash: string | undefined;
+  let force = false;
 
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
@@ -76,6 +83,8 @@ export async function handleSchedule(args: string[]): Promise<void> {
       dryRun = true;
     } else if (arg === '--preview-hash' && i + 1 < args.length) {
       expectedPreviewHash = args[++i];
+    } else if (arg === '--force') {
+      force = true;
     }
   }
 
@@ -95,8 +104,12 @@ export async function handleSchedule(args: string[]): Promise<void> {
       cron,
       timeoutMinutes,
       yaml,
+      existing: fileStateOf([outPath]),
     });
+    const overwrites = findOverwrites([{ path: outPath, content: yaml }]);
+    const audit = { tool: 'schedule', target: outPath, previewHash, expectedPreviewHash };
     if (expectedPreviewHash && expectedPreviewHash !== previewHash) {
+      await auditSchedule(workspace, audit, true);
       console.error('Error: preview hash is stale; the generated workflow changed since the preview. Request a new preview.');
       process.exit(3);
     }
@@ -111,18 +124,21 @@ export async function handleSchedule(args: string[]): Promise<void> {
           cron,
           timeoutMinutes,
           previewHash,
+          overwrites,
           content: yaml,
         }, null, 2) + '\n');
       } else {
-        console.log(`[dry-run] Would write maintenance workflow to: ${outPath}`);
+        console.log(`[dry-run] Would write maintenance workflow to: ${outPath}${overwrites.length ? ' (replaces an existing file; needs --force)' : ''}`);
         console.log(`previewHash: ${previewHash}`);
         console.log(yaml);
       }
       return;
     }
+    guardOverwrites('schedule', overwrites, force);
     const dir = path.dirname(outPath);
     if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(outPath, yaml, 'utf8');
+    await auditSchedule(workspace, { ...audit, summary: overwrites.length ? 'replaced maintenance workflow' : 'wrote maintenance workflow' });
     if (jsonOutput) {
       process.stdout.write(JSON.stringify({
         mode: 'maintenance',
@@ -169,8 +185,13 @@ export async function handleSchedule(args: string[]): Promise<void> {
     workflowPath,
     workflowYaml,
     cronEntry: cronCmd,
+    existing: workflowPath ? fileStateOf([workflowPath]) : {},
   });
+  const overwrites = workflowPath && workflowYaml
+    ? findOverwrites([{ path: workflowPath, content: workflowYaml }])
+    : [];
   if (expectedPreviewHash && expectedPreviewHash !== previewHash) {
+    await auditSchedule(workspace, { tool: 'schedule', target: workflowPath ?? suite, previewHash, expectedPreviewHash }, true);
     console.error('Error: preview hash is stale; the generated workflow changed since the preview. Request a new preview.');
     process.exit(3);
   }
@@ -187,6 +208,7 @@ export async function handleSchedule(args: string[]): Promise<void> {
         workflow: workflowPath,
         cronEntry: cronCmd,
         previewHash,
+        overwrites,
         content: workflowYaml,
       }, null, 2) + '\n');
     } else {
@@ -194,13 +216,14 @@ export async function handleSchedule(args: string[]): Promise<void> {
         console.log('\n# Cron entry (add to crontab -e):');
         console.log(cronCmd);
       }
-      if (workflowPath) console.log(`\n[dry-run] Would write workflow to: ${workflowPath}`);
+      if (workflowPath) console.log(`\n[dry-run] Would write workflow to: ${workflowPath}${overwrites.length ? ' (replaces an existing file; needs --force)' : ''}`);
       console.log(`previewHash: ${previewHash}`);
       if (workflowYaml) console.log(workflowYaml);
     }
     return;
   }
 
+  guardOverwrites('schedule', overwrites, force);
   if (cronCmd && !jsonOutput) {
     console.log('\n# Cron entry (add to crontab -e):');
     console.log(cronCmd);
@@ -209,6 +232,7 @@ export async function handleSchedule(args: string[]): Promise<void> {
     const dir = path.dirname(workflowPath);
     if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(workflowPath, workflowYaml, 'utf8');
+    await auditSchedule(workspace, { tool: 'schedule', target: workflowPath, previewHash, expectedPreviewHash, summary: overwrites.length ? 'replaced suite workflow' : 'wrote suite workflow' });
     if (!jsonOutput) {
       console.log(`\nGitHub Actions workflow written to: ${workflowPath}`);
       console.log(`\nNext steps:`);
@@ -385,8 +409,11 @@ Options:
   --timeout-minutes <n>      Job timeout for maintenance mode (default: 30)
   --print-cron               Print a cron entry to stdout (alias for --format cron)
   --dry-run                  Preview the workflow and print previewHash without writing
-  --preview-hash <hash>      Apply only if the generated workflow still matches the preview
+  --preview-hash <hash>      Apply only if the workflow and the file it replaces still match the preview
+  --force                    Replace an existing workflow file whose content differs
   --workspace <path>         Workspace folder (default: \$HTTP_FORGE_WORKSPACE or cwd)
+
+Exit codes: 0 written/previewed, 2 usage error, 3 stale preview or existing file (use --force).
 
 Examples:
   # Generate a GitHub Actions workflow

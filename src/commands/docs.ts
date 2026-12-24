@@ -15,7 +15,8 @@ import {
 } from '@http-forge/core';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { previewHashOf } from '../output/preview-hash';
+import { fileStateOf, previewHashOf } from '../output/preview-hash';
+import { findOverwrites } from '../output/write-safety';
 
 interface DocsArgs {
   collectionRef?: string;
@@ -97,10 +98,13 @@ export async function handleDocs(args: string[]): Promise<void> {
       process.cwd(),
       parsed.out ?? path.join('.http-forge', 'docs', slug(collection.name)),
     );
+    const planned = bundle.files.map((file) => ({ path: path.join(outDir, file.path), content: file.content }));
+    // Bind the preview to the files it replaces as well as the generated content.
     const previewHash = previewHashOf({
       command: 'docs',
       outDir,
       files: bundle.files.map((file) => ({ path: file.path, content: file.content })),
+      existing: fileStateOf(planned.map((file) => file.path)),
     });
     if (parsed.previewHash && parsed.previewHash !== previewHash) {
       console.error('Error: preview hash is stale; the generated docs changed since the preview. Request a new preview.');
@@ -153,10 +157,11 @@ export async function handleDocs(args: string[]): Promise<void> {
           collection: collection.name,
           outDir,
           files: bundle.files.map((file) => file.path),
+          replaces: findOverwrites(planned),
           previewHash,
         }, null, 2) + '\n');
       } else {
-        console.log(`[dry-run] Would write ${bundle.files.length} file(s) to ${outDir}`);
+        console.log(`[dry-run] Would write ${bundle.files.length} file(s) to ${outDir} (${findOverwrites(planned).length} replace existing files)`);
         console.log(`  previewHash: ${previewHash}`);
       }
       return;
@@ -203,7 +208,7 @@ Options:
   --generated-at <iso>  Optional generation timestamp shown in the footer
   --check               Verify generated docs are current without writing (CI; exit 3 if stale)
   --dry-run             Preview the generated docs and print previewHash without writing
-  --preview-hash <hash> Apply only if the generated docs still match the preview
+  --preview-hash <hash> Apply only if the generated docs and the files they replace still match the preview
   --json                Emit a machine-readable summary
   --workspace <path>    Workspace folder (default: \$HTTP_FORGE_WORKSPACE or cwd)
   -h, --help            Show this help

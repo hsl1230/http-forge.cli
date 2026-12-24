@@ -46,7 +46,8 @@ import {
   handleMockServer,
   handleSkills,
   handleCompletion,
-  handleMetrics
+  handleMetrics,
+  handleProposals
 } from './commands';
 
 import { enforceCliProfile, enforcePreviewRequirement, normalizeCliArgs, validateCliArgs, warnDeprecated } from './output/cli-contract';
@@ -184,6 +185,10 @@ export async function main(): Promise<void> {
 
       case 'metrics':
         await handleMetrics(subArgs);
+        break;
+
+      case 'proposals':
+        await handleProposals(subArgs);
         break;
 
       case 'import': {
@@ -595,6 +600,7 @@ Examples:
     'generate-workflow': handleGenerateWorkflow,
     completion: handleCompletion,
     metrics: handleMetrics,
+    proposals: handleProposals,
   };
   const handler = commandHelp[target];
   if (!handler) {
@@ -929,11 +935,15 @@ GLOBAL OPTIONS:
   --detail summary|full  Agent envelope detail (default: summary)
   --profile <name>    Capability profile: full | read-only | preview-required
                       (read-only blocks writes; preview-required requires
-                      --preview-hash only for non-deterministic apply flows)
+                      --preview-hash only for non-deterministic apply flows).
+                      HTTP_FORGE_CLI_PROFILE sets the ceiling; --profile can
+                      only narrow it. A guardrail, not a security boundary.
+  --force             Replace existing files whose content differs (write commands)
   --help, -h          Show help for a command; also "http-forge help <command>"
 
 EXIT CODES:
-  0 success | 1 runtime error | 2 usage/config error | 3 check/gate failed
+  0 success | 1 runtime error | 2 usage/config error
+  3 check/gate failed (including a stale --preview-hash or a refused overwrite)
 
 COMMANDS:
   generate <type>         Generate collections, suites, clients, docs or AI shims
@@ -944,6 +954,7 @@ COMMANDS:
   help [command]          Show general or command-specific help
   completion <shell>      Print bash/zsh/fish completion script
   metrics                 Show local opt-in AI-loop counts
+  proposals <action>      Review AI proposals: list, get, reject, apply (structural)
 
   DEPRECATED ALIASES (still work, but print a warning; use the canonical form):
     generate-collection      -> generate collection

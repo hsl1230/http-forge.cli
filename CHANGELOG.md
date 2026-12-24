@@ -6,6 +6,25 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## Unreleased
+
+### Changed
+
+- **`env set` no longer echoes the value** in previews, results or `--agent` output; it reports `value: "(set)"`. Secret-looking values detected by `import collection --curl` and `suggest-env` are shown as `(hidden, N chars)`.
+- **Preview hashes cover the target's current state**, not just the arguments: the env value being replaced (`env set`/`unset`, `import env`) and the files being written (`schedule`, `docs`). A change made after the preview makes the apply stale (exit 3).
+- **`check drift` exits 3 when the project is stale** (was 0).
+- **`HTTP_FORGE_CLI_PROFILE` is a ceiling:** `--profile` can only narrow it, so `--profile full` no longer lifts a read-only environment profile.
+
+### Added
+
+- `--force` for `schedule`, `architect --apply` and `generate suite --flow-out`: they now refuse (exit 3) to replace an existing file whose content differs.
+- `check diagnose` now reports `cascadeGroups` (failures downstream of a failed request whose `{{variable}}` they use) and `flaky` evidence (failures that alternated across at least three comparable runs), as JSON fields, warnings and table sections. Failures are never hidden.
+- `proposals` command: `list`, `get` and `reject` the proposals MCP tools record, and `apply` a structural improvement after a `--dry-run` preview (diff + `previewHash`; stale or modified proposals exit 3). Assertion repairs stay MCP-only.
+- CLI writes are appended to `.http-forge/audit/mutations.jsonl` with `source: "cli"` (applied and stale-rejected; tool, target, hashes and summary, never values).
+
+### Fixed
+
+- `generate suite --dry-run --flow-out` wrote the flow file during a dry run.
 ## 1.3.0 - 2026-12-19
 
 ### Added
@@ -26,8 +45,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Added CLI contract test script (`npm test`) covering help groups, unknown flags, deprecation warnings, aliases, JSON output, preview hashes, stale-preview rejection, and shell completion.
 - `--agent` now wraps JSON output from read/check/write commands in the shared `{status, summary, data, artifacts, warnings, truncated, nextActions}` envelope with boundary redaction, `--detail summary|full`, and the 64 KiB budget; `run`/`diagnose` keep their native agent output.
 - `--preview-hash` binding now covers `architect` (cached reviewed design package; apply does not call the AI provider again), `generate collection|suite|workflow` (hash of the discovered/generation plan), `import collection`, `import env`/`env import`, `docs`, `init`, `schedule`, and `generate-from-har`; stale hashes exit 3 before writes.
-- Added `--profile read-only` / `HTTP_FORCE_CLI_PROFILE=read-only`, which blocks mutating commands while allowing reads, previews, and `--dry-run`/`--check` flows.
-- Added `--profile preview-required` / `HTTP_FORCE_CLI_REQUIRE_PREVIEW_HASH=1`, which requires `--preview-hash` only for non-deterministic apply flows (`architect --apply`, AI-based `suggest-env`/`env suggest --apply`); deterministic imports/import-like and generated commands remain direct-write. Audited command/subcommand classification in `cli-reference.md`.
+- Added `--profile read-only` / `HTTP_FORGE_CLI_PROFILE=read-only`, which blocks mutating commands while allowing reads, previews, and `--dry-run`/`--check` flows.
+- Added `--profile preview-required` / `HTTP_FORGE_CLI_REQUIRE_PREVIEW_HASH=1`, which requires `--preview-hash` only for non-deterministic apply flows (`architect --apply`, AI-based `suggest-env`/`env suggest --apply`); deterministic imports/import-like and generated commands remain direct-write. Audited command/subcommand classification in `cli-reference.md`.
 - Added `http-forge metrics` to read local opt-in AI-loop counts from `.http-forge/metrics/ai-loop.json`; recording remains behind `HTTP_FORCE_AI_METRICS=1` and contains counts only.
 
 ### Changed

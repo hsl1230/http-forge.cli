@@ -26,6 +26,7 @@ import {
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { previewHashOf } from '../output/preview-hash';
+import { auditCliWrite, findOverwrites, guardOverwrites } from '../output/write-safety';
 
 export async function handleArchitect(args: string[]): Promise<void> {
   if (args[0] === '--help' || args[0] === '-h') {
@@ -49,6 +50,7 @@ export async function handleArchitect(args: string[]): Promise<void> {
   let outputFormat: 'json' | 'table' = 'json';
   let workspace = process.env.HTTP_FORGE_WORKSPACE ?? process.cwd();
   let expectedPreviewHash: string | undefined;
+  let force = false;
 
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
@@ -63,6 +65,7 @@ export async function handleArchitect(args: string[]): Promise<void> {
     else if (arg === '--json') outputFormat = 'json';
     else if (arg === '--output' && i + 1 < args.length) outputFormat = args[++i] === 'table' ? 'table' : 'json';
     else if (arg === '--workspace' && i + 1 < args.length) workspace = args[++i];
+    else if (arg === '--force') force = true;
   }
 
   if (expectedPreviewHash && !apply) {
@@ -85,6 +88,7 @@ export async function handleArchitect(args: string[]): Promise<void> {
       }
       const cached = JSON.parse(fs.readFileSync(previewFile, 'utf-8')) as Awaited<ReturnType<ApiArchitectService['designFromIntent']>>;
       if (previewHashOf(cached) !== expectedPreviewHash) {
+        await auditCliWrite(workspace, { tool: 'architect apply', target: intent, expectedPreviewHash }, true);
         console.error('Error: preview package hash is stale or corrupted. Request a new preview.');
         process.exit(3);
       }
@@ -129,7 +133,21 @@ export async function handleArchitect(args: string[]): Promise<void> {
     }
 
     if (apply) {
+      // Byproduct files may already exist (e.g. a maintained OpenAPI spec): refuse to replace them without --force.
+      const planned = [
+        ...(flowOut ? [{ path: flowOut, content: result.flow }] : []),
+        ...(docsOut ? [{ path: docsOut, content: result.docs }] : []),
+        ...(openapiOut ? [{ path: openapiOut, content: result.openapi }] : []),
+      ];
+      guardOverwrites('architect', findOverwrites(planned), force);
       await container.testSuite.updateSuite(result.suite);
+      await auditCliWrite(workspace, {
+        tool: 'architect apply',
+        target: result.suite.name,
+        previewHash: expectedPreviewHash,
+        expectedPreviewHash,
+        summary: `suite ${result.suite.id}, ${planned.length} byproduct file(s)`,
+      });
 
       const mkdir = (file: string) => fs.mkdirSync(path.dirname(file), { recursive: true });
       if (flowOut) {
@@ -228,6 +246,7 @@ Options:
   --flow-out <path>       Write the legacy .flow.js artifact (requires --apply)
   --docs-out <path>       Write the generated markdown docs (requires --apply)
   --openapi-out <path>    Write the round-trip OpenAPI document (requires --apply)
+  --force                 Replace existing --flow-out/--docs-out/--openapi-out files whose content differs
   --format json|table     Output format (default: json)
   --json                  Short for --format json
   --workspace <path>      Workspace folder (default: $HTTP_FORGE_WORKSPACE or cwd)

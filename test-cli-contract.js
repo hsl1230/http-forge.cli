@@ -269,6 +269,164 @@ try {
     env: { HTTP_FORGE_CLI_PROFILE: 'read-only' },
   });
   check('read-only profile blocks init', result.status === 2, result.stderr);
+  result = run(['env', 'set', 'dev', 'READONLY_TEST', 'value', '--profile', 'full', '--workspace', tmp], {
+    env: { HTTP_FORGE_CLI_PROFILE: 'read-only' },
+  });
+  check('--profile cannot widen the environment profile ceiling',
+    result.status === 2
+      && !run(['env', 'get', 'dev', '--json', '--workspace', tmp]).stdout.includes('READONLY_TEST'),
+    `status=${result.status} stderr=${result.stderr}`);
+
+  // -- Secrets are never echoed by env writes --------------------------------
+  const secretPreview = run(['env', 'set', 'dev', 'SECRET_ECHO', 'hunter2-secret', '--dry-run', '--workspace', tmp]);
+  const secretApply = run(['env', 'set', 'dev', 'SECRET_ECHO', 'hunter2-secret', '--workspace', tmp]);
+  const secretAgent = run(['env', 'set', 'dev', 'SECRET_ECHO', 'hunter2-secret', '--agent', '--workspace', tmp]);
+  check('env set never echoes the value (preview, apply, --agent)',
+    [secretPreview, secretApply, secretAgent].every((r) => r.status === 0 && !(r.stdout + r.stderr).includes('hunter2-secret'))
+    && json(secretPreview)?.value === '(set)' && json(secretApply)?.value === '(set)',
+    secretPreview.stdout + secretApply.stdout + secretAgent.stdout);
+
+  // -- Preview hashes cover the target's current state -----------------------
+  const statePreview = json(run(['env', 'set', 'dev', 'STATE_TEST', 'a', '--dry-run', '--workspace', tmp]));
+  run(['env', 'set', 'dev', 'STATE_TEST', 'changed-by-someone-else', '--workspace', tmp]);
+  result = run(['env', 'set', 'dev', 'STATE_TEST', 'a', '--preview-hash', statePreview?.previewHash ?? '', '--workspace', tmp]);
+  check('env set preview goes stale when the current value changes',
+    result.status === 3 && result.stderr.includes('preview hash is stale'),
+    `status=${result.status} stderr=${result.stderr}`);
+
+  // -- CLI writes land in the shared audit trail -----------------------------
+  const auditFile = path.join(tmp, '.http-forge', 'audit', 'mutations.jsonl');
+  const auditLines = fs.existsSync(auditFile)
+    ? fs.readFileSync(auditFile, 'utf-8').trim().split('\n').map((line) => JSON.parse(line))
+    : [];
+  check('CLI writes are audited with source "cli" and no values',
+    auditLines.some((e) => e.source === 'cli' && e.type === 'apply' && e.tool === 'env set' && e.target === 'dev/SECRET_ECHO')
+    && auditLines.some((e) => e.source === 'cli' && e.type === 'apply_rejected' && e.reason === 'stale-preview')
+    && !fs.readFileSync(auditFile, 'utf-8').includes('hunter2-secret'),
+    auditLines.slice(-3).map((e) => JSON.stringify(e)).join('\n'));
+
+  // -- Overwrites need --force -----------------------------------------------
+  const workflowFile = path.join(tmp, 'workflows', 'smoke.yml');
+  result = run(['schedule', '--suite', 'smoke', '--out', workflowFile, '--workspace', tmp, '--json']);
+  check('schedule writes a new workflow without --force', result.status === 0 && fs.existsSync(workflowFile), result.stderr);
+  fs.writeFileSync(workflowFile, '# hand edited\n', 'utf-8');
+  result = run(['schedule', '--suite', 'smoke', '--out', workflowFile, '--workspace', tmp, '--json']);
+  check('schedule refuses to replace a different existing file without --force (exit 3)',
+    result.status === 3 && fs.readFileSync(workflowFile, 'utf-8') === '# hand edited\n',
+    `status=${result.status} stderr=${result.stderr}`);
+  result = run(['schedule', '--suite', 'smoke', '--out', workflowFile, '--workspace', tmp, '--json', '--force']);
+  check('schedule replaces the file with --force',
+    result.status === 0 && fs.readFileSync(workflowFile, 'utf-8') !== '# hand edited\n',
+    result.stderr);
+
+  // -- Diagnose: cascades and flaky evidence on real persisted runs ------------
+  const diagWorkspace = path.join(tmp, 'diagnose');
+  fs.mkdirSync(diagWorkspace);
+  run(['init', '--workspace', diagWorkspace, '--json']);
+  const fixtureRun = spawnSync(process.execPath, [path.join(__dirname, 'test-fixtures.js'), 'diagnose', diagWorkspace], { encoding: 'utf-8' });
+  const diagIds = (() => { try { return JSON.parse(fixtureRun.stdout); } catch { return undefined; } })();
+  check('diagnose fixture builds persisted runs', fixtureRun.status === 0 && Boolean(diagIds?.runId), fixtureRun.stderr);
+  if (diagIds?.runId) {
+    result = run(['check', 'diagnose', '--run-id', diagIds.runId, '--workspace', diagWorkspace, '--json']);
+    const diagnosis = json(result);
+    const cascade = diagnosis?.cascadeGroups?.[0];
+    check('check diagnose groups a downstream failure under its upstream root',
+      result.status === 3
+      && diagnosis?.cascadeGroups?.length === 1
+      && cascade?.rootRequestName === 'Login'
+      && cascade?.members?.map((m) => m.requestName).join() === 'Profile'
+      && cascade?.dependencies?.[0]?.variable === 'token'
+      && diagnosis?.diagnosed === 3,
+      result.stdout + result.stderr);
+    check('check diagnose reports flaky evidence for failures that alternate across runs',
+      diagnosis?.flaky?.length === 1
+      && diagnosis.flaky[0].requestName === 'Health'
+      && diagnosis.flaky[0].outcomes.join() === 'passed,failed,passed,failed'
+      && diagnosis.diagnoses.filter((d) => d.flaky).map((d) => d.requestName).join() === 'Health'
+      && diagnosis.warnings.some((w) => w.includes('Health looks flaky')),
+      JSON.stringify(diagnosis?.flaky));
+    result = run(['check', 'diagnose', '--run-id', diagIds.runId, '--workspace', diagWorkspace, '--agent']);
+    const diagEnvelope = json(result);
+    check('check diagnose --agent keeps cascades and flaky evidence',
+      diagEnvelope?.cascadeGroups?.length === 1 && diagEnvelope?.flaky?.length === 1,
+      result.stdout.slice(0, 500) + result.stderr);
+    result = run(['check', 'diagnose', '--run-id', diagIds.runId, '--workspace', diagWorkspace, '--format', 'table']);
+    check('check diagnose table shows cascades and flaky evidence',
+      result.stdout.includes('Likely cascades') && result.stdout.includes('Login (auth, high confidence) -> Profile')
+      && result.stdout.includes('Flaky evidence') && result.stdout.includes('Health: passed failed passed failed'),
+      result.stdout);
+  }
+
+  // -- Proposals: review, reject, and apply only an exact preview --------------
+  const propWorkspace = path.join(tmp, 'proposals');
+  fs.mkdirSync(propWorkspace);
+  run(['init', '--workspace', propWorkspace, '--json']);
+  const propFixture = spawnSync(process.execPath, [path.join(__dirname, 'test-fixtures.js'), 'proposals', propWorkspace], { encoding: 'utf-8' });
+  const propIds = (() => { try { return JSON.parse(propFixture.stdout); } catch { return undefined; } })();
+  check('proposals fixture registers proposals', propFixture.status === 0 && Boolean(propIds?.structuralId), propFixture.stderr);
+  if (propIds?.structuralId) {
+    const pw = ['--workspace', propWorkspace];
+    result = run(['proposals', 'list', '--state', 'pending', '--json', ...pw]);
+    check('proposals list shows pending proposals from MCP tools',
+      result.status === 0 && json(result)?.count === 2
+      && json(result).proposals.some((p) => p.id === propIds.structuralId && p.kind === 'structural_improvement'),
+      result.stdout + result.stderr);
+    result = run(['proposals', 'get', propIds.structuralId, '--agent', ...pw]);
+    check('proposals get --agent returns the envelope with next actions',
+      result.status === 0 && json(result)?.status === 'success' && json(result)?.data?.id === propIds.structuralId,
+      result.stdout + result.stderr);
+
+    const propDry = run(['proposals', 'apply', propIds.structuralId, '--dry-run', '--json', ...pw]);
+    const propPreview = json(propDry);
+    check('proposals apply --dry-run shows the exact change and a previewHash',
+      propDry.status === 0 && propPreview?.applied === 1
+      && propPreview.diff.some((line) => line.includes('Get User 2'))
+      && /^[a-f0-9]{64}$/.test(propPreview.previewHash ?? ''),
+      propDry.stdout + propDry.stderr);
+    result = run(['proposals', 'apply', propIds.structuralId, ...pw]);
+    check('proposals apply without --preview-hash is refused (exit 3)',
+      result.status === 3 && result.stderr.includes('requires --preview-hash'), result.stderr);
+    result = run(['proposals', 'apply', propIds.structuralId, '--preview-hash', propPreview?.previewHash ?? '', ...pw], {
+      env: { HTTP_FORGE_CLI_PROFILE: 'read-only' },
+    });
+    check('read-only profile blocks proposals apply', result.status === 2, result.stderr);
+    result = run(['proposals', 'apply', propIds.assertionId, ...pw]);
+    check('assertion-repair proposals are not applied from the CLI',
+      result.status === 1 && result.stderr.includes('MCP host'), result.stderr);
+
+    const proposalFile = path.join(propWorkspace, '.http-forge', 'proposals', `${propIds.structuralId}.json`);
+    const original = fs.readFileSync(proposalFile, 'utf-8');
+    const tampered = JSON.parse(original);
+    tampered.record.artifact[0].proposedValue = 'Something Else';
+    fs.writeFileSync(proposalFile, JSON.stringify(tampered, null, 2));
+    result = run(['proposals', 'apply', propIds.structuralId, '--dry-run', ...pw]);
+    check('a proposal file edited after creation is refused (exit 3)',
+      result.status === 3 && result.stderr.includes('modified after it was created'), result.stderr);
+    fs.writeFileSync(proposalFile, original);
+
+    result = run(['proposals', 'apply', propIds.structuralId, '--preview-hash', propPreview?.previewHash ?? '', '--json', ...pw]);
+    const requests = json(run(['list', 'requests', '--collection', 'Users', '--json', ...pw])) ?? [];
+    check('proposals apply with the matching previewHash applies the change',
+      result.status === 0 && json(result)?.applied === 1 && requests.some((r) => r.name === 'Get User 2'),
+      result.stdout + result.stderr);
+    result = run(['proposals', 'apply', propIds.structuralId, '--preview-hash', propPreview?.previewHash ?? '', ...pw]);
+    check('an applied proposal cannot be applied again', result.status === 1 && result.stderr.includes('is applied'), result.stderr);
+
+    result = run(['proposals', 'reject', propIds.assertionId, '--reason', 'keeps the 404 check', '--json', ...pw]);
+    const propAudit = fs.readFileSync(path.join(propWorkspace, '.http-forge', 'audit', 'mutations.jsonl'), 'utf-8')
+      .trim().split('\n').map((line) => JSON.parse(line));
+    check('proposals reject records the rejection and audits it',
+      result.status === 0 && json(result)?.state === 'rejected'
+      && propAudit.some((e) => e.tool === 'proposals reject' && e.reason === 'proposal-rejected' && e.source === 'cli')
+      && propAudit.some((e) => e.tool === 'proposals apply' && e.type === 'apply' && e.boundToPreview === true)
+      && propAudit.some((e) => e.tool === 'proposals apply' && e.reason === 'preview-required'),
+      result.stdout + result.stderr);
+  }
+  // -- Gates exit 3 ----------------------------------------------------------
+  result = run(['check', 'drift', '--path', __dirname, '--stored-git-hash', '0000000000000000000000000000000000000000', '--json']);
+  check('check drift exits 3 when the project is stale',
+    result.status === 3 && json(result)?.status === 'stale',
+    `status=${result.status} stdout=${result.stdout} stderr=${result.stderr}`);
 
   const resultsFile = path.join(tmp, 'review-results.json');
   fs.writeFileSync(resultsFile, '[]', 'utf-8');
@@ -302,6 +460,14 @@ try {
     check('generate collection rejects a stale previewHash',
       stale.status === 3 && stale.stderr.includes('preview hash is stale'),
       stale.stderr);
+    const flowOut = path.join(tmp, 'dry-run.flow.js');
+    const dryFlow = run([
+      'generate', 'suite', '--path', fixture, '--collection', 'Demo',
+      '--dry-run', '--flow-out', flowOut, '--workspace', tmp,
+    ]);
+    check('generate suite --dry-run does not write --flow-out',
+      dryFlow.status === 0 && !fs.existsSync(flowOut),
+      `status=${dryFlow.status} stderr=${dryFlow.stderr}`);
   }
 
   result = run(['architect', 'a todo app', '--preview-hash', 'deadbeef']);
@@ -346,7 +512,7 @@ try {
     ['generate-ai-agent', []], ['refresh-agents-md', []], ['ensure-workspace', []], ['qa', []], ['review', []],
     ['diagnose', []], ['drift', []], ['maintain', []], ['validate-response', []], ['suggest-env', []], ['generate-from-har', []],
     ['architect', []], ['discover', []], ['inventory', []], ['capture', []], ['docs', []], ['view', []],
-    ['release-notes', []], ['schedule', []], ['init', []], ['mock', []], ['launch', []], ['copy-as', []], ['completion', []], ['metrics', []],
+    ['release-notes', []], ['schedule', []], ['init', []], ['mock', []], ['launch', []], ['copy-as', []], ['completion', []], ['metrics', []], ['proposals', []],
   ];
   for (const [cmd, base] of cases) {
     const label = [cmd, ...base].join(' ');

@@ -29,6 +29,8 @@ import * as fs from 'node:fs';
 import * as path from 'path';
 import { outputResult } from '../output/format';
 import { previewHashOf } from '../output/preview-hash';
+import { displayValue } from '../output/secret-display';
+import { auditCliWrite } from '../output/write-safety';
 import { importHarContent } from '../services/collection-import-service';
 
 export async function handleGenerateCollection(args: string[]): Promise<void> {
@@ -119,7 +121,9 @@ export async function handleGenerateCollection(args: string[]): Promise<void> {
     assertions: generateAssertions,
     workspace,
   });
+  const importAudit = { tool: 'import collection', target: collectionName ?? '(derived name)', previewHash: sourcePreviewHash, expectedPreviewHash };
   if (expectedPreviewHash && expectedPreviewHash !== sourcePreviewHash) {
+    await auditCliWrite(workspace, importAudit, true);
     console.error('Error: preview hash is stale; the import source or options changed since the preview. Request a new preview.');
     process.exit(3);
   }
@@ -197,8 +201,7 @@ export async function handleGenerateCollection(args: string[]): Promise<void> {
         if (parsed.suggestedVars.length > 0) {
           console.log('\nDetected hardcoded values:');
           for (const v of parsed.suggestedVars) {
-            const trunc = v.value.length > 48 ? v.value.slice(0, 48) + '...' : v.value;
-            console.log(`  {{${v.key}}}  <-  ${trunc}`);
+            console.log(`  {{${v.key}}}  <-  ${displayValue(v.key, v.value, 48)}`);
           }
           if (addedVars.length > 0) {
             console.log(`\nWritten to environment "${envName}": ${addedVars.join(', ')}`);
@@ -209,7 +212,7 @@ export async function handleGenerateCollection(args: string[]): Promise<void> {
           source: 'curl',
           collection: { id: collection.id, name: collection.name, requests: 1 },
           request: { name: parsed.name, method: parsed.method, url: parsed.url },
-          detectedVars: parsed.suggestedVars.map((v) => ({ name: v.key, value: v.value })),
+          detectedVars: parsed.suggestedVars.map((v) => ({ name: v.key, value: displayValue(v.key, v.value) })),
           ...(envName ? { writtenToEnv: envName, envVarsAdded: addedVars } : {}),
         }, 'json');
       }
@@ -320,6 +323,7 @@ export async function handleGenerateCollection(args: string[]): Promise<void> {
       }
     }
 
+    await auditCliWrite(workspace, importAudit);
   } finally {
     container.dispose();
     process.exit(0);
@@ -498,7 +502,9 @@ export async function handleGenerateCollectionFromDiscovery(args: string[]): Pro
             baseUrl,
             endpoints: result.endpoints,
           });
+          const discoveryAudit = { tool: 'generate collection', target: col.name, previewHash, expectedPreviewHash };
           if (expectedPreviewHash && expectedPreviewHash !== previewHash) {
+            await auditCliWrite(workspace, discoveryAudit, true);
             console.error('Error: preview hash is stale; the discovered plan changed since the preview. Request a new preview.');
             process.exit(3);
           }
@@ -542,6 +548,7 @@ export async function handleGenerateCollectionFromDiscovery(args: string[]): Pro
 
           if (!dryRun) {
             await container.collection.saveCollection(col);
+            await auditCliWrite(workspace, { ...discoveryAudit, summary: `created ${created.length} request(s)` });
           }
 
           if (outputFormat === 'json') {

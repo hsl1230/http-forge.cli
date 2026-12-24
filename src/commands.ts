@@ -49,4 +49,5 @@ export { handleGenerateFromHar } from './commands/generate-from-har';
 export { handleInit } from './commands/init';
 export { handleCompletion } from './commands/completion';
 export { handleMetrics } from './commands/metrics';
+export { handleProposals } from './commands/proposals';
 

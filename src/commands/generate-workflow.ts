@@ -23,6 +23,7 @@ import {
     suiteIdFromName,
 } from '@http-forge/core';
 import { previewHashOf } from '../output/preview-hash';
+import { auditCliWrite } from '../output/write-safety';
 
 export async function handleGenerateWorkflow(args: string[]): Promise<void> {
   if (args[0] === '--help' || args[0] === '-h') {
@@ -87,7 +88,9 @@ export async function handleGenerateWorkflow(args: string[]): Promise<void> {
       collectionName: col.name,
       endpoints: result.endpoints,
     });
+    const audit = { tool: 'generate workflow', target: col.name, previewHash, expectedPreviewHash };
     if (expectedPreviewHash && expectedPreviewHash !== previewHash) {
+      await auditCliWrite(workspace, audit, true);
       console.error('Error: preview hash is stale; the discovered plan changed since the preview. Request a new preview.');
       process.exit(3);
     }
@@ -149,6 +152,7 @@ export async function handleGenerateWorkflow(args: string[]): Promise<void> {
 
     if (!dryRun) {
       await container.testSuite.updateSuite(suite);
+      await auditCliWrite(workspace, { ...audit, target: suite.name, summary: `suite ${suite.id}, ${created.length} request(s) in ${col.name}` });
     }
 
     if (outputFormat === 'json') {
