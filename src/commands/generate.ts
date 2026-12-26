@@ -31,6 +31,7 @@ export async function handleGenerate(args: string[]): Promise<void> {
                 break;
             case '-o':
             case '--output':
+            case '--out':
                 output = args[++i];
                 break;
             case '-c':
@@ -65,7 +66,7 @@ export async function handleGenerate(args: string[]): Promise<void> {
     }
 
     if (!input || !output) {
-        console.error('Error: --input and --out are required');
+        console.error('Error: --input and --out are required (--output is accepted as an alias)');
         printGenerateUsage();
         process.exit(2);
     }
@@ -121,7 +122,7 @@ Alias: http-forge generate --input ... (deprecated).
 
 Options:
   -i, --input <path>       HTTP Forge collections folder (required)
-  -o, --out <path>         Output folder for generated clients (required)
+  -o, --out <path>         Output folder for generated clients (required; --output is also accepted)
   -c, --collection <name>  Generate a single collection only
   -r, --request <path>     Generate a single request (e.g. my-api/get-user)
       --overwrite           Overwrite existing generated files

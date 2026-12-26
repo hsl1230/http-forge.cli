@@ -22,7 +22,7 @@ Built for Postman-compatible workflows: import Postman collections/environments 
 
 For the full interactive experience, run `http-forge launch` (opens the local web workbench).
 With `--vscode`, the launcher ensures VS Code, the HTTP Forge extension, and GitHub Copilot are installed in the target profile before opening it.
-Marketplace: [HTTP Forge](https://marketplace.visualstudio.com/items?itemName=henry-huang.http-forge)
+**HTTP Forge family:** [VS Code extension](https://marketplace.visualstudio.com/items?itemName=henry-huang.http-forge) · [CLI](https://www.npmjs.com/package/@http-forge/cli) · [Codegen](https://hsl1230.github.io/http-forge/docs/codegen.html) · [Playwright](https://hsl1230.github.io/http-forge/docs/playwright.html) · [Docs](https://hsl1230.github.io/http-forge/docs/)
 
 ## Who It Is For
 
@@ -38,6 +38,7 @@ Marketplace: [HTTP Forge](https://marketplace.visualstudio.com/items?itemName=he
 - Run API tests in CI/CD without a GUI.
 - Use the same HTTP Forge workspace in editor and terminal.
 - Generate JUnit, HTML, and AI-friendly Markdown run summaries for team visibility.
+- Turn the same collections into typed TypeScript clients and run them in Playwright.
 - Manage MCP server lifecycle for agent workflows.
 - Work with OpenAPI, environments, and Postman-style scripts in one toolchain.
 
@@ -121,11 +122,11 @@ http-forge generate-ai-config --tool all --apply
 
 Add `--agent` to any `run` mode (`request`, `collection`, `folder`, `suite`) for the shared redacted, byte-bounded agent envelope (`status`, `summary`, `data`, `artifacts`, `warnings`, `truncated`, `nextActions`). Use `--detail summary|full`, `--offset`, and `--limit` to control payload size and page failed requests.
 
-Write safety: `HTTP_FORGE_CLI_PROFILE` is a ceiling that `--profile` can only narrow; a `previewHash` covers the target's current state, so a change made after the preview exits 3; existing files are not overwritten without `--force`; `env set` never echoes the value; and CLI writes are recorded in `.http-forge/audit/mutations.jsonl`. Details: [Command groups and conventions](docs/cli-reference.md#command-groups-and-conventions).
+Write safety: `HTTP_FORGE_CLI_PROFILE` is a ceiling that `--profile` can only narrow; a `previewHash` covers the target's current state, so a change made after the preview exits 3; existing files are not overwritten without `--force`; `env set` never echoes the value; and CLI writes are recorded in `.http-forge/audit/mutations.jsonl`. Details: [Command groups and conventions](https://github.com/hsl1230/http-forge.cli/blob/main/docs/cli-reference.md#command-groups-and-conventions).
 
 Canonical groups are `generate <collection|suite|workflow|client|docs|ai-agent|ai-config>`, `check <qa|review|diagnose|drift|maintain|response>`, `env <list|get|set|unset|import|suggest>`, and `import <collection|env>`. Legacy top-level commands remain as deprecated aliases. Run `http-forge help <command>` for details; exit codes are `0` success, `1` runtime error, `2` usage/config error, `3` check/gate failure. Shell completion is available via `http-forge completion <bash|zsh|fish>`, and preview-first writers return a `previewHash` for `--preview-hash` apply binding. Capability profiles: `--profile read-only` blocks writes, while `--profile preview-required` requires `--preview-hash` only for non-deterministic apply flows; deterministic imports and generators remain direct-write.
 
-Why both file editing and MCP/CLI exist: see [Agent Surfaces vs. Direct File Editing](../http-forge.core/docs/developer/AGENT-SURFACES-VS-FILE-EDITING.md).
+Why both file editing and MCP/CLI exist: see [Agent Surfaces vs. Direct File Editing](https://github.com/hsl1230/http-forge.core/blob/main/docs/developer/AGENT-SURFACES-VS-FILE-EDITING.md).
 
 ### The HTTP Forge loop (AI-driven)
 
@@ -173,6 +174,9 @@ http-forge run collection "MyApi" --env staging --exit-code
 # 6) Run a suite with JUnit report for CI
 http-forge run suite "smoke-tests" --env staging \
   --reporter junit:results/junit.xml --exit-code
+
+# 7) Generate typed clients from the same collections (run them with @http-forge/playwright)
+http-forge generate client --input ./collections --out ./api-clients
 ```
 
 ## Install
@@ -208,7 +212,7 @@ npm run build
 | `http-forge generate-from-har ...` | Import a HAR archive: matched captures become request history under the host-matching environment; unmatched captures create a collection (`--assertions` to derive assertions) |
 | `http-forge docs ...` | Generate static HTML documentation for a collection |
 | `http-forge view ...` | Serve the local web workbench: docs, request runner, and suite editor |
-| `http-forge generate ...` | Generate typed TypeScript API clients from collections |
+| `http-forge generate client ...` | Generate typed TypeScript API clients from collections (`--input` / `--out`) |
 | `http-forge architect ...` | Design a complete REST API from a natural-language intent |
 | `http-forge qa ...` | One-shot API quality gate: discover, generate, run, report |
 | `http-forge suggest-env ...` | Detect hardcoded values and suggest env vars |
@@ -270,26 +274,26 @@ http-forge qa --path ./backend --collection "My API" --base-url $STAGING_URL \
   --env staging --fail-on-drift --report ./qa-report.json --output json
 ```
 
-Exit codes: `0` pass/dry-run, `1` assertion failures, `2` infra error, `3` drift. Full options in [docs/cli-reference.md](docs/cli-reference.md#qa).
+Exit codes: `0` pass/dry-run, `2` infra/usage error, `3` gate failure (assertion failures or drift with `--fail-on-drift`). Full options in [CLI reference](https://github.com/hsl1230/http-forge.cli/blob/main/docs/cli-reference.md#qa).
 
 ## Generate Typed Clients
 
-Use one consistent command for code generation in the HTTP Forge family:
+Turn HTTP Forge collections into typed, Playwright-ready TypeScript API clients with one canonical command:
 
 ```bash
 # Generate all collections
-http-forge generate --input ./collections --output ./api-clients
+http-forge generate client --input ./collections --out ./api-clients
 
 # Generate one collection
-http-forge generate --input ./collections --output ./api-clients --collection forgerock-login
+http-forge generate client --input ./collections --out ./api-clients --collection forgerock-login
 
 # Generate one request
-http-forge generate --input ./collections --output ./api-clients --request forgerock-login/login-request
+http-forge generate client --input ./collections --out ./api-clients --request forgerock-login/login-request
 ```
 
-This command delegates to `@http-forge/codegen` under the hood.
+`--out` and `--output` are both accepted. `http-forge generate --input ...` still works as a deprecated alias. Under the hood this delegates to [`@http-forge/codegen`](https://www.npmjs.com/package/@http-forge/codegen); run the generated clients with [`@http-forge/playwright`](https://www.npmjs.com/package/@http-forge/playwright) or [`@http-forge/playwright/test`](https://hsl1230.github.io/http-forge/docs/playwright.html).
 
-Migration notes from `http-forge-codegen` are in [docs/cli-reference.md](docs/cli-reference.md#migration-from-http-forge-codegen).
+Full guide: [Codegen guide](https://hsl1230.github.io/http-forge/docs/codegen.html) · [Migration notes](https://github.com/hsl1230/http-forge.cli/blob/main/docs/cli-reference.md#migration-from-http-forge-codegen).
 
 ## Launch Modes
 
@@ -450,7 +454,7 @@ The server binds to loopback with a host-header guard. Binding to a non-loopback
 host prints a warning because anyone who can reach the port can execute requests.
 For TLS-inspecting proxies, set `HTTP_FORGE_CA_CERT` (or `request.tls.caPath`) to
 append a private root CA — see
-[docs/cli-reference.md](docs/cli-reference.md#corporate-tls-inspection--private-cas-windows).
+[CLI reference](https://github.com/hsl1230/http-forge.cli/blob/main/docs/cli-reference.md#corporate-tls-inspection--private-cas-windows).
 
 ## CI/CD Example
 
@@ -478,11 +482,13 @@ http-forge mcp start --port 3201
 
 ## Detailed Docs
 
-- Full CLI reference: `docs/cli-reference.md`
-- Capture — Browser Traffic to API Tests: `docs/capture.md`
-- CI guide: `docs/ci-guide.md`
-- Example workflow: `docs/ci-example.yml`
-- HTTP Forge docs: https://github.com/hsl1230/http-forge/tree/main/docs/user-guide
+- Full CLI reference: [docs/cli-reference.md](https://github.com/hsl1230/http-forge.cli/blob/main/docs/cli-reference.md)
+- Capture — Browser Traffic to API Tests: [docs/capture.md](https://github.com/hsl1230/http-forge.cli/blob/main/docs/capture.md)
+- CI guide: [docs/ci-guide.md](https://github.com/hsl1230/http-forge.cli/blob/main/docs/ci-guide.md)
+- Example workflow: [docs/ci-example.yml](https://github.com/hsl1230/http-forge.cli/blob/main/docs/ci-example.yml)
+- Codegen guide: [Generate typed TypeScript clients](https://hsl1230.github.io/http-forge/docs/codegen.html)
+- Playwright guide: [Playwright with HTTP Forge](https://hsl1230.github.io/http-forge/docs/playwright.html)
+- HTTP Forge docs: [hsl1230.github.io/http-forge/docs](https://hsl1230.github.io/http-forge/docs/)
 
 ## License
 

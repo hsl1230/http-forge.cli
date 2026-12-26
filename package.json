@@ -2,6 +2,14 @@
   "name": "@http-forge/cli",
   "version": "1.3.0",
   "description": "Standalone HTTP Forge launcher and Postman alternative for UI mode, API testing, CI/CD, and MCP server automation",
+  "homepage": "https://hsl1230.github.io/http-forge/docs/cli-standalone.html",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/hsl1230/http-forge.cli.git"
+  },
+  "bugs": {
+    "url": "https://github.com/hsl1230/http-forge.cli/issues"
+  },
   "main": "dist/index.js",
   "bin": {
     "http-forge": "dist/cli.js"
