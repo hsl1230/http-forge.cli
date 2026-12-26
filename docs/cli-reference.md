@@ -173,24 +173,24 @@ http-forge import env --postman ./MyEnv.postman_environment.json --env staging -
 
 ---
 
-### `generate`
+### `generate client`
 
 Generate typed TypeScript API clients from HTTP Forge collections.
 
 ```bash
 # Generate all collections
-http-forge generate --input ./collections --output ./api-clients
+http-forge generate client --input ./collections --out ./api-clients
 
 # Generate one collection
-http-forge generate --input ./collections --output ./api-clients --collection forgerock-login
+http-forge generate client --input ./collections --out ./api-clients --collection forgerock-login
 
 # Generate one request
-http-forge generate --input ./collections --output ./api-clients --request forgerock-login/login-request
+http-forge generate client --input ./collections --out ./api-clients --request forgerock-login/login-request
 ```
 
 **Required:**
 - `--input, -i <path>` — Input directory containing collections
-- `--output, -o <path>` — Output directory for generated files
+- `--out, -o <path>` — Output directory for generated files (`--output` is accepted as an alias)
 
 **Optional:**
 - `--collection, -c <name>` — Generate single collection
@@ -201,11 +201,11 @@ http-forge generate --input ./collections --output ./api-clients --request forge
 
 ### Migration from `http-forge-codegen`
 
-`http-forge-codegen` remains as a legacy alias. Preferred command is `http-forge generate`:
+`http-forge-codegen` remains as a legacy alias. Preferred command is `http-forge generate client`:
 
-- `http-forge-codegen -i ./collections -o ./api-clients` → `http-forge generate -i ./collections -o ./api-clients`
-- `http-forge-codegen -i ./collections -o ./api-clients -c forgerock-login` → `http-forge generate -i ./collections -o ./api-clients -c forgerock-login`
-- `http-forge-codegen -i ./collections -o ./api-clients -r forgerock-login/login-request` → `http-forge generate -i ./collections -o ./api-clients -r forgerock-login/login-request`
+- `http-forge-codegen -i ./collections -o ./api-clients` → `http-forge generate client -i ./collections -o ./api-clients`
+- `http-forge-codegen -i ./collections -o ./api-clients -c forgerock-login` → `http-forge generate client -i ./collections -o ./api-clients -c forgerock-login`
+- `http-forge-codegen -i ./collections -o ./api-clients -r forgerock-login/login-request` → `http-forge generate client -i ./collections -o ./api-clients -r forgerock-login/login-request`
 
 ### `launch` command
 
