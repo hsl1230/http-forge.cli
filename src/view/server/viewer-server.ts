@@ -53,11 +53,12 @@ import { createViewerConsoleService, ViewerConsoleLog } from './viewer-console';
 import {
   HTTP_METHODS,
   normalizeBodyForSave,
+  normalizeSchemaForSave,
   toKeyValueEntries,
+  toParamRecord,
   toRequestDetail,
   toScripts,
   toSettings,
-  toStringRecord,
   toUnknownRecord,
   toWebSocketConfig,
 } from '../common/request-mappers';
@@ -1000,8 +1001,12 @@ export async function startViewer(parsed: ViewArgs): Promise<void> {
               if (scripts) updates.scripts = scripts;
               const settings = toSettings(body.settings);
               if (settings) updates.settings = settings;
-              const params = toStringRecord(body.params);
-              if (params) updates.params = params;
+              const params = toParamRecord(body.params);
+              if (Object.keys(params).length > 0) updates.params = params;
+              const bodySchema = normalizeSchemaForSave(body.bodySchema);
+              if (bodySchema !== undefined) updates.bodySchema = bodySchema as any;
+              const responseSchema = normalizeSchemaForSave(body.responseSchema);
+              if (responseSchema !== undefined) updates.responseSchema = responseSchema as any;
               if (body.auth && typeof body.auth === 'object' && !Array.isArray(body.auth)) {
                 const auth = body.auth as Record<string, unknown>;
                 if (
@@ -1153,8 +1158,12 @@ export async function startViewer(parsed: ViewArgs): Promise<void> {
             if (scripts) updated.scripts = scripts;
             const settings = toSettings(patch.settings);
             if (settings) updated.settings = settings;
-            const params = toStringRecord(patch.params);
-            if (params) updated.params = params;
+            const params = toParamRecord(patch.params);
+            if (Object.keys(params).length > 0) updated.params = params;
+            const bodySchema = normalizeSchemaForSave(patch.bodySchema);
+            if (bodySchema !== undefined) updated.bodySchema = bodySchema as any;
+            const responseSchema = normalizeSchemaForSave(patch.responseSchema);
+            if (responseSchema !== undefined) updated.responseSchema = responseSchema as any;
             if (patch.auth && typeof patch.auth === 'object' && !Array.isArray(patch.auth)) {
               const auth = patch.auth as Record<string, unknown>;
               if (
@@ -1198,6 +1207,15 @@ export async function startViewer(parsed: ViewArgs): Promise<void> {
         req, res, pathname, segments, url,
       );
       if (resultHandled) return;
+
+      if (pathname.startsWith('/api/schema/')) {
+        const { handleSchemaRoutes } = await import('./routes/schema-routes');
+        const handled = await handleSchemaRoutes(
+          { container, selectedEnvironment, sendJson, readJsonObject },
+          req, res, pathname, segments,
+        );
+        if (handled) return;
+      }
 
       if (segments[0] === 'api' && segments[1] === 'suite-folders') {
         const { handleSuiteFolderRoutes } = await import('./routes/suite-folder-routes');

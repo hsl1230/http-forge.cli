@@ -1,6 +1,9 @@
 import type {
+  BodySchemaDefinition,
   CollectionRequest,
   KeyValueEntry,
+  PathParamEntry,
+  ResponseSchemaDefinition,
   RequestBody,
   RequestScripts,
   RequestSettings,
@@ -37,12 +40,10 @@ export function toRequestDetail(summary: RequestDetailSummary, request: Collecti
     requestType: request.requestType === 'websocket' ? 'websocket' : 'http',
     ...(request.websocket ? { websocket: request.websocket } : {}),
     auth: request.auth ?? { type: 'inherit' as const },
-    headers: (request.headers ?? [])
-      .filter((header) => header.enabled !== false)
-      .map(({ key, value }) => ({ key, value })),
-    query: (request.query ?? [])
-      .filter((entry) => entry.enabled !== false)
-      .map(({ key, value }) => ({ key, value })),
+    // Keep disabled entries and their OpenAPI metadata: the editor shows every
+    // possible parameter/header so users can toggle and edit definitions.
+    headers: toKeyValueEntries(request.headers) ?? [],
+    query: toKeyValueEntries(request.query) ?? [],
     params: toParamRecord(request.params),
     scripts: {
       preRequest: request.scripts?.preRequest ?? '',
@@ -58,7 +59,22 @@ export function toRequestDetail(summary: RequestDetailSummary, request: Collecti
           content: body.content ?? (body.type === 'raw' ? '' : null),
         }
       : null,
+    ...(request.bodySchema ? { bodySchema: request.bodySchema } : {}),
+    ...(request.responseSchema ? { responseSchema: request.responseSchema } : {}),
   };
+}
+
+/**
+ * Normalize a body/response schema update for persistence.
+ *
+ * Returns `null` to clear, `undefined` to leave unchanged, or the schema object.
+ */
+export function normalizeSchemaForSave<T extends BodySchemaDefinition | ResponseSchemaDefinition>(
+  value: unknown,
+): T | null | undefined {
+  if (value === null) return null;
+  if (!isPlainObject(value)) return undefined;
+  return value as T;
 }
 
 export function toScripts(value: unknown): RequestScripts | undefined {
@@ -83,6 +99,61 @@ export function toSettings(value: unknown): RequestSettings | undefined {
   return Object.keys(settings).length > 0 ? settings : undefined;
 }
 
+/** OpenAPI parameter metadata shared by query/header/path definitions. */
+type ParamMetadata = {
+  type?: KeyValueEntry['type'];
+  required?: boolean;
+  description?: string;
+  format?: string;
+  enum?: string[];
+  deprecated?: boolean;
+  pattern?: string;
+  minLength?: number;
+  maxLength?: number;
+  minimum?: number;
+  maximum?: number;
+  exclusiveMinimum?: boolean;
+  exclusiveMaximum?: boolean;
+  multipleOf?: number;
+  minItems?: number;
+  maxItems?: number;
+  uniqueItems?: boolean;
+  nullable?: boolean;
+  oneOf?: Array<Record<string, any>>;
+};
+
+/** Copy only the supported OpenAPI parameter metadata fields from a record. */
+function readParamMetadata(record: Record<string, unknown>): ParamMetadata {
+  const meta: ParamMetadata = {};
+  // Preserve legacy/non-OpenAPI type labels (e.g. "text") so a save does not
+  // silently drop them; the editor lets the user replace them with a known type.
+  if (typeof record.type === 'string' && record.type.trim()) {
+    meta.type = record.type.trim() as KeyValueEntry['type'];
+  }
+  if (record.required === true) meta.required = true;
+  if (typeof record.description === 'string' && record.description.trim()) meta.description = record.description;
+  if (typeof record.format === 'string' && record.format.trim()) meta.format = record.format.trim();
+  if (record.deprecated === true) meta.deprecated = true;
+  if (typeof record.pattern === 'string' && record.pattern.trim()) meta.pattern = record.pattern.trim();
+  for (const field of ['minLength', 'maxLength', 'minimum', 'maximum', 'multipleOf', 'minItems', 'maxItems'] as const) {
+    const value = record[field];
+    if (typeof value === 'number' && Number.isFinite(value)) meta[field] = value;
+  }
+  if (record.exclusiveMinimum === true) meta.exclusiveMinimum = true;
+  if (record.exclusiveMaximum === true) meta.exclusiveMaximum = true;
+  if (Array.isArray(record.enum)) {
+    const values = [...new Set(record.enum.map((entry) => String(entry).trim()).filter(Boolean))];
+    if (values.length > 0) meta.enum = values;
+  }
+  if (record.uniqueItems === true) meta.uniqueItems = true;
+  if (record.nullable === true) meta.nullable = true;
+  if (Array.isArray(record.oneOf)) {
+    const variants = record.oneOf.filter(isPlainObject);
+    if (variants.length > 0) meta.oneOf = variants;
+  }
+  return meta;
+}
+
 export function toKeyValueEntries(value: unknown): KeyValueEntry[] | undefined {
   if (!Array.isArray(value)) return undefined;
   return value.flatMap((entry) => {
@@ -93,6 +164,7 @@ export function toKeyValueEntries(value: unknown): KeyValueEntry[] | undefined {
       key: record.key,
       value: String(record.value ?? ''),
       enabled: record.enabled !== false,
+      ...readParamMetadata(record),
     }];
   });
 }
@@ -298,17 +370,19 @@ export function toWebSocketConfig(value: unknown): WebSocketRequestConfig | unde
 
 /**
  * Path params are stored as either a plain string or a rich
- * `PathParamEntry` ({ value, type, description, ... }). The viewer edits the
- * value, so normalize both shapes to a string instead of leaking objects into
- * the UI as "[object Object]".
+ * `PathParamEntry` ({ value, type, description, ... }). Preserve the rich
+ * shape so the editor can show and edit OpenAPI metadata.
  */
-
-export function toParamRecord(value: unknown): Record<string, string> {
+export function toParamRecord(value: unknown): Record<string, string | PathParamEntry> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
-  const out: Record<string, string> = {};
+  const out: Record<string, string | PathParamEntry> = {};
   for (const [key, entry] of Object.entries(value as Record<string, unknown>)) {
     if (entry && typeof entry === 'object' && !Array.isArray(entry) && 'value' in entry) {
-      out[key] = String((entry as Record<string, unknown>).value ?? '');
+      const record = entry as Record<string, unknown>;
+      out[key] = {
+        value: String(record.value ?? ''),
+        ...readParamMetadata(record),
+      } as PathParamEntry;
     } else {
       out[key] = String(entry ?? '');
     }

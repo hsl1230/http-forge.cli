@@ -12,9 +12,9 @@ async function runSelected() {
     environment: $('environment').value || undefined,
     method: $('method-editor').value,
     url: $('url-editor').value,
-    headers: collectKv($('headers-editor') || document.createElement('div')),
-    query: collectKv($('query-editor') || document.createElement('div')),
-    variables: collectKv($('variables-editor') || document.createElement('div')),
+    headers: paramCollectEnabled($('headers-editor') || document.createElement('div')),
+    query: paramCollectEnabled($('query-editor') || document.createElement('div')),
+    variables: paramCollectEnabled($('variables-editor') || document.createElement('div')),
     settings: collectSettings(),
   };
   const scripts = collectMountedScripts();

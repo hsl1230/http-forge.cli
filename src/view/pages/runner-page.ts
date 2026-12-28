@@ -1,6 +1,7 @@
 import { EXTENSION_THEME_STYLES } from '../styles/extension-theme';
 import { escapeHtml, safeJsonForScript } from '../common/html-utils';
 import { RUNNER_CORE_SCRIPT } from '../scripts/runner-core';
+import { RUNNER_PARAMS_SCRIPT } from '../scripts/runner-params';
 import { RUNNER_AUTH_SCRIPT } from '../scripts/runner-auth';
 import { RUNNER_CRUD_SCRIPT } from '../scripts/runner-crud';
 import { RUNNER_EDITORS_SCRIPT } from '../scripts/runner-editors';
@@ -129,6 +130,8 @@ export function renderRunnerPage(collectionName: string, workspace: ViewerWorksp
               <button data-tab="scripts">Scripts</button>
               <button data-tab="messages" hidden>Messages</button>
               <button data-tab="settings">Settings</button>
+              <button data-tab="body-schema">Body Schema</button>
+              <button data-tab="response-schema">Response Schema</button>
             </div>
             <div id="editor"></div>
             <div class="resize-handle resize-h" id="resize-response" title="Resize response"></div>
@@ -209,7 +212,7 @@ export function renderRunnerPage(collectionName: string, workspace: ViewerWorksp
     </div>
   </div>
   <script>window.__FORGE_VIEWER__ = ${safeJsonForScript(workspace)};</script>
-  <script>${RUNNER_CORE_SCRIPT}${RUNNER_AUTH_SCRIPT}${RUNNER_CRUD_SCRIPT}${RUNNER_EDITORS_SCRIPT}${RUNNER_LIVE_SCRIPT}${RUNNER_MODALS_SCRIPT}${RUNNER_RUNS_SCRIPT}${RUNNER_TREE_SCRIPT}${COMPLETION_SCRIPT}${RUNNER_IMPORT_EXPORT_SCRIPT}${RUNNER_CONTEXT_MENUS_SCRIPT}${RUNNER_INIT_SCRIPT}
+  <script>${RUNNER_CORE_SCRIPT}${RUNNER_PARAMS_SCRIPT}${RUNNER_AUTH_SCRIPT}${RUNNER_CRUD_SCRIPT}${RUNNER_EDITORS_SCRIPT}${RUNNER_LIVE_SCRIPT}${RUNNER_MODALS_SCRIPT}${RUNNER_RUNS_SCRIPT}${RUNNER_TREE_SCRIPT}${COMPLETION_SCRIPT}${RUNNER_IMPORT_EXPORT_SCRIPT}${RUNNER_CONTEXT_MENUS_SCRIPT}${RUNNER_INIT_SCRIPT}
 init().catch((error) => { console.error(error); document.body.innerHTML = '<pre style="padding:1rem;color:#b91c1c">' + esc(String(error && error.stack ? error.stack : error)) + '</pre>'; });</script>
 </body>
 </html>`;

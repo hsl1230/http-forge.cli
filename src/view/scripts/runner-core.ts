@@ -65,49 +65,6 @@ function renderList() {
   if (!list.children.length) list.innerHTML = '<li class="muted">No matching requests</li>';
 }
 
-function kvRow(container, key, value, lists) {
-  const row = document.createElement('div');
-  row.className = 'kv-row';
-  const keyInput = document.createElement('input');
-  keyInput.className = 'kv-key';
-  keyInput.placeholder = 'name';
-  keyInput.value = key || '';
-  if (lists && lists.keyList) keyInput.setAttribute('list', lists.keyList);
-  if (lists && lists.keyProvider) attachCompletion(keyInput, lists.keyProvider);
-  const valueInput = document.createElement('input');
-  valueInput.className = 'kv-value';
-  valueInput.placeholder = 'value';
-  valueInput.value = value || '';
-  if (lists && lists.valueList) valueInput.setAttribute('list', lists.valueList);
-  if (lists && lists.valueProvider) attachCompletion(valueInput, lists.valueProvider);
-  const remove = document.createElement('button');
-  remove.textContent = '×';
-  remove.className = 'secondary';
-  remove.title = 'Remove';
-  remove.addEventListener('click', () => {
-    row.remove();
-    if (typeof markActiveRequestDirty === 'function') markActiveRequestDirty();
-  });
-  row.append(keyInput, valueInput, remove);
-  container.appendChild(row);
-  return row;
-}
-
-function kvEditor(container, rows, lists) {
-  container.innerHTML = '';
-  if (!rows || !rows.length) kvRow(container, '', '', lists);
-  for (const row of rows || []) kvRow(container, row.key, row.value, lists);
-  const add = document.createElement('button');
-  add.textContent = '+ Add';
-  add.className = 'secondary';
-  add.addEventListener('click', () => {
-    const row = kvRow(container, '', '', lists);
-    container.insertBefore(row, add);
-    if (typeof markActiveRequestDirty === 'function') markActiveRequestDirty();
-  });
-  container.appendChild(add);
-}
-
 function hint(box, text) {
   const paragraph = document.createElement('p');
   paragraph.className = 'muted';
@@ -164,26 +121,6 @@ function fieldSelect(box, id, label, options, value) {
   select.value = value || options[0];
   row.append(name, select);
   box.appendChild(row);
-}
-
-function collectKv(container) {
-  const out = {};
-  container.querySelectorAll('.kv-row').forEach((row) => {
-    const key = row.querySelector('.kv-key').value.trim();
-    const value = row.querySelector('.kv-value').value;
-    if (key) out[key] = value;
-  });
-  return out;
-}
-
-function collectKvEntries(container) {
-  const out = [];
-  container.querySelectorAll('.kv-row').forEach((row) => {
-    const key = row.querySelector('.kv-key').value.trim();
-    if (!key) return;
-    out.push({ key, value: row.querySelector('.kv-value').value, enabled: true });
-  });
-  return out;
 }
 
 function requestIconInfo(node) {

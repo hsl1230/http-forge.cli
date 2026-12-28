@@ -29,9 +29,9 @@ function captureRequestDetailEdits() {
   if (methodEditor) detail.method = methodEditor.value;
   const urlEditor = $('url-editor');
   if (urlEditor) detail.url = urlEditor.value;
-  if ($('query-editor')) detail.query = collectKvEntries($('query-editor'));
-  if ($('headers-editor')) detail.headers = collectKvEntries($('headers-editor'));
-  if ($('variables-editor')) detail.params = collectKv($('variables-editor'));
+  if ($('query-editor')) detail.query = paramCollectEntries($('query-editor'));
+  if ($('headers-editor')) detail.headers = paramCollectEntries($('headers-editor'));
+  if ($('variables-editor')) detail.params = paramCollectRecord($('variables-editor'));
   const auth = collectAuth('request', detail.auth);
   if (auth) detail.auth = auth;
   const requestType = currentRequestType();

@@ -167,13 +167,20 @@ async function saveSelected() {
   const payload = {
     method: $('method-editor').value,
     url: $('url-editor').value,
-    headers: collectKvEntries($('headers-editor') || document.createElement('div')),
-    query: collectKvEntries($('query-editor') || document.createElement('div')),
-    params: collectKv($('variables-editor') || document.createElement('div')),
+    headers: paramCollectEntries($('headers-editor') || document.createElement('div')),
+    query: paramCollectEntries($('query-editor') || document.createElement('div')),
+    params: paramCollectRecord($('variables-editor') || document.createElement('div')),
     settings: collectSettings(),
   };
   const scripts = collectMountedScripts();
   if (scripts) payload.scripts = scripts;
+  const schemas = collectMountedSchemas();
+  if (schemas && schemas.bodySchema !== undefined) {
+    payload.bodySchema = schemas.bodySchema ?? state.detail.bodySchema ?? null;
+  }
+  if (schemas && schemas.responseSchema !== undefined) {
+    payload.responseSchema = schemas.responseSchema ?? state.detail.responseSchema ?? null;
+  }
   const auth = collectAuth('request', state.detail.auth);
   if (auth) payload.auth = auth;
   const requestType = currentRequestType();

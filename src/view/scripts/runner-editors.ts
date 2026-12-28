@@ -178,11 +178,17 @@ function activateRequestTab(name) {
     candidate.classList.toggle('active', candidate.dataset.tab === name);
   });
   document.querySelectorAll('#editor .pane').forEach((pane) => {
-    pane.style.display = pane.dataset.pane === name ? 'block' : 'none';
+    const active = pane.dataset.pane === name;
+    pane.style.display = active ? (pane.classList.contains('schema-tab-content') ? 'flex' : 'block') : 'none';
   });
   if (name === 'scripts') {
     const box = document.querySelector('#editor .pane[data-pane="scripts"]');
     if (box && box.dataset.built !== '1' && typeof box._buildScriptsPane === 'function') box._buildScriptsPane();
+  }
+  const schemaHost = document.querySelector('#editor .pane[data-pane="' + name + '"] .schema-editor-wrapper');
+  const schemaEditor = schemaHost && schemaHost.__monacoEditor;
+  if (schemaEditor && typeof schemaEditor.layout === 'function') {
+    setTimeout(() => schemaEditor.layout(), 0);
   }
 }
 
@@ -213,17 +219,21 @@ function applyRequestTypeUi(type, protocol) {
       ? 'wss://example.com/socket or {{baseUrl}}/socket'
       : 'Enter request URL or path';
   }
+  const schemasHidden = isWebSocket || Boolean(state.suiteRequest);
   setRequestTabVisible('body', !isWebSocket);
   setRequestTabVisible('scripts', !isWebSocket);
+  setRequestTabVisible('body-schema', !schemasHidden);
+  setRequestTabVisible('response-schema', !schemasHidden);
   setRequestTabVisible('messages', isWebSocket);
   setResponseTabVisible('frames', isWebSocket);
   if (isWebSocket) {
-    if (state.tab === 'body' || state.tab === 'scripts') activateRequestTab('messages');
+    if (state.tab === 'body' || state.tab === 'scripts' || state.tab === 'body-schema' || state.tab === 'response-schema') activateRequestTab('messages');
     if (['body', 'headers', 'cookies', 'sent-request', 'tests'].includes(state.responseTab)) {
       state.responseTab = 'frames';
     }
   } else {
     if (state.tab === 'messages') activateRequestTab('params');
+    if (state.tab === 'body-schema' || state.tab === 'response-schema') activateRequestTab('params');
     if (state.responseTab === 'frames') state.responseTab = 'body';
   }
   applyWsProtocolUi(protocol);
@@ -754,7 +764,7 @@ async function fetchGraphqlSchema() {
     setGraphqlStatus('Enter a GraphQL endpoint URL first.', 'error');
     return;
   }
-  const headers = collectKv($('headers-editor') || document.createElement('div'));
+  const headers = paramCollectEnabled($('headers-editor') || document.createElement('div'));
   setGraphqlStatus('Fetching schema…', 'info');
   try {
     const data = await api('/api/graphql/schema', {
@@ -923,7 +933,7 @@ function renderBodyPane(box, detail) {
   urlencodedPanel.appendChild(addUrlencoded);
 
   const rawPanel = addPanel('raw');
-  const rawContent = body && body.type === 'raw'
+  let rawContent = body && body.type === 'raw'
     ? (typeof body.content === 'string' ? body.content : (body.content == null ? '' : JSON.stringify(body.content, null, 2)))
     : '';
   let rawContainer = null;
@@ -1066,6 +1076,369 @@ function renderBodyPane(box, detail) {
 
   box.append(selector, graphqlToolbar, content);
   show(currentType);
+
+  box._applyExampleBody = (value) => {
+    rawContent = typeof value === 'string' ? value : String(value == null ? '' : value);
+    const rawRadio = selector.querySelector('input[name="body-type"][value="raw"]');
+    if (rawRadio) rawRadio.checked = true;
+    formatSelect.value = 'json';
+    show('raw');
+    const rawEditor = rawContainer ? rawContainer.__monacoEditor : null;
+    const rawModel = rawEditor && rawEditor.getModel ? rawEditor.getModel() : null;
+    if (rawModel && window.monaco && window.monaco.editor && window.monaco.editor.setModelLanguage) {
+      window.monaco.editor.setModelLanguage(rawModel, 'json');
+    }
+    if (rawTextarea) rawTextarea.value = rawContent;
+    if (rawContainer && rawContainer.__monacoEditor) rawContainer.__monacoEditor.setValue(rawContent);
+    if (typeof markActiveRequestDirty === 'function') markActiveRequestDirty();
+  };
+}
+
+function schemaSetStatus(id, text, type) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.className = 'schema-status' + (type ? ' ' + type : '');
+  el.textContent = text;
+  if (el.__schemaTimer) clearTimeout(el.__schemaTimer);
+  if (text) {
+    el.__schemaTimer = setTimeout(() => {
+      el.className = 'schema-status';
+      el.textContent = '';
+    }, 5000);
+  }
+}
+
+function currentSchemaTarget() {
+  const detail = state.detail;
+  if (!detail || !detail.id || !state.collectionId) return null;
+  return { collectionId: state.collectionId, requestId: detail.id };
+}
+
+function renderBodySchemaPane(box, detail) {
+  box.classList.add('schema-tab-content');
+  const toolbar = document.createElement('div');
+  toolbar.className = 'schema-toolbar';
+  const makeButton = (id, title, text) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.id = id;
+    button.className = 'secondary small';
+    button.title = title;
+    button.textContent = text;
+    return button;
+  };
+  const inferButton = makeButton('infer-body-schema-btn', 'Infer schema from current request body', 'Infer from Body');
+  const generateButton = makeButton('generate-example-body-btn', 'Generate example body from schema', 'Generate Example');
+  const validateButton = makeButton('validate-body-btn', 'Validate body against schema', 'Validate Body');
+  const status = document.createElement('span');
+  status.id = 'body-schema-status';
+  status.className = 'schema-status';
+  toolbar.append(inferButton, generateButton, validateButton, status);
+
+  const editorHost = document.createElement('div');
+  editorHost.className = 'schema-editor-wrapper';
+  const editor = mountMonacoEditor(editorHost, 'body-schema-editor', '', 'json', null);
+  box.append(toolbar, editorHost);
+  box.__schemaEditorHost = editorHost;
+
+  const setValue = (value, suppress) => {
+    editor.value = value;
+    const instance = editorHost.__monacoEditor;
+    if (!instance) return;
+    if (suppress) editorHost.__suppressMonacoChange = true;
+    if (instance.getValue() !== value) instance.setValue(value);
+    if (suppress) editorHost.__suppressMonacoChange = false;
+  };
+  const getValue = () => {
+    const instance = editorHost.__monacoEditor;
+    return instance ? instance.getValue() : editor.value;
+  };
+  const applyBodySchema = (schema, suppress) => {
+    setValue(schema ? JSON.stringify(schema, null, 2) : '', suppress !== false);
+    const bodyTab = document.querySelector('#request-tabs button[data-tab="body"]');
+    if (bodyTab) bodyTab.classList.toggle('has-schema', Boolean(schema));
+  };
+  const getBodySchema = () => {
+    const value = getValue().trim();
+    if (!value || value.startsWith('//')) return null;
+    try { return JSON.parse(value); } catch { return null; }
+  };
+  box.__getBodySchema = getBodySchema;
+  applyBodySchema(detail.bodySchema, true);
+
+  const postSchema = (path, payload) => api(path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+
+  inferButton.addEventListener('click', async () => {
+    const target = currentSchemaTarget();
+    if (!target) {
+      schemaSetStatus('body-schema-status', 'Save request first', 'error');
+      return;
+    }
+    schemaSetStatus('body-schema-status', 'Inferring…', 'info');
+    try {
+      const result = await postSchema('/api/schema/infer-body', {
+        ...target,
+        body: collectRequestBody() || { type: 'none' },
+      });
+      if (result && result.schema) {
+        applyBodySchema(result.schema, false);
+        if (typeof markActiveRequestDirty === 'function') markActiveRequestDirty();
+        schemaSetStatus('body-schema-status', 'Schema inferred', 'success');
+      } else {
+        schemaSetStatus('body-schema-status', 'Could not infer schema', 'error');
+      }
+    } catch (error) {
+      schemaSetStatus('body-schema-status', String(error && error.message ? error.message : error), 'error');
+    }
+  });
+
+  generateButton.addEventListener('click', async () => {
+    const target = currentSchemaTarget();
+    schemaSetStatus('body-schema-status', 'Generating…', 'info');
+    try {
+      const result = await postSchema('/api/schema/generate-example', {
+        kind: 'body',
+        collectionId: target ? target.collectionId : state.collectionId,
+        requestId: target ? target.requestId : detail.id,
+        bodySchema: getBodySchema(),
+      });
+      if (result && result.example) {
+        const bodyPane = document.querySelector('#editor .pane[data-pane="body"]');
+        if (bodyPane && typeof bodyPane._applyExampleBody === 'function') bodyPane._applyExampleBody(result.example);
+        schemaSetStatus('body-schema-status', 'Example generated — applied to Body', 'success');
+      } else {
+        schemaSetStatus('body-schema-status', 'Could not generate example', 'error');
+      }
+    } catch (error) {
+      schemaSetStatus('body-schema-status', String(error && error.message ? error.message : error), 'error');
+    }
+  });
+
+  validateButton.addEventListener('click', async () => {
+    const target = currentSchemaTarget();
+    if (!target) {
+      schemaSetStatus('body-schema-status', 'Save request first', 'error');
+      return;
+    }
+    schemaSetStatus('body-schema-status', 'Validating…', 'info');
+    try {
+      const result = await postSchema('/api/schema/validate-body', {
+        ...target,
+        body: collectRequestBody() || { type: 'none' },
+      });
+      if (result && result.valid) {
+        schemaSetStatus('body-schema-status', '✓ Body is valid', 'success');
+      } else {
+        const count = result && result.errors ? result.errors.length : 0;
+        schemaSetStatus('body-schema-status', '✗ ' + count + ' validation error' + (count !== 1 ? 's' : ''), 'error');
+      }
+    } catch (error) {
+      schemaSetStatus('body-schema-status', String(error && error.message ? error.message : error), 'error');
+    }
+  });
+}
+
+function renderResponseSchemaPane(box, detail) {
+  box.classList.add('schema-tab-content');
+  const toolbar = document.createElement('div');
+  toolbar.className = 'schema-toolbar';
+  const makeButton = (id, title, text) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.id = id;
+    button.className = 'secondary small';
+    button.title = title;
+    button.textContent = text;
+    return button;
+  };
+  const inferButton = makeButton('infer-response-schema-btn', 'Infer schema from response history', 'Infer from History');
+  const captureButton = makeButton('capture-response-btn', 'Capture last response into schema', 'Capture Last Response');
+  const generateButton = makeButton('generate-example-response-btn', 'Generate example from schema', 'Generate Example');
+  const status = document.createElement('span');
+  status.id = 'response-schema-status';
+  status.className = 'schema-status';
+  toolbar.append(inferButton, captureButton, generateButton, status);
+
+  const statusTabs = document.createElement('div');
+  statusTabs.className = 'schema-status-tabs';
+  statusTabs.id = 'response-status-tabs';
+  const editorHost = document.createElement('div');
+  editorHost.className = 'schema-editor-wrapper';
+  const editor = mountMonacoEditor(editorHost, 'response-schema-editor', '', 'json', null);
+  box.append(toolbar, statusTabs, editorHost);
+  box.__schemaEditorHost = editorHost;
+
+  let responseSchemaData = {};
+  let responseSchemaComponents = null;
+  let activeStatusCode = null;
+  statusTabs.__schemaData = responseSchemaData;
+
+  const setValue = (value, suppress) => {
+    editor.value = value;
+    const instance = editorHost.__monacoEditor;
+    if (!instance) return;
+    if (suppress) editorHost.__suppressMonacoChange = true;
+    if (instance.getValue() !== value) instance.setValue(value);
+    if (suppress) editorHost.__suppressMonacoChange = false;
+  };
+  const getValue = () => {
+    const instance = editorHost.__monacoEditor;
+    return instance ? instance.getValue() : editor.value;
+  };
+  const captureActiveResponse = () => {
+    if (!activeStatusCode) return;
+    const value = getValue().trim();
+    if (!value || value.startsWith('//')) return;
+    try { responseSchemaData[activeStatusCode] = JSON.parse(value); } catch { /* keep last valid */ }
+  };
+  const selectStatusCode = (code) => {
+    activeStatusCode = code;
+    statusTabs.querySelectorAll('.schema-status-tab').forEach((tab) => {
+      tab.classList.toggle('active', tab.dataset.status === code);
+    });
+    const entry = responseSchemaData[code];
+    setValue(entry ? JSON.stringify(entry, null, 2) : '', true);
+  };
+  const applyResponseSchema = (schema, suppress) => {
+    responseSchemaData = schema && schema.responses ? schema.responses : {};
+    responseSchemaComponents = schema && schema.components ? schema.components : null;
+    statusTabs.__schemaData = responseSchemaData;
+    statusTabs.__schemaComponents = responseSchemaComponents;
+    statusTabs.innerHTML = '';
+    const codes = Object.keys(responseSchemaData).sort();
+    if (codes.length === 0) {
+      activeStatusCode = null;
+      setValue('// No response schemas defined yet.\\n// Use "Infer from History" or "Capture Last Response" to create one.', suppress !== false);
+      return;
+    }
+    codes.forEach((code) => {
+      const tab = document.createElement('button');
+      tab.type = 'button';
+      tab.className = 'schema-status-tab';
+      tab.dataset.status = code;
+      tab.textContent = code;
+      tab.addEventListener('click', () => {
+        if (activeStatusCode === code) return;
+        captureActiveResponse();
+        selectStatusCode(code);
+        if (typeof markActiveRequestDirty === 'function') markActiveRequestDirty();
+      });
+      statusTabs.appendChild(tab);
+    });
+    selectStatusCode(codes[0]);
+  };
+  const getResponseSchema = () => {
+    if (!activeStatusCode) return null;
+    const value = getValue().trim();
+    if (!value || value.startsWith('//')) return null;
+    try {
+      responseSchemaData[activeStatusCode] = JSON.parse(value);
+      return {
+        responses: responseSchemaData,
+        ...(responseSchemaComponents ? { components: responseSchemaComponents } : {}),
+      };
+    } catch {
+      return null;
+    }
+  };
+  box.__getResponseSchema = getResponseSchema;
+  applyResponseSchema(detail.responseSchema, true);
+
+  const postSchema = (path, payload) => api(path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+
+  inferButton.addEventListener('click', async () => {
+    const target = currentSchemaTarget();
+    if (!target) {
+      schemaSetStatus('response-schema-status', 'Save request first', 'error');
+      return;
+    }
+    schemaSetStatus('response-schema-status', 'Inferring…', 'info');
+    try {
+      const result = await postSchema('/api/schema/infer-response', target);
+      if (result && result.schema) {
+        applyResponseSchema(result.schema, false);
+        if (typeof markActiveRequestDirty === 'function') markActiveRequestDirty();
+        schemaSetStatus('response-schema-status', 'Schema inferred', 'success');
+      } else {
+        schemaSetStatus('response-schema-status', 'Could not infer schema', 'error');
+      }
+    } catch (error) {
+      schemaSetStatus('response-schema-status', String(error && error.message ? error.message : error), 'error');
+    }
+  });
+
+  captureButton.addEventListener('click', async () => {
+    const target = currentSchemaTarget();
+    if (!target) {
+      schemaSetStatus('response-schema-status', 'Save request first', 'error');
+      return;
+    }
+    const response = state.response;
+    const statusCode = response ? (response.status !== undefined ? response.status : response.statusCode) : undefined;
+    if (!response || statusCode === undefined || statusCode === null || response.error) {
+      schemaSetStatus('response-schema-status', 'No response to capture', 'error');
+      return;
+    }
+    schemaSetStatus('response-schema-status', 'Capturing…', 'info');
+    try {
+      const result = await postSchema('/api/schema/capture-response', {
+        ...target,
+        response: { statusCode, body: response.body, headers: response.headers },
+      });
+      if (result && result.schema) {
+        applyResponseSchema(result.schema, false);
+        if (typeof markActiveRequestDirty === 'function') markActiveRequestDirty();
+        schemaSetStatus('response-schema-status', 'Schema inferred', 'success');
+      } else {
+        schemaSetStatus('response-schema-status', 'Could not infer schema', 'error');
+      }
+    } catch (error) {
+      schemaSetStatus('response-schema-status', String(error && error.message ? error.message : error), 'error');
+    }
+  });
+
+  generateButton.addEventListener('click', async () => {
+    const target = currentSchemaTarget();
+    const responseSchema = getResponseSchema();
+    schemaSetStatus('response-schema-status', 'Generating…', 'info');
+    try {
+      const result = await postSchema('/api/schema/generate-example', {
+        kind: 'response',
+        collectionId: target ? target.collectionId : state.collectionId,
+        requestId: target ? target.requestId : detail.id,
+        responseSchema,
+        statusCode: activeStatusCode,
+      });
+      if (result && result.example) {
+        const bodyPane = document.querySelector('#editor .pane[data-pane="body"]');
+        if (bodyPane && typeof bodyPane._applyExampleBody === 'function') bodyPane._applyExampleBody(result.example);
+        schemaSetStatus('response-schema-status', 'Example generated — applied to Body', 'success');
+      } else {
+        schemaSetStatus('response-schema-status', 'Could not generate example', 'error');
+      }
+    } catch (error) {
+      schemaSetStatus('response-schema-status', String(error && error.message ? error.message : error), 'error');
+    }
+  });
+}
+
+function collectMountedSchemas() {
+  if (state.suiteRequest || currentRequestType() === 'websocket') return undefined;
+  const bodyPane = document.querySelector('#editor .pane[data-pane="body-schema"]');
+  const responsePane = document.querySelector('#editor .pane[data-pane="response-schema"]');
+  if (!bodyPane && !responsePane) return undefined;
+  const schemas = {};
+  if (bodyPane && typeof bodyPane.__getBodySchema === 'function') schemas.bodySchema = bodyPane.__getBodySchema();
+  if (responsePane && typeof responsePane.__getResponseSchema === 'function') schemas.responseSchema = responsePane.__getResponseSchema();
+  return schemas;
 }
 
 function renderRequest() {
@@ -1101,11 +1474,23 @@ function renderRequest() {
     editor.appendChild(box);
     if (name === 'body') updateGraphqlOperationSelect();
   };
+  const schemaPane = (name, build) => {
+    const box = document.createElement('div');
+    box.className = 'pane schema-tab-content';
+    box.dataset.pane = name;
+    box.style.display = state.tab === name ? 'flex' : 'none';
+    build(box);
+    editor.appendChild(box);
+  };
 
   pane('params', (box) => {
-    hint(box, 'Query parameters for this run. Empty names are ignored.');
-    const kv = document.createElement('div'); kv.id = 'query-editor'; kv.className = 'kv';
-    box.appendChild(kv); kvEditor(kv, detail.query, {
+    const queryTitle = document.createElement('h3');
+    queryTitle.textContent = 'Query Parameters';
+    box.appendChild(queryTitle);
+    const kv = document.createElement('div'); kv.id = 'query-editor'; kv.className = 'param-editor';
+    box.appendChild(kv); paramEditor(kv, detail.query || [], {
+      type: 'query',
+      addLabel: '+ Add Parameter',
       keyProvider: inputCompletionProvider('query-key'),
       valueProvider: inputCompletionProvider('query-value'),
     });
@@ -1113,25 +1498,26 @@ function renderRequest() {
     const pathTitle = document.createElement('h3');
     pathTitle.textContent = 'Path Variables';
     box.appendChild(pathTitle);
-    const pathKv = document.createElement('div'); pathKv.id = 'variables-editor'; pathKv.className = 'kv';
+    const pathKv = document.createElement('div'); pathKv.id = 'variables-editor'; pathKv.className = 'param-editor param-editor-path';
     box.appendChild(pathKv);
-    const paramValue = (value) => value && typeof value === 'object' && 'value' in value
-      ? String(value.value ?? '')
-      : String(value ?? '');
-    kvEditor(pathKv, Object.entries(detail.params || {}).map(([key, value]) => ({ key, value: paramValue(value) })), {
+    paramEditor(pathKv, paramEntriesFromParams(detail.params || {}), {
+      type: 'path',
+      addLabel: '+ Add Path Variable',
       keyProvider: inputCompletionProvider('variable'),
       valueProvider: inputCompletionProvider('variable'),
     });
   });
   pane('headers', (box) => {
-    hint(box, 'Override or add request headers for this run. Existing headers are kept unless overridden.');
-    const kv = document.createElement('div'); kv.id = 'headers-editor'; kv.className = 'kv';
-    box.appendChild(kv); kvEditor(kv, detail.headers, {
+    const kv = document.createElement('div'); kv.id = 'headers-editor'; kv.className = 'param-editor';
+    box.appendChild(kv); paramEditor(kv, detail.headers || [], {
+      type: 'header',
+      addLabel: '+ Add Header',
       keyProvider: inputCompletionProvider('header-key'),
       valueProvider: inputCompletionProvider('header-value'),
     });
   });
   pane('body', (box) => renderBodyPane(box, detail));
+  schemaPane('body-schema', (box) => renderBodySchemaPane(box, detail));
   pane('auth', (box) => {
     hint(box, 'Request authorization. Changes are saved with the request.');
     authEditor(box, detail.auth, 'request');
@@ -1183,6 +1569,8 @@ function renderRequest() {
   if (state.tab === 'scripts') buildScriptsPane();
 
   pane('messages', (box) => renderMessagesPane(box, detail));
+
+  schemaPane('response-schema', (box) => renderResponseSchemaPane(box, detail));
 
   pane('settings', (box) => {
     hint(box, 'Per-run request settings. These merge over the saved request settings.');
