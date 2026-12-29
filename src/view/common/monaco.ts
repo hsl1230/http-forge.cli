@@ -85,6 +85,26 @@ function ensureMonacoLoader() {
       window.require(['vs/editor/editor.main'], () => {
         if (window.__monacoFailed) return;
         window.__monacoReady = true;
+        // Match the extension's JavaScript defaults: disable semantic module
+        // validation (the webview cannot open relative require targets) and keep
+        // the HTTP Forge catalog as the source of truth for pm/hf/ctx members.
+        try {
+          const ts = window.monaco && window.monaco.languages && window.monaco.languages.typescript;
+          if (ts && ts.javascriptDefaults) {
+            ts.javascriptDefaults.setDiagnosticsOptions({
+              noSemanticValidation: true,
+              noSyntaxValidation: false,
+              noSuggestionDiagnostics: true,
+            });
+            ts.javascriptDefaults.setCompilerOptions({
+              target: ts.ScriptTarget.ES2020,
+              module: ts.ModuleKind.CommonJS,
+              allowJs: true,
+              noLib: false,
+              strict: false,
+            });
+          }
+        } catch (e) { /* ignore */ }
         try {
           fetch('/api/http-forge-globals.d.ts').then((r) => r.text()).then((content) => {
             if (content && window.monaco && window.monaco.languages && window.monaco.languages.typescript) {
@@ -93,22 +113,9 @@ function ensureMonacoLoader() {
           }).catch(() => {});
         } catch (e) { /* ignore */ }
         try {
-          window.monaco.languages.registerCompletionItemProvider('javascript', {
-            provideCompletionItems: (model, position) => {
-              const word = model.getWordUntilPosition(position);
-              const range = { startLineNumber: position.lineNumber, endLineNumber: position.lineNumber, startColumn: word.startColumn, endColumn: word.endColumn };
-              const suggestions = [
-                { label: 'pm', kind: window.monaco.languages.CompletionItemKind.Variable, insertText: 'pm', range, detail: 'HTTP Forge request/response API' },
-                { label: 'console', kind: window.monaco.languages.CompletionItemKind.Variable, insertText: 'console', range, detail: 'Console logging' },
-                { label: 'pm.test', kind: window.monaco.languages.CompletionItemKind.Method, insertText: 'pm.test("\${1:name}", function () {\\n  $0\\n});', insertTextRules: window.monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet, range },
-                { label: 'pm.expect', kind: window.monaco.languages.CompletionItemKind.Method, insertText: 'pm.expect($1)', insertTextRules: window.monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet, range },
-                { label: 'pm.response', kind: window.monaco.languages.CompletionItemKind.Property, insertText: 'pm.response', range },
-                { label: 'pm.environment', kind: window.monaco.languages.CompletionItemKind.Property, insertText: 'pm.environment', range },
-                { label: 'pm.collectionVariables', kind: window.monaco.languages.CompletionItemKind.Property, insertText: 'pm.collectionVariables', range },
-              ];
-              return { suggestions };
-            }
-          });
+          if (typeof window.__installHttpForgeMonacoCompletions === 'function') {
+            window.__installHttpForgeMonacoCompletions();
+          }
         } catch (e) { /* ignore */ }
         document.dispatchEvent(new Event('monaco-ready'));
       }, () => onUnavailable('editor.main failed to load'));

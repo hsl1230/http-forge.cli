@@ -7,8 +7,20 @@ const collectionId = queryParam('collectionId');
 const folderId = queryParam('id');
 let folderData = null;
 
+// The extension's folder editor exposes environment/global/collection scopes
+// (not session variables) to template completion and hover.
+window.getTemplateState = () => ({
+  resolvedEnvironment: window.__httpForgeTemplateState && window.__httpForgeTemplateState.resolvedEnvironment,
+  collectionVariables: (window.__httpForgeTemplateState && window.__httpForgeTemplateState.collectionVariables) || {},
+  globalVariables: (window.__httpForgeTemplateState && window.__httpForgeTemplateState.globalVariables) || {},
+  sessionVariables: {},
+});
+
 function renderFolder(data) {
   folderData = data;
+  if (typeof refreshHttpForgeCompletionState === 'function') {
+    refreshHttpForgeCompletionState(collectionId).catch(() => {});
+  }
   const editor = $('folder-editor');
   if (!editor.__dirtyWired) {
     editor.__dirtyWired = true;

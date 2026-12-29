@@ -4,6 +4,7 @@ import { sendJson, readJsonObject } from '../../common/http-helpers';
 import { buildSuiteTree, mapCollectionItems } from '../../common/workspace-tree';
 import { flattenRequests } from '@http-forge/core';
 import type { ViewerConsoleLog } from '../viewer-console';
+import { buildCompletionContextState } from '../completion-context';
 
 export interface MetaRouteContext {
   container: ServiceContainer;
@@ -11,6 +12,7 @@ export interface MetaRouteContext {
   environments: string[];
   selectedEnvironment: string | undefined;
   variableKeys: Set<string>;
+  getSessionVariables?: () => Record<string, string>;
   collectionList: () => unknown[];
   /** Bounded host console buffer polled by the runner page. */
   consoleLog?: ViewerConsoleLog;
@@ -69,7 +71,20 @@ export async function handleMetaRoutes(
   }
 
   if (pathname === '/api/variables') {
-    sendJson(res, 200, { variables: Array.from(variableKeys) });
+    const requestedCollectionId = url.searchParams.get('collectionId');
+    const targetCollection = requestedCollectionId
+      ? (container.collection.getCollectionById(requestedCollectionId) || collection)
+      : collection;
+    const completionState = buildCompletionContextState(
+      container,
+      targetCollection,
+      selectedEnvironment,
+      ctx.getSessionVariables?.() || {},
+      variableKeys,
+    );
+    // `variables` is the legacy name-only list; the scope maps power template
+    // completion and hover in the CLI just as they do in the extension.
+    sendJson(res, 200, completionState);
     return true;
   }
 

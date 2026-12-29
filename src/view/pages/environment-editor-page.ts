@@ -6,9 +6,21 @@ const ENVIRONMENT_SCRIPT = `
 const environmentName = queryParam('name');
 let environmentData = null;
 
+// Match the extension's environment editor: variables in the edited
+// environment plus shared globals are the available template scopes.
+window.getTemplateState = () => ({
+  resolvedEnvironment: { variables: (environmentData && environmentData.variables) || {} },
+  globalVariables: (window.__httpForgeTemplateState && window.__httpForgeTemplateState.globalVariables) || {},
+  collectionVariables: {},
+  sessionVariables: {},
+});
+
 function renderEnvironment(data, globals) {
   environmentData = data;
   window.__forgeVariableKeys = Object.keys(data.variables || {}).concat(Object.keys(globals.variables || {}));
+  if (typeof refreshHttpForgeCompletionState === 'function') {
+    refreshHttpForgeCompletionState().catch(() => {});
+  }
   const editor = $('environment-editor');
   if (!editor.__dirtyWired) {
     editor.__dirtyWired = true;
@@ -62,6 +74,9 @@ async function saveEnvironment() {
 
 async function activateEnvironment() {
   await api('/api/environments/' + encodeURIComponent(environmentName) + '/select', { method: 'POST' });
+  if (typeof refreshHttpForgeCompletionState === 'function') {
+    await refreshHttpForgeCompletionState().catch(() => {});
+  }
   showStatus('Environment is now active.');
   if (window.parent && window.parent !== window) {
     try {

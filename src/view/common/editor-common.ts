@@ -472,23 +472,27 @@ async function initEnvironmentSelect() {
   if (requestedEnv && workspace.environments && workspace.environments.includes(requestedEnv)) {
     select.value = requestedEnv;
     // activate it server-side so runs use it
-    api('/api/environments/' + encodeURIComponent(requestedEnv) + '/select', { method: 'POST' }).catch(() => {});
+    api('/api/environments/' + encodeURIComponent(requestedEnv) + '/select', { method: 'POST' })
+      .then(() => refreshHttpForgeCompletionState())
+      .catch(() => {});
   } else if (workspace.selectedEnvironment) {
     select.value = workspace.selectedEnvironment;
+  }
+  if (!select.__forgeEnvironmentChangeWired) {
+    select.__forgeEnvironmentChangeWired = true;
+    select.addEventListener('change', () => {
+      api('/api/environments/' + encodeURIComponent(select.value) + '/select', { method: 'POST' })
+        .then(() => refreshHttpForgeCompletionState())
+        .catch(() => {});
+    });
   }
 }
 
 initEnvironmentSelect().catch((error) => showStatus(String(error), true));
 
-// Variable keys power "{{...}}" completion on every editor page. Pages that
-// resolve a more precise set (the environment editor) win by populating it first.
-api('/api/variables')
-  .then((payload) => {
-    if (!Array.isArray(window.__forgeVariableKeys) || !window.__forgeVariableKeys.length) {
-      window.__forgeVariableKeys = (payload && payload.variables) || [];
-    }
-  })
-  .catch(() => {});
+// Resolved environment/collection/global/session scopes power template
+// completion and hover on every editor page, matching the extension state.
+refreshHttpForgeCompletionState().catch(() => {});
 `;
 
 export interface EditorShellOptions {

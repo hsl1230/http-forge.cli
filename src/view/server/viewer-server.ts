@@ -491,6 +491,7 @@ export async function startViewer(parsed: ViewArgs): Promise<void> {
           environments,
           selectedEnvironment,
           variableKeys,
+          getSessionVariables: () => sessionVariables,
           collectionList,
           consoleLog,
           sendJson,

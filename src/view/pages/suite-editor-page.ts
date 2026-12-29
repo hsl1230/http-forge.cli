@@ -165,6 +165,14 @@ const SUITE_BODY = `
 `;
 
 const SUITE_SCRIPT = `
+// The extension's suite webview supplies environment/global completion scopes
+// (collection/session stay empty there), matching its script editors.
+window.getTemplateState = () => ({
+  resolvedEnvironment: window.__httpForgeTemplateState && window.__httpForgeTemplateState.resolvedEnvironment,
+  globalVariables: (window.__httpForgeTemplateState && window.__httpForgeTemplateState.globalVariables) || {},
+  collectionVariables: {},
+  sessionVariables: {},
+});
 const blockParentId = queryParam('block');
 const blockRef = queryParam('ref');
 const blockMode = Boolean(blockParentId && blockRef);

@@ -280,7 +280,7 @@ async function openNodeEditor(node, nodePath) {
         setMountedEditorValue(editorHost, value);
         return;
       }
-      mountMonacoEditor(editorHost, 'node-script-source', value, 'javascript', null);
+      mountMonacoEditor(editorHost, 'node-script-source', value, 'javascript', (ta) => attachCompletion(ta, scriptCompletionProvider));
       editorMounted = true;
     };
     const syncScriptMode = () => {

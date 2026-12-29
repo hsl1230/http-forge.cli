@@ -6,8 +6,20 @@ const COLLECTION_SCRIPT = `
 const collectionId = queryParam('id');
 let collectionData = null;
 
+// The extension's collection editor exposes environment/global/collection
+// scopes (not session variables) to template completion and hover.
+window.getTemplateState = () => ({
+  resolvedEnvironment: window.__httpForgeTemplateState && window.__httpForgeTemplateState.resolvedEnvironment,
+  collectionVariables: (window.__httpForgeTemplateState && window.__httpForgeTemplateState.collectionVariables) || {},
+  globalVariables: (window.__httpForgeTemplateState && window.__httpForgeTemplateState.globalVariables) || {},
+  sessionVariables: {},
+});
+
 function renderCollection(data) {
   collectionData = data;
+  if (typeof refreshHttpForgeCompletionState === 'function') {
+    refreshHttpForgeCompletionState(collectionId).catch(() => {});
+  }
   const editor = $('collection-editor');
   if (!editor.__dirtyWired) {
     editor.__dirtyWired = true;

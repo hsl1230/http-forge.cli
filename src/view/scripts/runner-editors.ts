@@ -777,6 +777,13 @@ async function fetchGraphqlSchema() {
       }),
     });
     window.__graphqlSchemaNames = collectGraphqlSchemaNames(data.schema);
+    window.__graphqlSchemaData = data.schema || null;
+    if (window.HttpForgeCompletion && typeof window.HttpForgeCompletion.setHttpForgeGraphQLSchema === 'function') {
+      window.HttpForgeCompletion.setHttpForgeGraphQLSchema(data.schema || null);
+    }
+    if (typeof window.__installHttpForgeMonacoCompletions === 'function') {
+      window.__installHttpForgeMonacoCompletions();
+    }
     renderGraphqlTypeTree(data.schema);
     const capabilities = [
       data.hasQuery ? 'query' : '',
@@ -1010,7 +1017,7 @@ function renderBodyPane(box, detail) {
     }
     const queryTextarea = mountMonacoEditor(queryPanel, 'graphql-query-editor', queryInitial, 'graphql', null);
     const variablesTextarea = mountMonacoEditor(variablesPanel, 'graphql-variables-editor', variablesInitial, 'json', null);
-    attachCompletion(queryTextarea, bodyCompletionProvider(detail));
+    attachCompletion(queryTextarea, graphqlCompletionProvider());
     attachCompletion(variablesTextarea, bodyCompletionProvider(detail));
     const explorer = document.createElement('div');
     explorer.id = 'graphql-explorer';

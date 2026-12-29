@@ -30,7 +30,7 @@ async function loadScript() {
   const file = await api(await fileUrl());
   const host = $('script-editor-host');
   if (!host.__monacoMounted) {
-    mountMonacoEditor(host, 'script-file-editor', file.content || '', 'javascript', null);
+    mountMonacoEditor(host, 'script-file-editor', file.content || '', 'javascript', (ta) => attachCompletion(ta, scriptCompletionProvider));
     host.__monacoMounted = true;
   } else {
     setMountedEditorValue(host, file.content || '');

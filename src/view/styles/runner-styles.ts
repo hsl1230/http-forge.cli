@@ -324,4 +324,10 @@ pre{background:var(--bg);padding:.8rem;overflow:auto;border-radius:.4rem;max-hei
 .history-entry .delete-btn:hover{opacity:1;color:#f44336}
 .history-entry .share-btn:hover,.history-entry .move-btn:hover{opacity:1;color:var(--vscode-textLink-foreground,#3794ff)}
 @media(max-width:820px){.layout{grid-template-columns:1fr;grid-template-rows:35vh 4px minmax(0,1fr)}.resize-v{display:none}aside{border-right:0;border-bottom:1px solid var(--line)}.right-stack{grid-template-rows:minmax(0,1fr) 4px 35vh}}
+.combobox-container{position:relative;display:inline-flex;flex:1;min-width:0}
+.combobox-container input.value{width:100%}
+.combobox-dropdown{position:absolute;top:100%;left:0;right:0;z-index:1000;max-height:160px;overflow-y:auto;background:var(--vscode-dropdown-background,#3c3c3c);border:1px solid var(--vscode-dropdown-border,#454545);border-radius:2px;box-shadow:0 2px 8px rgba(0,0,0,.36);margin-top:1px}
+.combobox-dropdown.hidden{display:none}
+.combobox-option{padding:4px 8px;cursor:pointer;color:var(--vscode-dropdown-foreground,#cccccc);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13px}
+.combobox-option:hover,.combobox-option.highlighted{background:var(--vscode-list-hoverBackground,#2a2d2e)}
 `;

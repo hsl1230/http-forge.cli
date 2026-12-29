@@ -1,5 +1,19 @@
 export const RUNNER_PARAMS_SCRIPT = `
 const PARAM_TYPES = ['string', 'integer', 'number', 'boolean', 'array'];
+const PARAM_FORMAT_SUGGESTIONS = ['date-time', 'date', 'time', 'email', 'uri', 'uuid', 'hostname', 'ipv4', 'ipv6', 'byte', 'binary', 'password', 'int32', 'int64', 'float', 'double'];
+
+function ensureParamFormatDatalist() {
+  if (document.getElementById('format-suggestions')) return;
+  const list = document.createElement('datalist');
+  list.id = 'format-suggestions';
+  for (const value of PARAM_FORMAT_SUGGESTIONS) {
+    const option = document.createElement('option');
+    option.value = value;
+    list.appendChild(option);
+  }
+  document.body.appendChild(list);
+}
+ensureParamFormatDatalist();
 
 function paramMetaHasContent(meta) {
   if (!meta) return false;
@@ -93,7 +107,7 @@ function paramBuildMetaDetailHtml(meta) {
       '<label class="section-label">Schema</label>' +
       '<div class="schema-type-row">' +
         '<div class="meta-field"><label>Type</label><select class="meta-type"><option value="">—</option>' + typeOptions + '</select></div>' +
-        '<div class="meta-field"><label>Format</label><input type="text" class="meta-format" placeholder="e.g. date-time, int32" value="' + esc(meta.format || '') + '"></div>' +
+        '<div class="meta-field"><label>Format</label><input type="text" class="meta-format" placeholder="e.g. date-time, int32" value="' + esc(meta.format || '') + '" list="format-suggestions"></div>' +
         '<label class="meta-toggle-label nullable-toggle"><input type="checkbox" class="meta-nullable"' + (meta.nullable ? ' checked' : '') + '> Nullable</label>' +
       '</div>' +
       '<div class="enum-editor">' +
@@ -187,12 +201,117 @@ function paramReadMetaFromPanel(detail, existing) {
   return meta;
 }
 
+function paramComboboxOptions(dropdown, options) {
+  dropdown.innerHTML = '';
+  for (const value of options) {
+    const option = document.createElement('div');
+    option.className = 'combobox-option';
+    option.dataset.value = value;
+    option.textContent = value;
+    dropdown.appendChild(option);
+  }
+}
+
+function paramUpdateComboboxOptions(container, options) {
+  const dropdown = container.querySelector('.combobox-dropdown');
+  if (dropdown) paramComboboxOptions(dropdown, options);
+}
+
+function paramAttachComboboxBehavior(row, container) {
+  if (!container || container.__comboboxWired) return;
+  container.__comboboxWired = true;
+  const input = container.querySelector('input.value');
+  const dropdown = container.querySelector('.combobox-dropdown');
+  if (!input || !dropdown) return;
+  let highlightIndex = -1;
+  const visibleOptions = function() {
+    return Array.prototype.slice.call(dropdown.querySelectorAll('.combobox-option:not(.hidden-opt)'));
+  };
+  const updateHighlight = function() {
+    visibleOptions().forEach(function(option, index) {
+      option.classList.toggle('highlighted', index === highlightIndex);
+    });
+  };
+  const filterOptions = function() {
+    const value = input.value.toLowerCase();
+    dropdown.querySelectorAll('.combobox-option').forEach(function(option) {
+      const match = !value || String(option.dataset.value || '').toLowerCase().includes(value);
+      option.classList.toggle('hidden-opt', !match);
+      option.style.display = match ? '' : 'none';
+    });
+    highlightIndex = -1;
+    updateHighlight();
+  };
+  const showDropdown = function() {
+    filterOptions();
+    dropdown.classList.remove('hidden');
+  };
+  const hideDropdown = function() {
+    dropdown.classList.add('hidden');
+    highlightIndex = -1;
+  };
+  const selectOption = function(value) {
+    input.value = value;
+    hideDropdown();
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  };
+  input.addEventListener('focus', showDropdown);
+  input.addEventListener('input', showDropdown);
+  input.addEventListener('blur', function() { setTimeout(hideDropdown, 150); });
+  input.addEventListener('keydown', function(event) {
+    const options = visibleOptions();
+    if (event.key === 'ArrowDown') {
+      event.preventDefault();
+      if (dropdown.classList.contains('hidden')) showDropdown();
+      highlightIndex = Math.min(highlightIndex + 1, options.length - 1);
+      updateHighlight();
+    } else if (event.key === 'ArrowUp') {
+      event.preventDefault();
+      highlightIndex = Math.max(highlightIndex - 1, 0);
+      updateHighlight();
+    } else if (event.key === 'Enter' && highlightIndex >= 0 && options[highlightIndex]) {
+      event.preventDefault();
+      selectOption(options[highlightIndex].dataset.value);
+    } else if (event.key === 'Escape') {
+      hideDropdown();
+    }
+  });
+  dropdown.addEventListener('mousedown', function(event) {
+    const option = event.target.closest('.combobox-option');
+    if (!option) return;
+    event.preventDefault();
+    selectOption(option.dataset.value);
+  });
+}
+
+function paramCreateCombobox(row, value, options, meta) {
+  const container = document.createElement('span');
+  container.className = 'combobox-container';
+  const input = document.createElement('input');
+  input.type = 'text';
+  input.className = 'value kv-value';
+  input.placeholder = 'Value or {{variable}}';
+  input.value = value || '';
+  input.title = meta.pattern ? 'Suggestions from enum; also accepts: ' + meta.pattern : 'Type or select a value';
+  const dropdown = document.createElement('div');
+  dropdown.className = 'combobox-dropdown hidden';
+  paramComboboxOptions(dropdown, options);
+  container.append(input, dropdown);
+  paramAttachComboboxBehavior(row, container);
+  if (row.__valueProvider && typeof attachCompletion === 'function') {
+    attachCompletion(input, row.__valueProvider);
+  }
+  return container;
+}
+
 function paramSyncValueElement(row, meta) {
-  const valueEl = row.querySelector('input.value, select.value');
+  const container = row.querySelector('.combobox-container');
+  let valueEl = row.querySelector('input.value, select.value');
   if (!valueEl) return;
   const currentValue = valueEl.value || '';
-  const enumValues = Array.isArray(meta.enum) && meta.enum.length > 0 &&
-    !(Array.isArray(meta.oneOf) && meta.oneOf.length > 0) ? meta.enum : null;
+  const enumValues = Array.isArray(meta.enum) && meta.enum.length > 0 ? meta.enum : null;
+  const hasOneOf = Array.isArray(meta.oneOf) && meta.oneOf.length > 0;
+  const useCombobox = !!(enumValues && hasOneOf);
   const isSelect = valueEl.tagName === 'SELECT';
   const title = meta.pattern
     ? 'Must match: ' + meta.pattern
@@ -203,6 +322,28 @@ function paramSyncValueElement(row, meta) {
       if (typeof markActiveRequestDirty === 'function') markActiveRequestDirty();
     });
   };
+
+  if (useCombobox) {
+    if (container) {
+      paramUpdateComboboxOptions(container, enumValues);
+      valueEl.title = meta.pattern ? 'Suggestions from enum; also accepts: ' + meta.pattern : 'Type or select a value';
+      return;
+    }
+    const combobox = paramCreateCombobox(row, currentValue, enumValues, meta);
+    valueEl.replaceWith(combobox);
+    bind(combobox.querySelector('input.value'));
+    return;
+  }
+
+  // Leaving combobox mode: unwrap the input before continuing with select/text.
+  if (container) {
+    const input = container.querySelector('input.value');
+    if (input) {
+      container.replaceWith(input);
+      valueEl = input;
+    }
+  }
+
   if (enumValues) {
     let effective = currentValue;
     if (!effective || enumValues.indexOf(effective) === -1) effective = enumValues[0];

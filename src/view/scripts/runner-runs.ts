@@ -50,6 +50,9 @@ async function runSelected() {
     runButton.disabled = false;
     runButton.textContent = 'Send';
     renderResponse();
+    if (typeof refreshHttpForgeCompletionState === 'function') {
+      refreshHttpForgeCompletionState(state.collectionId).catch(() => {});
+    }
     if (typeof refreshRequestHistory === 'function') refreshRequestHistory();
   }
 }
