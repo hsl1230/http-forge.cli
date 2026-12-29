@@ -2,6 +2,7 @@ import { EXTENSION_THEME_STYLES } from '../styles/extension-theme';
 import { escapeHtml, safeJsonForScript } from '../common/html-utils';
 import { RUNNER_CORE_SCRIPT } from '../scripts/runner-core';
 import { RUNNER_PARAMS_SCRIPT } from '../scripts/runner-params';
+import { RUNNER_HISTORY_SCRIPT } from '../scripts/runner-history';
 import { RUNNER_AUTH_SCRIPT } from '../scripts/runner-auth';
 import { RUNNER_CRUD_SCRIPT } from '../scripts/runner-crud';
 import { RUNNER_EDITORS_SCRIPT } from '../scripts/runner-editors';
@@ -104,6 +105,21 @@ export function renderRunnerPage(collectionName: string, workspace: ViewerWorksp
             </ul>
           </div>
           <div id="request-pane" class="request-pane" hidden>
+            <div class="tester-content">
+              <div class="history-sidebar" id="history-sidebar">
+                <div class="sidebar-header">
+                  <span>History (<span id="history-env">dev</span>)</span>
+                  <button id="collapse-sidebar-btn" class="icon-btn" title="Collapse">◀</button>
+                </div>
+                <div class="history-list" id="history-list">
+                  <div class="history-empty">No history yet</div>
+                </div>
+                <div class="sidebar-resize-handle" id="sidebar-resize-handle"></div>
+              </div>
+              <div class="sidebar-toggle hidden" id="sidebar-toggle">
+                <button id="expand-sidebar-btn" class="icon-btn" title="Expand History">▶</button>
+              </div>
+              <div class="request-main" id="request-main">
             <div class="request-line" id="request-line">
               <select id="request-type-select" class="request-type-select" aria-label="Request type" title="Request type">
                 <option value="http">HTTP</option>
@@ -115,7 +131,6 @@ export function renderRunnerPage(collectionName: string, workspace: ViewerWorksp
               <button id="run" class="primary">Send</button>
               <button id="save" class="secondary">Save</button>
               <button id="reset" class="secondary">Reset</button>
-              <button id="history" class="secondary">History</button>
             </div>
             <div id="request-meta" class="muted"></div>
             <div id="save-status" class="save-status" hidden>
@@ -152,6 +167,8 @@ export function renderRunnerPage(collectionName: string, workspace: ViewerWorksp
               <div class="spinner" aria-hidden="true"></div>
               <span>Sending request...</span>
             </div>
+            </div>
+            </div>
           </div>
           <div id="editor-frames" class="editor-frames" hidden></div>
         </div>
@@ -180,15 +197,6 @@ export function renderRunnerPage(collectionName: string, workspace: ViewerWorksp
   </main>
   <div id="context-menu" class="context-menu" hidden></div>
   <div id="completion-popup" class="completion-popup" hidden></div>
-  <div id="history-modal" class="modal-backdrop" hidden>
-    <div class="modal-card">
-      <h3>Request History</h3>
-      <div id="history-list" class="history-list"></div>
-      <div class="panel-actions">
-        <button id="history-close" class="secondary">Close</button>
-      </div>
-    </div>
-  </div>
   <div id="import-collection-modal" class="modal-backdrop" hidden>
     <div class="modal-card">
       <h3>Import collection</h3>
@@ -212,7 +220,7 @@ export function renderRunnerPage(collectionName: string, workspace: ViewerWorksp
     </div>
   </div>
   <script>window.__FORGE_VIEWER__ = ${safeJsonForScript(workspace)};</script>
-  <script>${RUNNER_CORE_SCRIPT}${RUNNER_PARAMS_SCRIPT}${RUNNER_AUTH_SCRIPT}${RUNNER_CRUD_SCRIPT}${RUNNER_EDITORS_SCRIPT}${RUNNER_LIVE_SCRIPT}${RUNNER_MODALS_SCRIPT}${RUNNER_RUNS_SCRIPT}${RUNNER_TREE_SCRIPT}${COMPLETION_SCRIPT}${RUNNER_IMPORT_EXPORT_SCRIPT}${RUNNER_CONTEXT_MENUS_SCRIPT}${RUNNER_INIT_SCRIPT}
+  <script>${RUNNER_CORE_SCRIPT}${RUNNER_PARAMS_SCRIPT}${RUNNER_HISTORY_SCRIPT}${RUNNER_AUTH_SCRIPT}${RUNNER_CRUD_SCRIPT}${RUNNER_EDITORS_SCRIPT}${RUNNER_LIVE_SCRIPT}${RUNNER_MODALS_SCRIPT}${RUNNER_RUNS_SCRIPT}${RUNNER_TREE_SCRIPT}${COMPLETION_SCRIPT}${RUNNER_IMPORT_EXPORT_SCRIPT}${RUNNER_CONTEXT_MENUS_SCRIPT}${RUNNER_INIT_SCRIPT}
 init().catch((error) => { console.error(error); document.body.innerHTML = '<pre style="padding:1rem;color:#b91c1c">' + esc(String(error && error.stack ? error.stack : error)) + '</pre>'; });</script>
 </body>
 </html>`;

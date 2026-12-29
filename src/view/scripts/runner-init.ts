@@ -16,6 +16,7 @@ async function init() {
   await loadTree();
   await loadRequests({ selectFirst: false });
   initResizers();
+  initHistorySidebar();
   const initialParams = new URLSearchParams(location.search);
   const initialSuiteId = initialParams.get('suiteId');
   const initialSlug = initialParams.get('slug');
@@ -60,9 +61,6 @@ async function init() {
       : (state.selectedId ? selectRequest(state.selectedId) : Promise.resolve());
     reset.then(() => clearActiveRequestDirty()).catch(showError);
   });
-  $('history').addEventListener('click', () => showRequestHistory().catch(showError));
-  $('history-close').addEventListener('click', () => { $('history-modal').hidden = true; });
-  $('history-modal').addEventListener('click', (event) => { if (event.target === $('history-modal')) $('history-modal').hidden = true; });
   $('new-collection').addEventListener('click', createCollection);
   $('import-collection').addEventListener('click', openImportCollectionDialog);
   $('import-collection-file').addEventListener('change', updateImportCollectionSubmit);

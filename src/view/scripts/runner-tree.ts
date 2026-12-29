@@ -278,6 +278,7 @@ async function selectEnvironment(name) {
   $('environment').value = name;
   renderEnvironmentTree();
   syncEnvironmentSelect();
+  if (typeof refreshRequestHistory === 'function') refreshRequestHistory();
   document.querySelectorAll('#editor-frames .editor-frame').forEach((frame) => {
     try { frame.contentWindow?.postMessage({ type: 'http-forge-environment-activated', name }, '*'); } catch (e) { /* ignore */ }
   });

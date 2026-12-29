@@ -1586,6 +1586,7 @@ function renderRequest() {
   });
 
   applyRequestTypeUi(requestType, protocol);
+  if (typeof applyHistorySidebarState === 'function') applyHistorySidebarState();
 }
 
 function renderWebSocketFrames(box, response) {
@@ -1690,6 +1691,7 @@ async function selectRequest(id) {
   renderList();
   renderRequest();
   renderResponse();
+  if (typeof refreshRequestHistory === 'function') refreshRequestHistory();
 }
 
 async function openSuiteRequest(suiteId, slug) {

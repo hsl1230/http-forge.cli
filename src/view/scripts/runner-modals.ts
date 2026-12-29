@@ -80,6 +80,7 @@ function restoreRequestTabSnapshot(tab) {
   renderList();
   renderRequest();
   renderResponse();
+  if (typeof refreshRequestHistory === 'function') refreshRequestHistory();
   return true;
 }
 

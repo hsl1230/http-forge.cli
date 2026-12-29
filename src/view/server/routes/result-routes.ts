@@ -13,6 +13,87 @@ export interface ResultRouteContext {
   setSelectedEnvironment: (name: string) => void;
 }
 
+interface HistoryGroupUI {
+  ticket: string | null;
+  branch: string;
+  isCurrent: boolean;
+  isShared: boolean;
+  entries: any[];
+}
+
+/** Mirrors the extension's history grouping/sorting for the CLI sidebar. */
+function buildHistoryGroupsUI(grouped: Map<string, any[]>, isShared: boolean): HistoryGroupUI[] {
+  const result: HistoryGroupUI[] = [];
+  for (const [key, entries] of grouped) {
+    const sortedEntries = [...entries].sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+    const ticket = sortedEntries[0]?.ticket || null;
+    const branch = sortedEntries[0]?.branch || key || '';
+    if (branch === 'unknown' && !ticket) {
+      const byYearMonth = new Map<string, any[]>();
+      for (const entry of sortedEntries) {
+        const date = new Date(entry.timestamp || Date.now());
+        const yearMonth = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
+        if (!byYearMonth.has(yearMonth)) byYearMonth.set(yearMonth, []);
+        byYearMonth.get(yearMonth)!.push(entry);
+      }
+      for (const [yearMonth, monthEntries] of byYearMonth) {
+        const [year, month] = yearMonth.split('-');
+        const monthName = new Date(parseInt(year, 10), parseInt(month, 10) - 1)
+          .toLocaleString('default', { month: 'short' });
+        result.push({
+          ticket: null,
+          branch: `${monthName} ${year}`,
+          isCurrent: false,
+          isShared,
+          entries: monthEntries,
+        });
+      }
+    } else {
+      result.push({ ticket, branch, isCurrent: false, isShared, entries: sortedEntries });
+    }
+  }
+  return result;
+}
+
+function getHistoryGroupsUI(
+  container: ServiceContainer,
+  environment: string,
+  requestPath: string,
+  requestId: string,
+): HistoryGroupUI[] {
+  const service = container.requestHistory;
+  const localGroups = buildHistoryGroupsUI(
+    service.getEntriesGroupedByTicket(environment, requestPath, requestId),
+    false,
+  );
+  const sharedGroups = buildHistoryGroupsUI(
+    service.getSharedEntriesGroupedByTicket(environment, requestPath, requestId),
+    true,
+  );
+  const result = [...sharedGroups, ...localGroups];
+  result.sort((a, b) => {
+    if (a.isShared !== b.isShared) return a.isShared ? -1 : 1;
+    if (a.isCurrent !== b.isCurrent) return a.isCurrent ? -1 : 1;
+    const aTime = a.entries[0]?.timestamp || 0;
+    const bTime = b.entries[0]?.timestamp || 0;
+    return bTime - aTime;
+  });
+  return result;
+}
+
+function historyRequestIdentity(
+  collectionId: unknown,
+  requestId: unknown,
+  environment: unknown,
+  selectedEnvironment: string,
+): { collectionId: string; requestId: string; environment: string } {
+  return {
+    collectionId: String(collectionId ?? ''),
+    requestId: String(requestId ?? ''),
+    environment: String(environment ?? '') || selectedEnvironment,
+  };
+}
+
 export async function handleResultRoutes(
   ctx: ResultRouteContext,
   req: IncomingMessage,
@@ -120,6 +201,28 @@ export async function handleResultRoutes(
     return true;
   }
 
+  // GET /api/history/groups
+  if (pathname === '/api/history/groups' && req.method === 'GET') {
+    const identity = historyRequestIdentity(
+      url.searchParams.get('collectionId'),
+      url.searchParams.get('requestId'),
+      url.searchParams.get('environment'),
+      selectedEnvironment,
+    );
+    if (!identity.collectionId || !identity.requestId || !identity.environment) {
+      sendJson(res, 400, { error: 'collectionId, requestId, and environment are required' });
+      return true;
+    }
+    const history = getHistoryGroupsUI(
+      container,
+      identity.environment,
+      identity.collectionId,
+      identity.requestId,
+    );
+    sendJson(res, 200, { history });
+    return true;
+  }
+
   // GET /api/history/response
   if (pathname === '/api/history/response' && req.method === 'GET') {
     const collectionId = url.searchParams.get('collectionId');
@@ -130,9 +233,67 @@ export async function handleResultRoutes(
       sendJson(res, 400, { error: 'collectionId, requestId, entryId, and environment are required' });
       return true;
     }
+    const shared = url.searchParams.get('shared') === '1' || url.searchParams.get('shared') === 'true';
     const requestPath = collectionId;
-    const full = container.requestHistory.loadFullResponse(environment, requestPath, requestId, entryId);
+    const full = shared
+      ? container.requestHistory.loadSharedFullResponse(environment, requestPath, requestId, entryId)
+      : container.requestHistory.loadFullResponse(environment, requestPath, requestId, entryId);
     sendJson(res, 200, full);
+    return true;
+  }
+
+  // POST /api/history/{delete,share,move,rename-group}
+  if (
+    req.method === 'POST' &&
+    (pathname === '/api/history/delete' || pathname === '/api/history/share' ||
+      pathname === '/api/history/move' || pathname === '/api/history/rename-group')
+  ) {
+    const body = await readJsonObject(req);
+    const identity = historyRequestIdentity(
+      body.collectionId,
+      body.requestId,
+      body.environment,
+      selectedEnvironment,
+    );
+    if (!identity.collectionId || !identity.requestId || !identity.environment) {
+      sendJson(res, 400, { error: 'collectionId, requestId, and environment are required' });
+      return true;
+    }
+    const requestPath = identity.collectionId;
+    const entryId = String(body.entryId ?? '');
+    const tag = String(body.tag ?? '').trim();
+    let updated = false;
+    if (pathname === '/api/history/delete') {
+      if (!entryId) {
+        sendJson(res, 400, { error: 'entryId is required' });
+        return true;
+      }
+      updated = body.shared === true
+        ? container.requestHistory.deleteSharedEntry(identity.environment, requestPath, identity.requestId, entryId)
+        : container.requestHistory.deleteEntry(identity.environment, requestPath, identity.requestId, entryId);
+    } else if (pathname === '/api/history/share') {
+      if (!entryId || !tag) {
+        sendJson(res, 400, { error: 'entryId and tag are required' });
+        return true;
+      }
+      updated = container.requestHistory.shareEntry(identity.environment, requestPath, identity.requestId, entryId, tag);
+    } else if (pathname === '/api/history/move') {
+      if (!entryId || !tag) {
+        sendJson(res, 400, { error: 'entryId and tag are required' });
+        return true;
+      }
+      updated = container.requestHistory.moveSharedEntry(identity.environment, requestPath, identity.requestId, entryId, tag);
+    } else {
+      const oldTag = String(body.oldTag ?? '').trim();
+      const newTag = String(body.newTag ?? '').trim();
+      if (!oldTag || !newTag) {
+        sendJson(res, 400, { error: 'oldTag and newTag are required' });
+        return true;
+      }
+      updated = container.requestHistory.renameSharedGroup(identity.environment, requestPath, identity.requestId, oldTag, newTag);
+    }
+    const history = getHistoryGroupsUI(container, identity.environment, requestPath, identity.requestId);
+    sendJson(res, 200, { updated, history });
     return true;
   }
 
