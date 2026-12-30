@@ -140,7 +140,7 @@ export { isGitBashOnWindows, isPowerShellOnWindows, detectWindowsShell, resolveL
 /** Profile-mode flags that force the VS Code launcher. */
 const PROFILE_MODE_FLAGS = new Set(['--test', '--dev', '--both']);
 /** Flags understood only by `launch` (never forwarded to the launcher script). */
-const LAUNCH_ONLY_FLAGS = new Set(['--vscode', '--view', '--no-open']);
+const LAUNCH_ONLY_FLAGS = new Set(['--vscode', '--view', '--no-open', '--app', '--tab']);
 /** View/launch flags that consume the following argument as their value. */
 const VALUE_FLAGS = new Set(['--collection', '-c', '--workspace', '--host', '--port', '-p', '--env', '--environment']);
 
@@ -190,8 +190,10 @@ Options:
   --env, --environment <name> Initial runner environment (viewer)
   --host <host>       Viewer bind host (default 127.0.0.1)
   --port, -p <port>   Viewer bind port (default 4173)
-  --open              Open the viewer in the browser (default for launch)
-  --no-open           Do not open the browser (viewer)
+  --open              Open the viewer (default for launch)
+  --no-open           Do not open the viewer
+  --app               Open the viewer as a standalone app window (Chrome --app mode; default for launch)
+  --tab               Open the viewer in a normal browser tab instead of an app window
   --json              Print viewer startup metadata as JSON (web workbench)
   --help              Show this help
 
@@ -219,6 +221,8 @@ async function launchViewer(args: string[]): Promise<void> {
     parsed.workspace = workspace;
   }
   parsed.open = !args.includes('--no-open');
+  // launch opens as a standalone app window by default; --tab forces a browser tab.
+  parsed.openApp = parsed.open && !args.includes('--tab');
 
   try {
     await startViewer(parsed);

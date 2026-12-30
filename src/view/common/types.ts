@@ -6,6 +6,7 @@ export interface ViewArgs {
   host: string;
   port: number;
   open: boolean;
+  openApp?: boolean;
   environment?: string;
   json?: boolean;
 }

@@ -39,7 +39,7 @@ import * as fs from 'node:fs';
 import * as http from 'node:http';
 import path from 'node:path';
 import { URL } from 'node:url';
-import { openBrowser } from '../common/browser';
+import { openBrowser, openBrowserApp } from '../common/browser';
 import { readBody, readJsonObject, sendJson } from '../common/http-helpers';
 import {
   formatConsoleEntry,
@@ -303,8 +303,8 @@ async function resolveCompositeSuiteIds(
   return ids.size ? [...ids] : undefined;
 }
 
-function openBrowserOnListen(url: string, shouldOpen: boolean): void {
-  if (shouldOpen) openBrowser(url);
+function openBrowserOnListen(url: string, shouldOpen: boolean, app?: boolean): void {
+  if (shouldOpen) (app ? openBrowserApp : openBrowser)(url);
 }
 
 export async function startViewer(parsed: ViewArgs): Promise<void> {
@@ -1334,7 +1334,7 @@ export async function startViewer(parsed: ViewArgs): Promise<void> {
       if (!['127.0.0.1', 'localhost', '::1'].includes(parsed.host)) {
         console.warn(`Warning: bound to ${parsed.host}; the runner can execute requests for anyone who can reach it.`);
       }
-      openBrowserOnListen(runnerUrl, parsed.open);
+      openBrowserOnListen(runnerUrl, parsed.open, parsed.openApp);
     });
 
     const close = () => {

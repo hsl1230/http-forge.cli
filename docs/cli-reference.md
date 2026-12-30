@@ -210,17 +210,21 @@ http-forge generate client --input ./collections --out ./api-clients --request f
 ### `launch` command
 
 Launch HTTP Forge. By default `launch` starts the **local web workbench** (the
-same server as `http-forge view`) and opens `/runner.html` in the browser. Use
-`--vscode` for the VS Code profile launcher.
+same server as `http-forge view`) and opens `/runner.html` as a **standalone app
+window** (Chrome/Chromium `--app`, no browser tabs/address bar). Use `--tab` to
+open a normal browser tab, or `--vscode` for the VS Code profile launcher.
 
 ```bash
-# Default: local web workbench (browser opened)
+# Default: local web workbench in a standalone app window
 http-forge launch
+
+# Open the workbench in a normal browser tab instead
+http-forge launch --tab
 
 # Web workbench with an initial collection/environment and a fixed port
 http-forge launch --collection "Payments API" --env staging --port 8080
 
-# Start the workbench without opening a browser (e.g. SSH / headless)
+# Start the workbench without opening a window (e.g. SSH / headless)
 http-forge launch --no-open
 
 # VS Code launcher: isolated "HTTP Forge" profile
@@ -241,7 +245,10 @@ http-forge launch --examples --vscode
 - `--env <name>` — Initial runner environment
 - `--host <host>` — Bind host (default `127.0.0.1`)
 - `--port, -p <port>` — Bind port (default `4173`; `0` picks a free port)
-- `--no-open` — Do not open the browser
+- `--open` — Open the viewer in the browser (default for launch)
+- `--no-open` — Do not open the viewer
+- `--app` — Open the viewer as a standalone app window (Chrome `--app` mode; default for launch)
+- `--tab` — Open the viewer in a normal browser tab instead of an app window
 
 **Options (VS Code launcher, `--vscode`):**
 - `--test` — Launch with isolated `HTTP Forge` profile (default)
@@ -255,7 +262,7 @@ http-forge launch --examples --vscode
 `--test`, `--dev`, `--both`, and `--examples` imply `--vscode`.
 
 **Notes:**
-- The viewer mode requires at least one collection in the workspace; otherwise it prints next steps (`http-forge launch --examples` or `http-forge init`).
+- The viewer works in any folder, including one with no HTTP Forge collections: it opens on the welcome pane with empty trees, and you can create or import a collection from the UI.
 - Shell/OS is detected automatically and the matching launcher is used:
   - Linux/macOS: `http-forge.sh` via `/bin/bash`
   - Windows Git Bash (detected via `MSYSTEM`/`MSYS`/`SHELL` contains `bash`/`BASH_VERSION`/`OSTYPE` `msys`/`TERM_PROGRAM` `mintty`): `http-forge.sh` via `bash` (Windows `C:\` path converted to `/c/` for MSYS)
@@ -896,8 +903,10 @@ http-forge docs --collection payments --out ./public/docs
 
 Serve the workspace as a **local web viewer and request workbench**. Every
 collection is listed in the tree; the first one (or the one passed with
-`--collection`) is selected initially. The documentation pages come from the
-same static bundle as `docs`; `/runner.html` adds:
+`--collection`) is selected initially. If the workspace has no collections, the
+viewer still starts in an empty state where you can create or import one. The
+documentation pages come from the same static bundle as `docs`; `/runner.html`
+adds:
 
 - three resizable panes: workspace trees on the left, tabbed request/editor host on the top right, and console logs on the bottom right;
 - a concise HTTP Forge console pane (full result payloads stay in the suite page, not the console);
@@ -956,6 +965,7 @@ was opened from a suite. The server binds to loopback by default.
 ```bash
 http-forge view
 http-forge view --port 8080 --env staging --open
+http-forge view --app
 http-forge view --collection "Payments API"
 ```
 
@@ -966,6 +976,7 @@ http-forge view --collection "Payments API"
 - `--port, -p <port>` — Bind port (default: `4173`; `0` picks a free port)
 - `--env <name>` — Environment used by the runner
 - `--open` — Open the viewer in the default browser
+- `--app` — Open the viewer as a standalone app window (Chrome `--app` mode)
 
 The viewer exposes `/`, `/runner.html`, `/health`, `/api/workspace`,
 `/api/requests`, `/api/request?id=<requestId>` (detail includes `requestType`

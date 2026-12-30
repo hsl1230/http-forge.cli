@@ -23,6 +23,9 @@ export function parseViewArgs(args: string[]): ViewArgs {
       if (i + 1 < args.length) parsed.environment = args[++i];
     } else if (arg === '--open') {
       parsed.open = true;
+    } else if (arg === '--app') {
+      parsed.open = true;
+      parsed.openApp = true;
     } else if (arg === '--json') {
       parsed.json = true;
     }
@@ -49,6 +52,7 @@ Options:
   --port, -p <port>     Bind port (default: 4173; 0 picks a free port)
   --env, --environment <name> Initial environment for the runner
   --open                Open the viewer in the default browser
+  --app                 Open the viewer as a standalone app window (Chrome --app mode)
   --json                Print startup metadata as JSON (server still runs)
   -h, --help            Show this help
 

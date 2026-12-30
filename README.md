@@ -20,7 +20,7 @@ Run API tests in CI/CD, launch the standalone UI, and let your AI agent drive th
 
 Built for Postman-compatible workflows: import Postman collections/environments and run them with Postman-style scripting and assertions. Supports WebSocket and Socket.IO requests headlessly.
 
-For the full interactive experience, run `http-forge launch` (opens the local web workbench).
+For the full interactive experience, run `http-forge launch` (opens the local web workbench in a standalone app window).
 With `--vscode`, the launcher ensures VS Code, the HTTP Forge extension, and GitHub Copilot are installed in the target profile before opening it.
 **HTTP Forge family:** [VS Code extension](https://marketplace.visualstudio.com/items?itemName=henry-huang.http-forge) · [CLI](https://www.npmjs.com/package/@http-forge/cli) · [Codegen](https://hsl1230.github.io/http-forge/docs/codegen.html) · [Playwright](https://hsl1230.github.io/http-forge/docs/playwright.html) · [Docs](https://hsl1230.github.io/http-forge/docs/)
 
@@ -197,7 +197,7 @@ npm run build
 
 | Command | Purpose |
 |---|---|
-| `http-forge launch` | Launch HTTP Forge — web workbench by default (`--vscode` for the VS Code profile launcher) |
+| `http-forge launch` | Launch HTTP Forge — web workbench in a standalone app window by default (`--tab` for a browser tab; `--vscode` for the VS Code profile launcher) |
 | `http-forge run ...` | Run a request, folder, collection, or suite |
 | `http-forge mcp ...` | Start/stop/status for MCP server |
 | `http-forge list ...` | List collections, suites, requests, folders, environments |
@@ -298,12 +298,17 @@ Full guide: [Codegen guide](https://hsl1230.github.io/http-forge/docs/codegen.ht
 ## Launch Modes
 
 `http-forge launch` opens the **local web workbench** by default — the same
-viewer as `http-forge view`, with the browser opened for you. Use `--vscode`
-when you want the VS Code profile launcher instead.
+viewer as `http-forge view` — with the runner opened as a **standalone app
+window** (Chrome/Chromium `--app`, no browser tabs/address bar). Use `--tab` to
+open it in a normal browser tab, or `--no-open` to skip opening the window. Use
+`--vscode` when you want the VS Code profile launcher instead.
 
 ```bash
-# Default: local web workbench (opens /runner.html)
+# Default: local web workbench in a standalone app window
 http-forge launch
+
+# Open the workbench in a normal browser tab instead
+http-forge launch --tab
 
 # Launch the VS Code test profile
 http-forge launch --vscode --test
@@ -326,11 +331,12 @@ http-forge launch --vscode --dev /path/to/workspace
 ```
 
 `--test`, `--dev`, `--both`, and `--examples` imply `--vscode`. Viewer options
-(`--collection`, `--env`, `--host`, `--port`, `--no-open`) mirror
-`http-forge view`.
+(`--collection`, `--env`, `--host`, `--port`, `--open`, `--no-open`, `--app`,
+`--tab`) mirror `http-forge view`.
 
-Viewer mode requires at least one collection in the workspace; otherwise it
-prints next steps (`http-forge launch --examples` or `http-forge init`).
+The viewer works in **any folder**, including one with no HTTP Forge
+collections: it opens on the welcome pane with empty trees, and you can create
+or import a collection from the UI.
 
 In VS Code mode, the launcher auto-detects OS/shell and picks the matching script:
 - Linux/macOS: `scripts/http-forge.sh` via `/bin/bash`
@@ -376,6 +382,9 @@ edited, saved, and run from the browser.
 ```bash
 # Start on http://127.0.0.1:4173 (opens /runner.html with --open)
 http-forge view --open
+
+# Open in a standalone app window instead of a browser tab
+http-forge view --app
 
 # Pick the initially selected collection and environment
 http-forge view --collection "Payments API" --env staging --port 8080
