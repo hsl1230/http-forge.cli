@@ -73,13 +73,22 @@ async function saveCollection() {
 }
 
 async function runCollection() {
-  showStatus('Running collection…');
-  const result = await api('/api/run/collection', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ collectionId, environment: $('environment').value || undefined }),
+  // Match the collection tree's "Run collection" context menu: create a
+  // temporary suite from the collection and open it in the suite editor.
+  if (window.parent && window.parent !== window) {
+    window.parent.postMessage({
+      type: 'http-forge-run-collection',
+      collectionId,
+      name: collectionData && collectionData.name,
+    }, '*');
+    return;
+  }
+  const created = await api('/api/suites/temp', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ collectionId }),
   });
-  showStatus('Run complete.');
-  $('run-result').textContent = JSON.stringify(result, null, 2);
+  window.location.href = '/suite.html?id=' + encodeURIComponent(created.id);
 }
 
 (async () => {
@@ -92,7 +101,7 @@ export function renderCollectionEditorPage(): string {
   return renderEditorShell({
     title: 'Collection Editor',
     subtitle: 'overview, variables, authorization, scripts',
-    body: '<div id="collection-editor"></div><pre id="run-result" class="run-output">No run yet.</pre>',
+    body: '<div id="collection-editor"></div>',
     script: COLLECTION_SCRIPT,
   });
 }

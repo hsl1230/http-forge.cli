@@ -29,6 +29,9 @@ async function init() {
     const data = event.data || {};
     if (data.type === 'http-forge-log') setRunOutput(data.line, data.level, data.timestamp);
     if (data.type === 'http-forge-open-request') openRequestTarget(data).catch(showError);
+    if (data.type === 'http-forge-run-collection' && data.collectionId) {
+      runCollectionById(data.collectionId, data.name);
+    }
     if (data.type === 'http-forge-environment-activated' && data.name) selectEnvironment(data.name).catch(showError);
     if (data.type === 'http-forge-dirty') {
       const tab = state.tabs.find((entry) => entry.frame && entry.frame.contentWindow === event.source);
