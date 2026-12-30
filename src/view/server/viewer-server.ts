@@ -323,7 +323,7 @@ export async function startViewer(parsed: ViewArgs): Promise<void> {
     runQueue = next.catch(() => undefined);
     return next;
   };
-  let collection: Collection;
+  let collection: Collection | null = null;
   let environments: string[] = [];
   let selectedEnvironment: string | undefined;
   const variableKeys = new Set<string>();
@@ -332,12 +332,7 @@ export async function startViewer(parsed: ViewArgs): Promise<void> {
     // `--collection` is optional: without it the viewer opens with the first
     // collection selected and lets the user switch from the tree.
     if (!parsed.collectionRef) {
-      if (collections.length === 0) {
-        throw new Error(
-          `No collections found in "${parsed.workspace}". Add a collection under .http-forge/assets/collections or pass --collection <ref>.`
-        );
-      }
-      collection = collections[0];
+      collection = collections[0] ?? null;
     } else {
       ({ collection } = resolveCollectionRef(collections, parsed.collectionRef));
     }
@@ -349,7 +344,9 @@ export async function startViewer(parsed: ViewArgs): Promise<void> {
     for (const environment of container.environmentConfig.getAllEnvironments()) {
       for (const key of Object.keys(environment.variables ?? {})) variableKeys.add(key);
     }
-    for (const key of Object.keys(collection.variables ?? {})) variableKeys.add(key);
+    if (collection) {
+      for (const key of Object.keys(collection.variables ?? {})) variableKeys.add(key);
+    }
   } catch (error) {
     container.dispose();
     throw error;
@@ -454,13 +451,13 @@ export async function startViewer(parsed: ViewArgs): Promise<void> {
   });
 
   const workspace: ViewerWorkspace = {
-    collectionId: collection.id,
-    collectionName: collection.name,
+    collectionId: collection?.id ?? null,
+    collectionName: collection?.name ?? '',
     collections: collectionList(),
     environments,
     selectedEnvironment,
   };
-  files.set('runner.html', renderRunnerPage(collection.name, workspace));
+  files.set('runner.html', renderRunnerPage(collection?.name ?? '', workspace));
   files.set('collection.html', renderCollectionEditorPage());
   files.set('folder.html', renderFolderEditorPage());
   files.set('suite.html', renderSuiteEditorPage());
@@ -651,7 +648,11 @@ export async function startViewer(parsed: ViewArgs): Promise<void> {
 
       if (pathname === '/api/run/collection' && req.method === 'POST') {
         const body = await readJsonObject(req);
-        const collectionId = typeof body.collectionId === 'string' ? body.collectionId : collection.id;
+        const collectionId = typeof body.collectionId === 'string' ? body.collectionId : collection?.id;
+        if (!collectionId) {
+          sendJson(res, 400, { error: 'No collection available.' });
+          return;
+        }
         if (environments.length === 0) {
           sendJson(res, 400, { error: 'No environments are configured.' });
           return;
@@ -672,7 +673,11 @@ export async function startViewer(parsed: ViewArgs): Promise<void> {
 
       if (pathname === '/api/run/folder' && req.method === 'POST') {
         const body = await readJsonObject(req);
-        const collectionId = typeof body.collectionId === 'string' ? body.collectionId : collection.id;
+        const collectionId = typeof body.collectionId === 'string' ? body.collectionId : collection?.id;
+        if (!collectionId) {
+          sendJson(res, 400, { error: 'No collection available.' });
+          return;
+        }
         const folderPath = String(body.folderPath ?? '').trim();
         if (!folderPath) {
           sendJson(res, 400, { error: 'folderPath is required' });
@@ -760,7 +765,11 @@ export async function startViewer(parsed: ViewArgs): Promise<void> {
 
       if (pathname === '/api/live/run/collection' && req.method === 'POST') {
         const body = await readJsonObject(req);
-        const collectionId = typeof body.collectionId === 'string' ? body.collectionId : collection.id;
+        const collectionId = typeof body.collectionId === 'string' ? body.collectionId : collection?.id;
+        if (!collectionId) {
+          sendJson(res, 400, { error: 'No collection available.' });
+          return;
+        }
         const environment = typeof body.environment === 'string' && body.environment
           ? body.environment
           : selectedEnvironment;
@@ -798,7 +807,11 @@ export async function startViewer(parsed: ViewArgs): Promise<void> {
 
       if (pathname === '/api/live/run/folder' && req.method === 'POST') {
         const body = await readJsonObject(req);
-        const collectionId = typeof body.collectionId === 'string' ? body.collectionId : collection.id;
+        const collectionId = typeof body.collectionId === 'string' ? body.collectionId : collection?.id;
+        if (!collectionId) {
+          sendJson(res, 400, { error: 'No collection available.' });
+          return;
+        }
         const folderPath = String(body.folderPath ?? '').trim();
         if (!folderPath) {
           sendJson(res, 400, { error: 'folderPath is required' });
@@ -1302,19 +1315,19 @@ export async function startViewer(parsed: ViewArgs): Promise<void> {
       if (parsed.json) {
         console.log(JSON.stringify({
           viewer: true,
-          collection: collection.name,
+          collection: collection?.name ?? '(none)',
           host: parsed.host,
           port,
           url: viewerUrl,
           runnerUrl,
-          requests: flattenRequests(collection).length,
+          requests: collection ? flattenRequests(collection).length : 0,
           environments,
         }));
       } else {
-        console.log(`HTTP Forge viewer for "${collection.name}"`);
+        console.log(`HTTP Forge viewer${collection ? ' for "' + collection.name + '"' : ''}`);
         console.log(`  Runner:   ${runnerUrl}`);
         console.log(`  Docs:     ${viewerUrl}`);
-        console.log(`  Requests: ${flattenRequests(collection).length}`);
+        console.log(`  Requests: ${collection ? flattenRequests(collection).length : 0}`);
         console.log(`  Envs:     ${environments.length ? environments.join(', ') : '(none)'}`);
         console.log('Press Ctrl+C to stop.');
       }
