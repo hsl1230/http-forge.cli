@@ -409,7 +409,7 @@ function authEditor(box, auth, prefix) {
     userInput.value = current.basicAuth?.username || '';
     userRow.append(userLabel, userInput);
     section.appendChild(userRow);
-    const passRow = document.createElement('label');
+    const passRow = document.createElement('div');
     passRow.className = 'setting-row';
     const passLabel = document.createElement('span');
     passLabel.textContent = 'Password:';
@@ -494,7 +494,7 @@ function authEditor(box, auth, prefix) {
     const authcodeFields = document.createElement('div');
     authcodeFields.id = prefix + '-auth-oauth2-authcode-fields';
     authcodeFields.className = 'oauth2-basic-fields';
-    const authUrlRow = document.createElement('label');
+    const authUrlRow = document.createElement('div');
     authUrlRow.className = 'field-pair';
     const authUrlLabel = document.createElement('span');
     authUrlLabel.textContent = 'Auth URL:';
@@ -505,7 +505,7 @@ function authEditor(box, auth, prefix) {
     authUrlInput.value = (current.oauth2 && current.oauth2.authUrl) || '';
     authUrlRow.append(authUrlLabel, authUrlInput);
     authcodeFields.appendChild(authUrlRow);
-    const callbackRow = document.createElement('label');
+    const callbackRow = document.createElement('div');
     callbackRow.className = 'field-pair';
     const callbackLabel = document.createElement('span');
     callbackLabel.textContent = 'Callback URL:';
@@ -532,7 +532,7 @@ function authEditor(box, auth, prefix) {
 
     const commonFields = document.createElement('div');
     commonFields.className = 'oauth2-basic-fields';
-    const tokenUrlRow = document.createElement('label');
+    const tokenUrlRow = document.createElement('div');
     tokenUrlRow.className = 'field-pair';
     const tokenUrlLabel = document.createElement('span');
     tokenUrlLabel.textContent = 'Token URL:';
@@ -543,7 +543,7 @@ function authEditor(box, auth, prefix) {
     tokenUrlInput.value = (current.oauth2 && current.oauth2.tokenUrl) || '';
     tokenUrlRow.append(tokenUrlLabel, tokenUrlInput);
     commonFields.appendChild(tokenUrlRow);
-    const clientIdRow = document.createElement('label');
+    const clientIdRow = document.createElement('div');
     clientIdRow.className = 'field-pair';
     const clientIdLabel = document.createElement('span');
     clientIdLabel.textContent = 'Client ID:';
@@ -554,7 +554,7 @@ function authEditor(box, auth, prefix) {
     clientIdInput.value = (current.oauth2 && current.oauth2.clientId) || '';
     clientIdRow.append(clientIdLabel, clientIdInput);
     commonFields.appendChild(clientIdRow);
-    const clientSecretRow = document.createElement('label');
+    const clientSecretRow = document.createElement('div');
     clientSecretRow.className = 'field-pair';
     const clientSecretLabel = document.createElement('span');
     clientSecretLabel.textContent = 'Client Secret:';
@@ -565,7 +565,7 @@ function authEditor(box, auth, prefix) {
     clientSecretInput.value = (current.oauth2 && current.oauth2.clientSecret) || '';
     clientSecretRow.append(clientSecretLabel, clientSecretInput);
     commonFields.appendChild(clientSecretRow);
-    const scopeRow = document.createElement('label');
+    const scopeRow = document.createElement('div');
     scopeRow.className = 'field-pair';
     const scopeLabel = document.createElement('span');
     scopeLabel.textContent = 'Scope:';
@@ -581,7 +581,7 @@ function authEditor(box, auth, prefix) {
     const passwordFields = document.createElement('div');
     passwordFields.id = prefix + '-auth-oauth2-password-fields';
     passwordFields.className = 'oauth2-basic-fields';
-    const usernameRow = document.createElement('label');
+    const usernameRow = document.createElement('div');
     usernameRow.className = 'field-pair';
     const usernameLabel = document.createElement('span');
     usernameLabel.textContent = 'Username:';
@@ -592,7 +592,7 @@ function authEditor(box, auth, prefix) {
     usernameInput.value = (current.oauth2 && current.oauth2.username) || '';
     usernameRow.append(usernameLabel, usernameInput);
     passwordFields.appendChild(usernameRow);
-    const passRow = document.createElement('label');
+    const passRow = document.createElement('div');
     passRow.className = 'field-pair';
     const passLabel = document.createElement('span');
     passLabel.textContent = 'Password:';
@@ -612,7 +612,7 @@ function authEditor(box, auth, prefix) {
     advancedDetails.appendChild(advancedSummary);
     const advancedFields = document.createElement('div');
     advancedFields.className = 'oauth2-advanced-fields';
-    const audienceRow = document.createElement('label');
+    const audienceRow = document.createElement('div');
     audienceRow.className = 'field-pair';
     const audienceLabel = document.createElement('span');
     audienceLabel.textContent = 'Audience:';
@@ -623,7 +623,7 @@ function authEditor(box, auth, prefix) {
     audienceInput.value = (current.oauth2 && current.oauth2.audience) || '';
     audienceRow.append(audienceLabel, audienceInput);
     advancedFields.appendChild(audienceRow);
-    const tokenPrefixRow = document.createElement('label');
+    const tokenPrefixRow = document.createElement('div');
     tokenPrefixRow.className = 'field-pair';
     const tokenPrefixLabel = document.createElement('span');
     tokenPrefixLabel.textContent = 'Token Prefix:';
@@ -634,7 +634,7 @@ function authEditor(box, auth, prefix) {
     tokenPrefixInput.value = (current.oauth2 && current.oauth2.tokenPrefix) || '';
     tokenPrefixRow.append(tokenPrefixLabel, tokenPrefixInput);
     advancedFields.appendChild(tokenPrefixRow);
-    const tokenFieldRow = document.createElement('label');
+    const tokenFieldRow = document.createElement('div');
     tokenFieldRow.className = 'field-pair';
     const tokenFieldLabel = document.createElement('span');
     tokenFieldLabel.textContent = 'Token Field:';
@@ -645,7 +645,7 @@ function authEditor(box, auth, prefix) {
     tokenFieldInput.value = (current.oauth2 && current.oauth2.tokenField) || '';
     tokenFieldRow.append(tokenFieldLabel, tokenFieldInput);
     advancedFields.appendChild(tokenFieldRow);
-    const clientAuthRow = document.createElement('label');
+    const clientAuthRow = document.createElement('div');
     clientAuthRow.className = 'field-pair';
     const clientAuthLabel = document.createElement('span');
     clientAuthLabel.textContent = 'Client Auth:';

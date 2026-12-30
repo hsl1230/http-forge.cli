@@ -332,6 +332,7 @@ pre{background:var(--bg);padding:.8rem;overflow:auto;border-radius:.4rem;max-hei
 .combobox-option:hover,.combobox-option.highlighted{background:var(--vscode-list-hoverBackground,#2a2d2e)}
 
 /* Auth Section */
+.hidden{display:none !important}
 .auth-section{margin-top:8px;margin-bottom:16px}
 .auth-section label{display:block;margin-bottom:6px;font-weight:500}
 .auth-section select,.auth-section input{width:100%;padding:8px 12px;border:1px solid var(--vscode-input-border,#3c3c3c);background-color:var(--vscode-input-background,#3c3c3c);color:var(--vscode-input-foreground,#cccccc);border-radius:4px;box-sizing:border-box}
