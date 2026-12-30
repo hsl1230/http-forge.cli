@@ -199,7 +199,30 @@ function collectAuth(prefix, existing) {
     value: $(prefix + '-auth-apikey-value')?.value || '',
     in: $(prefix + '-auth-apikey-in')?.value === 'query' ? 'query' : 'header',
   };
-  else if (type === 'oauth2') auth.oauth2 = (existing && existing.oauth2) || { grantType: 'authorization_code' };
+  else if (type === 'oauth2') {
+    const grantType = $(prefix + '-auth-oauth2-grant-type')?.value || 'authorization_code';
+    const oauth2 = { grantType };
+    if (grantType === 'authorization_code' || grantType === 'implicit') {
+      oauth2.authUrl = $(prefix + '-auth-oauth2-auth-url')?.value || '';
+      oauth2.usePkce = $(prefix + '-auth-oauth2-pkce')?.checked !== false;
+    }
+    oauth2.tokenUrl = $(prefix + '-auth-oauth2-token-url')?.value || '';
+    oauth2.clientId = $(prefix + '-auth-oauth2-client-id')?.value || '';
+    oauth2.clientSecret = $(prefix + '-auth-oauth2-client-secret')?.value || '';
+    oauth2.scope = $(prefix + '-auth-oauth2-scope')?.value || '';
+    oauth2.clientAuthentication = $(prefix + '-auth-oauth2-client-auth')?.value || 'body';
+    if (grantType === 'password') {
+      oauth2.username = $(prefix + '-auth-oauth2-username')?.value || '';
+      oauth2.password = $(prefix + '-auth-oauth2-password')?.value || '';
+    }
+    const audience = $(prefix + '-auth-oauth2-audience')?.value;
+    if (audience) oauth2.audience = audience;
+    const tokenPrefix = $(prefix + '-auth-oauth2-token-prefix')?.value;
+    if (tokenPrefix) oauth2.tokenPrefix = tokenPrefix;
+    const tokenField = $(prefix + '-auth-oauth2-token-field')?.value;
+    if (tokenField) oauth2.tokenField = tokenField;
+    auth.oauth2 = oauth2;
+  }
   return auth;
 }
 `;
