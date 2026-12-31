@@ -1534,6 +1534,7 @@ function renderRequest() {
   scriptsBox.className = 'pane';
   scriptsBox.dataset.pane = 'scripts';
   scriptsBox.style.display = state.tab === 'scripts' ? 'block' : 'none';
+  scriptsBox.style.height = 'calc(100% - 15px)';
   scriptsBox.dataset.built = '0';
   const buildScriptsPane = () => {
     if (scriptsBox.dataset.built === '1') return;
@@ -1541,7 +1542,7 @@ function renderRequest() {
     hint(scriptsBox, 'Scripts run through the core pipeline. Completion: type or press Ctrl+Space.');
     const container = document.createElement('div');
     container.className = 'scripts-tabs-container';
-    container.style.height = '320px';
+    container.style.height = 'calc(100% - 60px)';
     const tabs = document.createElement('div');
     tabs.className = 'script-tabs-vertical';
     const preBtn = document.createElement('button');

@@ -939,6 +939,7 @@ adds:
   (handshake timeout, frame collection timeout, reconnect attempts/interval,
   max message size). Save persists `requestType` + `websocket`; switching back
   to HTTP clears the stored configuration;
+- a bottom status bar with an MCP toggle that starts/stops an in-process HTTP Forge MCP server (`MCP ○` stopped, `MCP ● <port>` running), matching the VS Code extension's status bar;
 - completion for header names/values, query names, environment variable names
   (including environment editor value fields), JSON body keys, and common `pm`
   script APIs (`Ctrl/Cmd+Space`);

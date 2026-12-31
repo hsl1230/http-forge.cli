@@ -103,5 +103,6 @@ async function init() {
   document.addEventListener('keydown', (event) => {
     if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') { event.preventDefault(); runSelected(); }
   });
+  initMcpStatusBar();
 }
 `;

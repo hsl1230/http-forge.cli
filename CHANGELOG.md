@@ -4,6 +4,35 @@ All notable changes to @http-forge/cli will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+## 1.3.1 - 2026-12-30
+
+### Added
+
+- `--app` flag for `http-forge launch` to open the runner as a standalone app window (Chrome `--app` mode). Use `--tab` to open in a normal browser tab instead.
+- `--app` flag for `http-forge view` to open the viewer as a standalone app window.
+- Standalone workspace support: `http-forge view` and `http-forge launch` now work in any folder, including ones without HTTP Forge collections (opens on the welcome pane with empty trees; create or import a collection from the UI).
+- `http-forge view` collection editor's **Run collection** button now creates a temporary suite and opens it in the suite editor tab, matching the behavior of the tree context menu's "Run collection".
+- `--open` default in `http-forge launch`; `--no-open` to skip opening.
+- Runner page now has a VS Code-style status bar with an **MCP** toggle. It shows `MCP ○` when stopped and `MCP ● <port>` when running; clicking it starts/stops an in-process HTTP Forge MCP server. The viewer exposes `/api/mcp/status`, `/api/mcp/start`, and `/api/mcp/stop`, and shuts the runtime down with the viewer.
+- `--openApp` / `--openApp` flag alias for `--app`.
+
+### Changed
+
+- Collection editor's **Run collection** button now matches the tree context menu's **Run collection**: creates a temporary suite and opens it in the suite editor tab.
+- Removed the leftover `<pre id="run-result">No run yet.</pre>` from the collection editor.
+- Aligned all auth types (Bearer, Basic, API Key, OAuth2) in the CLI's auth editor to match the extension's layout and field rendering.
+- OAuth2 grant type switching now correctly shows/hides auth code, PKCE, password, and token URL fields.
+- Alignment: only fields for the selected auth type are rendered (bearer/basic/apikey/oauth2), rather than rendering all at once and toggling hidden.
+- OAuth2 grant type switching (auth code / client credentials / password / implicit) controls visibility of auth code fields, PKCE toggle, password fields, and token URL fields.
+
+### Fixed
+
+- Chrome executable detection hardened: absolute paths checked with `existsSync` (no exec during detection); Chrome/Edge/Brave fallbacks; spawned with detached mode; error fallback to default browser.
+- Grant type switching in auth editor now reliably toggles UI fields; auth code fields, PKCE toggle, password fields, and token URL fields all appear/disappear as expected.
+- Collection editor's Run Collection now matches tree context menu: creates temp suite and opens suite editor.
+- Fresh workspace (`http-forge view` / `http-forge launch`) works without requiring an existing collection.
+- Removed leftover `No run yet` placeholder from collection editor body.
+- All `npx tsc --noEmit`, `npm run build`, and `npm test` continue to pass.
 
 ## 1.3.0 - 2026-12-19
 

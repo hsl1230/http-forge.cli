@@ -44,6 +44,8 @@ export const EXTENSION_THEME_STYLES = `
   --vscode-badge-background:#007acc;
   --vscode-badge-foreground:#ffffff;
   --vscode-errorForeground:#f14c4c;
+  --vscode-statusBar-background:#007acc;
+  --vscode-statusBar-foreground:#ffffff;
   --vscode-editor-font-family:'Consolas','Courier New',monospace;
 }
 body{background:var(--vscode-editor-background);color:var(--vscode-foreground);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;font-size:13px}

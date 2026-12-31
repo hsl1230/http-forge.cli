@@ -7,15 +7,14 @@
  */
 
 import { EXTENSION_THEME_STYLES } from '../styles/extension-theme';
-import { escapeHtml } from './html-utils';
-import { AUTH_EDITOR_SCRIPT } from './auth-common';
-import { MONACO_SCRIPT } from './monaco';
-import { COMPLETION_SCRIPT } from './completion';
-import { ICON_SCRIPT, brandSvg } from './icons';
 import { RUNNER_STYLES } from '../styles/runner-styles';
+import { AUTH_EDITOR_SCRIPT } from './auth-common';
+import { COMPLETION_SCRIPT } from './completion';
+import { escapeHtml } from './html-utils';
+import { ICON_SCRIPT, brandSvg } from './icons';
+import { MONACO_SCRIPT } from './monaco';
 
 export const EDITOR_STYLES = `
-[hidden]{display:none !important}
 .editor-page{max-width:1280px;margin:0 auto;padding:1rem 1.2rem}
 .embedded .editor-page{max-width:none;padding:.5rem .8rem}
 .editor-header{display:flex;gap:1rem;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line);padding:.7rem 1.2rem;margin-bottom:1rem;flex-wrap:wrap}
@@ -53,20 +52,7 @@ export const EDITOR_STYLES = `
 .flow-actions{margin-left:auto;display:flex;gap:.2rem}.flow-actions button{padding:.1rem .3rem;font-size:.75rem}
 .flow-children{margin-left:14px;border-left:1px dashed var(--line);padding-left:8px}
 .node-type-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.4rem}
-.modal-backdrop{position:fixed;inset:0;background:#0006;display:flex;align-items:center;justify-content:center;z-index:50}
-.modal-card{background:Canvas;color:inherit;border:1px solid var(--line);border-radius:.5rem;padding:1rem;max-width:780px;width:calc(100vw - 2rem);max-height:86vh;overflow:auto;box-shadow:0 12px 40px #0005}
 .flow-node{}
-.scripts-tabs-container{display:flex;flex-direction:row;height:320px;gap:0;border:1px solid var(--vscode-panel-border,#3c3c3c);border-radius:4px;overflow:hidden}
-.script-tabs-vertical{display:flex;flex-direction:column;width:120px;min-width:120px;border-right:1px solid var(--vscode-panel-border,#3c3c3c);background:var(--vscode-sideBar-background,#252526)}
-.script-tab-vertical{display:flex;align-items:center;gap:8px;padding:12px;border:none;background:transparent;color:var(--vscode-foreground,#cccccc);cursor:pointer;text-align:left;border-left:3px solid transparent;font-size:12px;transition:all .15s ease}
-.script-tab-vertical:hover{background:var(--vscode-list-hoverBackground,#2a2d2e)}
-.script-tab-vertical.active{background:var(--vscode-list-activeSelectionBackground,#094771);color:var(--vscode-list-activeSelectionForeground,#ffffff);border-left-color:var(--vscode-focusBorder,#007acc)}
-.script-tab-icon{font-size:10px;opacity:.7}
-.script-tab-label{font-weight:500}
-.script-panels{flex:1;display:flex;flex-direction:column;min-width:0;overflow:hidden;background:var(--vscode-editor-background,#1e1e1e)}
-.script-tab-panel{display:none;flex:1;flex-direction:column;padding:4px;overflow:hidden}
-.script-tab-panel.active{display:flex}
-.script-tab-panel .monaco-editor-wrapper{flex:1;min-height:0}
 #result-modal{z-index:1000}
 .result-detail-modal{display:flex;flex-direction:column;background:var(--vscode-editor-background,Canvas);color:var(--vscode-foreground,inherit);border:1px solid var(--vscode-panel-border,var(--line));border-radius:6px;width:90%;max-width:900px;max-height:85vh;box-shadow:0 8px 32px #0006;overflow:hidden}
 .result-modal-header{display:flex;align-items:center;gap:10px;padding:12px 16px;background:var(--vscode-sideBar-background,#252526);border-bottom:1px solid var(--vscode-panel-border,var(--line))}
@@ -143,8 +129,6 @@ export const EDITOR_STYLES = `
 .result-item{display:flex;gap:.5rem;align-items:center;padding:.3rem .4rem;border-bottom:1px solid var(--line);font-size:.85rem}
 .result-item .status-icon{width:1rem;text-align:center}.result-item.pass .status-icon{color:#4caf50}.result-item.warned .status-icon{color:#ff9800}.result-item.fail .status-icon{color:#f44336}
 .result-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.history-item{display:flex;gap:.5rem;align-items:center;padding:.4rem;border-bottom:1px solid var(--line);font-size:.85rem}
-.history-item .grow{flex:1;min-width:0}.history-item .muted{color:#777}
 .status-line{min-height:1.2em;color:#777;font-size:.85rem;margin:.3rem 0}.status-line.error{color:var(--bad)}
 @media(max-width:900px){.suite-layout{grid-template-columns:1fr}.suite-left{border-right:0;border-bottom:1px solid var(--line)}}
 `;
@@ -355,8 +339,7 @@ function tabbedEditor(box, tabs) {
 function scriptEditors(box, prefix, scripts) {
   const container = document.createElement('div');
   container.className = 'scripts-tabs-container';
-  container.style.height = '320px';
-
+  
   const tabs = document.createElement('div');
   tabs.className = 'script-tabs-vertical';
 

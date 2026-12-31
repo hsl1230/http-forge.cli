@@ -144,16 +144,17 @@ pre{background:var(--bg);padding:.8rem;overflow:auto;border-radius:.4rem;max-hei
 .modal-card h3{margin-top:0}
 #import-collection-modal label{display:block;margin:.6rem 0 .25rem;font-size:.85rem;color:#777}
 #import-collection-modal input[type=file],#import-collection-modal select,#import-collection-modal input[type=text]{width:100%}
-.history-item{display:flex;align-items:center;gap:.5rem;padding:.4rem .6rem;border:1px solid var(--line);border-radius:.3rem}
-.history-item .grow{flex:1}
-.scripts-tabs-container{display:flex;flex-direction:row;height:320px;gap:0;border:1px solid var(--line,#8884);border-radius:4px;overflow:hidden}
-.script-tabs-vertical{display:flex;flex-direction:column;width:120px;min-width:120px;border-right:1px solid var(--line,#8884);background:var(--bg,#8881)}
-.script-tab-vertical{display:flex;align-items:center;gap:8px;padding:12px;border:none;background:transparent;color:inherit;cursor:pointer;text-align:left;border-left:3px solid transparent;font-size:12px;transition:all .15s ease}
-.script-tab-vertical:hover{background:var(--line,#8884)}
-.script-tab-vertical.active{background:var(--accent,#2563eb);color:#fff;border-left-color:var(--accent,#2563eb)}
+.history-item{display:flex;gap:.5rem;align-items:center;padding:.4rem;border-bottom:1px solid var(--line);font-size:.85rem}
+.history-item .grow{flex:1;min-width:0}
+.history-item .muted{color:#777}
+.scripts-tabs-container{display:flex;flex-direction:row;height:calc(100vh - 200px);min-height:250px;border:1px solid var(--line,#8884);border-radius:4px;overflow:hidden}
+.script-tabs-vertical{display:flex;flex-direction:column;width:120px;min-width:120px;border-right:1px solid var(--vscode-panel-border,#3c3c3c);background:var(--vscode-sideBar-background,#252526)}
+.script-tab-vertical{display:flex;align-items:center;gap:8px;padding:12px;border:none;background:transparent;color:var(--vscode-foreground,#cccccc);cursor:pointer;text-align:left;border-left:3px solid transparent;font-size:12px;transition:all .15s ease}
+.script-tab-vertical:hover{background:var(--vscode-list-hoverBackground,#2a2d2e)}
+.script-tab-vertical.active{background:var(--vscode-list-activeSelectionBackground,#094771);color:var(--vscode-list-activeSelectionForeground,#ffffff);border-left-color:var(--vscode-focusBorder,#007acc)}
 .script-tab-icon{font-size:10px;opacity:.7}
 .script-tab-label{font-weight:500}
-.script-panels{flex:1;display:flex;flex-direction:column;min-width:0;overflow:hidden}
+.script-panels{flex:1;display:flex;flex-direction:column;min-width:0;overflow:hidden;background:var(--vscode-editor-background,#1e1e1e)}
 .script-tab-panel{display:none;flex:1;flex-direction:column;padding:4px;overflow:hidden}
 .script-tab-panel.active{display:flex}
 .script-tab-panel .monaco-editor-wrapper{flex:1;min-height:0}
@@ -333,6 +334,12 @@ pre{background:var(--bg);padding:.8rem;overflow:auto;border-radius:.4rem;max-hei
 
 /* Auth Section */
 .hidden{display:none !important}
+.status-bar{position:fixed;left:0;right:0;bottom:0;height:22px;display:flex;justify-content:flex-end;align-items:center;gap:2px;padding:0 6px;background:var(--vscode-statusBar-background,#007acc);color:var(--vscode-statusBar-foreground,#ffffff);font-size:12px;line-height:22px;z-index:70;box-shadow:0 -1px 0 rgba(0,0,0,.15)}
+.status-bar-item{display:inline-flex;align-items:center;gap:4px;height:22px;padding:0 8px;border:0;border-radius:0;background:transparent;color:inherit;font:inherit;line-height:22px;cursor:pointer}
+.status-bar-item:hover{background:rgba(255,255,255,.12)}
+.status-bar-item:disabled{cursor:wait;opacity:.8}
+.status-bar-item:focus-visible{outline:1px solid #ffffff;outline-offset:-1px}
+.status-bar-item .status-bar-icon{width:14px;height:14px;display:block}
 .auth-section{margin-top:8px;margin-bottom:16px}
 .auth-section label{display:block;margin-bottom:6px;font-weight:500}
 .auth-section select,.auth-section input{width:100%;padding:8px 12px;border:1px solid var(--vscode-input-border,#3c3c3c);background-color:var(--vscode-input-background,#3c3c3c);color:var(--vscode-input-foreground,#cccccc);border-radius:4px;box-sizing:border-box}

@@ -40,6 +40,7 @@ import * as http from 'node:http';
 import path from 'node:path';
 import { URL } from 'node:url';
 import { openBrowser, openBrowserApp } from '../common/browser';
+import { ViewerMcpController } from './mcp-controller';
 import { readBody, readJsonObject, sendJson } from '../common/http-helpers';
 import {
   formatConsoleEntry,
@@ -314,6 +315,17 @@ export async function startViewer(parsed: ViewArgs): Promise<void> {
   const consoleService = createViewerConsoleService(consoleLog);
   const container = createNodeContainerWithOptions(parsed.workspace, { consoleService });
   const cookieJar = new PersistentCookieJar(container.cookie);
+  const mcpController = new ViewerMcpController(
+    parsed.workspace,
+    (() => {
+      try {
+        const port = container.config.getMcpConfig?.().port;
+        return typeof port === 'number' && Number.isFinite(port) ? port : 3100;
+      } catch {
+        return 3100;
+      }
+    })(),
+  );
   let sessionVariables: Record<string, string> = {};
   // Serialize runs that share the long-lived container so run-scoped state
   // (script module loader, secret resolver caches) cannot interleave.
@@ -497,6 +509,27 @@ export async function startViewer(parsed: ViewArgs): Promise<void> {
         req, res, pathname, segments, url,
       );
       if (metaHandled) return;
+
+      if (pathname === '/api/mcp/status' && req.method === 'GET') {
+        sendJson(res, 200, mcpController.status());
+        return;
+      }
+
+      if (pathname === '/api/mcp/start' && req.method === 'POST') {
+        try {
+          sendJson(res, 200, await mcpController.start());
+        } catch (error) {
+          sendJson(res, 500, {
+            error: error instanceof Error ? error.message : String(error),
+          });
+        }
+        return;
+      }
+
+      if (pathname === '/api/mcp/stop' && req.method === 'POST') {
+        sendJson(res, 200, await mcpController.stop());
+        return;
+      }
 
       if (segments[0] === 'api' && segments[1] === 'suites' && segments[3] === 'external') {
         const { handleSuiteExternalRoutes } = await import('./routes/suite-external-routes');
@@ -1343,6 +1376,7 @@ export async function startViewer(parsed: ViewArgs): Promise<void> {
     process.once('SIGINT', close);
     process.once('SIGTERM', close);
     server.once('close', () => {
+      void mcpController.dispose();
       container.dispose();
       resolve();
     });

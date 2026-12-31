@@ -407,6 +407,9 @@ http-forge view --host 0.0.0.0
 
 **Runner**
 
+- Bottom status bar with an MCP toggle: click to start/stop an in-process MCP
+  server (`MCP ○` stopped, `MCP ● <port>` running), mirroring the VS Code
+  extension's status-bar item.
 - Extension-parity request tabs: Params, Authorization, Headers, Body, Scripts,
   Settings; response tabs: Body, Headers, Cookies, Sent Request, Tests, Raw
   (plus **Frames** for WebSocket/Socket.IO runs). Script logs stream to the
